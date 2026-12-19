@@ -10,10 +10,12 @@ I am building DevAssess, a repository-based coding assessment platform (browser 
 - `docs/log.md`: my learning log, with one short entry per finished step.
 - `docs/HOW_TO_START.md`: how I work with you, and the prompts I use.
 
-## How we work on a step
+## How we work on a batch
 
-1. Say which step from `docs/PROGRESS.md` you are doing, which design sections apply, and your plan (files to add or change). Wait for my OK.
-2. Build only that step. Add tests: unit tests, plus Testcontainers integration tests for anything that touches PostgreSQL, Kafka, MongoDB, Valkey or S3.
+I want to move fast: build a whole phase or half a phase at once, then I test it once by hand.
+
+1. Say which steps from `docs/PROGRESS.md` are in the batch, which design sections apply, and a short plan. Wait for my OK once per batch, not per step. Make small choices yourself and list them at the end.
+2. Build only that batch. Add tests: unit tests, plus Testcontainers integration tests for anything that touches PostgreSQL, Kafka, MongoDB, Valkey or S3.
 3. Run the build and the tests yourself. Fix failures before you hand over.
 4. Give me a **manual test script**:
    - the exact bash commands (I use Ubuntu on WSL2);
@@ -22,7 +24,7 @@ I am building DevAssess, a repository-based coding assessment platform (browser 
 
    Then stop and wait for my result.
 5. When I say it works:
-   - mark the step done in `docs/PROGRESS.md`, with the date and short notes;
+   - mark its steps done in `docs/PROGRESS.md`, with the date and short notes;
    - add an entry to `docs/log.md`;
    - suggest a commit message.
 
@@ -38,6 +40,6 @@ I am building DevAssess, a repository-based coding assessment platform (browser 
   - Use the versions Spring Boot manages (see "Versions" in `docs/design/README.md`).
   - Before adding any other dependency, check its latest stable version on Maven Central or npm.
   - Never guess an API: check the documentation or the jar.
-- **Stay inside the current step.** Put ideas for later under "Later" in `docs/PROGRESS.md`.
+- **Stay inside the current batch.** Put ideas for later under "Later" in `docs/PROGRESS.md`.
 - **Explain new concepts briefly** when you use them. I know C++, so comparisons with C++ help.
 - **Environment:** Ubuntu on WSL2 with Docker Engine. Local infrastructure runs from `dev/compose.yml` (design 07 §13).

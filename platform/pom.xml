@@ -15,6 +15,9 @@
     <name>DevAssess :: Platform</name>
     <description>Shared infrastructure libraries, never business logic</description>
 
-    <!-- Modules are added from step 0.4 (platform-bom, web-starter, test-support). -->
-    <modules/>
+    <modules>
+        <module>platform-bom</module>
+        <module>web-starter</module>
+        <module>test-support</module>
+    </modules>
 </project>

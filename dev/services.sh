@@ -1,0 +1,76 @@
+#!/bin/bash
+# Starts and stops the DevAssess services on this computer. See dev/README.md.
+#   dev/services.sh start [service]    all services, or one
+#   dev/services.sh stop  [service]
+#   dev/services.sh status
+# With PROFILE=local in front, it runs without Eureka and the Config Server.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+PROFILE=${PROFILE:-dev}
+RUN=dev/.run                         # process ids and logs, ignored by Git
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [challenge-service]=8081 [edge-gateway]=8080)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [challenge-service]=8081 [edge-gateway]=9080)
+ORDER=(discovery-server config-server challenge-service edge-gateway)
+[ "$PROFILE" = local ] && ORDER=(challenge-service edge-gateway)
+mkdir -p "$RUN"
+
+pid_of() {   # prints the process id only if it is really this service
+  local pid
+  pid=$(cat "$RUN/$1.pid" 2>/dev/null) || return 1
+  tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "services/$1/target/$1.jar" && echo "$pid"
+}
+healthy() { curl -sf -m 2 -o /dev/null "http://localhost:${HEALTH[$1]}/actuator/health"; }
+
+launch() {
+  local jar=services/$1/target/$1.jar
+  if pid_of "$1" > /dev/null; then echo "$1 is already running"; return 0; fi
+  if [ ! -f "$jar" ]; then echo "$jar is missing. Build first: ./mvnw verify"; return 1; fi
+  if ss -ltnH "sport = :${PORT[$1]}" | grep -q .; then echo "Port ${PORT[$1]} is already in use"; return 1; fi
+  nohup java -Xmx256m -jar "$jar" --spring.profiles.active="$PROFILE" > "$RUN/$1.log" 2>&1 < /dev/null &
+  echo $! > "$RUN/$1.pid"
+}
+wait_until_healthy() {
+  for _ in $(seq 120); do
+    if healthy "$1"; then echo "$1 is ready on port ${PORT[$1]}"; return 0; fi
+    if ! pid_of "$1" > /dev/null; then break; fi
+    sleep 0.5
+  done
+  echo "$1 did not start. Last log lines ($RUN/$1.log):"; tail -n 5 "$RUN/$1.log" | cut -c1-600
+  return 1
+}
+start_group() {   # starts them together, then waits for each
+  local s failed=0
+  for s in "$@"; do launch "$s" || failed=1; done
+  [ $failed = 0 ] || return 1
+  for s in "$@"; do wait_until_healthy "$s" || failed=1; done
+  return $failed
+}
+stop_one() {
+  local pid
+  if ! pid=$(pid_of "$1"); then echo "$1 is not running"; return 0; fi
+  kill "$pid"                        # a polite stop: it finishes open requests and leaves Eureka
+  for _ in $(seq 80); do pid_of "$1" > /dev/null || { echo "$1 stopped"; return 0; }; sleep 0.5; done
+  echo "$1 (process $pid) is still running after 40 seconds"; return 1
+}
+
+if [ -n "${2:-}" ] && [ -z "${PORT[$2]:-}" ]; then
+  echo "Unknown service '$2'. Choose one of: discovery-server config-server challenge-service edge-gateway"; exit 1
+fi
+case "${1:-}" in
+  start)
+    if [ -n "${2:-}" ]; then start_group "$2"
+    elif [ "$PROFILE" = local ]; then start_group "${ORDER[@]}"
+    else start_group discovery-server config-server && start_group challenge-service edge-gateway
+    fi ;;
+  stop)
+    if [ -n "${2:-}" ]; then stop_one "$2"
+    else failed=0; for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do stop_one "${ORDER[i]}" || failed=1; done; exit $failed
+    fi ;;
+  status)
+    for s in "${ORDER[@]}"; do
+      if ! pid_of "$s" > /dev/null; then state=stopped; elif healthy "$s"; then state=healthy; else state="running, not healthy"; fi
+      printf '%-18s %-5s %s\n' "$s" "${PORT[$s]}" "$state"
+    done ;;
+  *) echo "Usage: dev/services.sh start|stop|status [service]"; exit 1 ;;
+esac

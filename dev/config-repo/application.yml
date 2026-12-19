@@ -1,0 +1,13 @@
+# Shared by every service that runs with the "dev" profile. No passwords here.
+# Short intervals: on a laptop we want to see a stopped or started service quickly.
+eureka:
+  client:
+    registry-fetch-interval-seconds: 5
+  instance:
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+spring:
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s

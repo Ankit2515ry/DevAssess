@@ -26,16 +26,15 @@
 
     <properties>
         <java.version>25</java.version>
-        <spring-cloud.version>2026.0.1</spring-cloud.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
             <!-- scope "import" copies the version list of this BOM into ours. It adds no libraries. -->
             <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring-cloud.version}</version>
+                <groupId>dev.devassess</groupId>
+                <artifactId>platform-bom</artifactId>
+                <version>${project.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -64,6 +63,11 @@
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <!-- "verify" also runs the integration tests: classes named *IT. Unit tests are *Test. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
             </plugin>
         </plugins>
     </build>

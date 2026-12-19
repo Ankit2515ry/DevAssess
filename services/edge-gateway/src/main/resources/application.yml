@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: edge-gateway
+  reactor:
+    context-propagation: auto      # keeps the trace id when work moves to another thread
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+    gateway:
+      server:
+        webflux:
+          httpclient:              # design 02 §7.3
+            connect-timeout: 1000  # milliseconds
+            response-timeout: 10s
+          routes:                  # anything not listed here is a 404, including /internal/**
+            - id: challenge-service
+              uri: lb://challenge-service
+              predicates:
+                - Path=/api/v1/challenges/**
+server:
+  port: 8080
+eureka:
+  client:
+    enabled: false
+management:
+  server:
+    port: 9080                     # health is not on the public port (design 02 §4)
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false             # nothing collects telemetry until Phase 3
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+logging:
+  structured:
+    format:
+      console: logstash
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost
+---
+# Without Eureka and the Config Server: fixed addresses (design 07 §13.4)
+spring:
+  config:
+    activate:
+      on-profile: local
+  cloud:
+    discovery:
+      client:
+        simple:
+          instances:
+            challenge-service:
+              - uri: http://localhost:8081

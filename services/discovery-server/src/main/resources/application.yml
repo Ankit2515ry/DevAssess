@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: discovery-server
+server:
+  port: 8761
+eureka:
+  client:                          # one server, so it does not register with another one
+    register-with-eureka: false
+    fetch-registry: false
+logging:
+  structured:
+    format:
+      console: logstash
+---
+# Faster reactions on a laptop. In production the defaults protect against short network failures.
+spring:
+  config:
+    activate:
+      on-profile: dev
+eureka:
+  server:
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000
+    response-cache-update-interval-ms: 2000

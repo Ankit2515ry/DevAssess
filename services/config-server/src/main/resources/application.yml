@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: config-server
+  profiles:
+    group:
+      dev: native                  # "native" reads a plain folder. Git arrives in Phase 3.
+server:
+  port: 8888
+logging:
+  structured:
+    format:
+      console: logstash
+---
+spring:
+  config:
+    activate:
+      on-profile: native
+  cloud:
+    config:
+      server:
+        native:                    # relative to the folder the server is started from
+          search-locations: "file:${DEVASSESS_CONFIG_REPO:./dev/config-repo}/"

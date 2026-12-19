@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: challenge-service
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false            # no database access while the response is being written
+    hibernate:
+      ddl-auto: validate           # Flyway creates the tables; Hibernate only checks them
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+server:
+  port: 8081
+eureka:
+  client:
+    enabled: false
+---
+# On this computer: the database from dev/compose.yml, with example challenges
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"    # SERVICE_DB_PASSWORD
+  datasource:
+    url: jdbc:postgresql://localhost:5432/challenge
+    username: challenge_svc
+    password: ${SERVICE_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

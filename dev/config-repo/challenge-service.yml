@@ -1,0 +1,4 @@
+# Only for challenge-service.
+logging:
+  level:
+    dev.devassess: DEBUG
