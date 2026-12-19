@@ -24,7 +24,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - `git config user.name` is set.
 - **Notes:** Java 25.0.5.1 (Temurin, SDKMAN), Node 26.15.1 (nvm), Docker 29.10.2, Compose 5.8.1. `mvn` in Ubuntu is the Windows copy, so always use `./mvnw`.
 
-### 0.2 Repository skeleton: doing
+### 0.2 Repository skeleton: done 2026-12-19
 - **Goal:** a multi-module Maven build that compiles and tests with one command.
 - **Design:** 09 §2, "Versions" in the design README, ADR-001
 - **Build:**
@@ -35,7 +35,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - `./mvnw -v` uses Java 25;
   - `./mvnw verify` ends with BUILD SUCCESS;
   - `git status` shows no `target/` folders.
-- **Notes:**
+- **Notes:** Root POM inherits `spring-boot-starter-parent` and imports the Spring Cloud BOM. Wrapper uses Maven 3.10.3. The enforcer plugin requires JDK 25. No unit tests yet, because there is no Java code.
 
 ### 0.3 Local infrastructure: todo
 - **Goal:** one command starts PostgreSQL, Valkey, Kafka, MongoDB, RustFS (S3) and Mailpit.
