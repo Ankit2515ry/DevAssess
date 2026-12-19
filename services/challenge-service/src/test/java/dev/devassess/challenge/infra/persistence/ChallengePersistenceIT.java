@@ -56,7 +56,8 @@ class ChallengePersistenceIT extends ServiceIntegrationTest {
         assertThat(challenge.id().version()).isEqualTo(7);
         assertThat(catalog.findPublishedBySlug("complete")).contains(new ChallengeDetails("complete", "A title",
                 Difficulty.EASY, List.of("rest"), 1, 60, AiPolicy.HINTS,
-                List.of(new ChallengeDetails.Stack("java-spring-maven@9", "java-spring-maven"))));
+                List.of(new ChallengeDetails.Stack("java-spring-maven@9", "java-spring-maven",
+                        List.of("src/**"), List.of("pom.xml")))));
         // jsonb, not quoted text: PostgreSQL can look inside
         assertThat(jdbc.sql("select manifest ->> 'title' from challenge_versions where id = ?")
                 .param(version.id()).query(String.class).single()).isEqualTo("x");

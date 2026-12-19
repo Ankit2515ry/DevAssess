@@ -6,6 +6,7 @@ import java.util.List;
 public record ChallengeDetails(String slug, String title, Difficulty difficulty, List<String> tags, int version,
         int timeLimitMinutes, AiPolicy aiPolicy, List<Stack> stacks) {
 
-    public record Stack(String profile, String family) {
+    /** @param editable patterns such as src/**: only these files count for grading */
+    public record Stack(String profile, String family, List<String> editable, List<String> deny) {
     }
 }

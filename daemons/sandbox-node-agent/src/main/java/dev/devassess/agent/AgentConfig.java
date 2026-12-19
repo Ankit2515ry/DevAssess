@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -26,12 +27,23 @@ class AgentConfig {
     }
 
     @Bean(destroyMethod = "close")
+    @Primary
     DockerClient docker() {
+        return docker(Duration.ofSeconds(45));
+    }
+
+    /** For terminals and tests: here it is normal that nothing happens for a long time. */
+    @Bean(destroyMethod = "close")
+    DockerClient streamingDocker() {
+        return docker(Duration.ZERO);
+    }
+
+    private static DockerClient docker(Duration responseTimeout) {
         // Docker 29 refuses the very old API version that the library uses by default
         var config = DefaultDockerClientConfig.createDefaultConfigBuilder().withApiVersion("1.44").build();
         return DockerClientImpl.getInstance(config, new ZerodepDockerHttpClient.Builder()
                 .dockerHost(config.getDockerHost()).sslConfig(config.getSSLConfig())
-                .connectionTimeout(Duration.ofSeconds(5)).responseTimeout(Duration.ofSeconds(45)).build());
+                .connectionTimeout(Duration.ofSeconds(5)).responseTimeout(responseTimeout).build());
     }
 
     @Bean

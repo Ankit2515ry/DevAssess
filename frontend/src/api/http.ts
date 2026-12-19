@@ -21,9 +21,36 @@ interface Problem {
 const UNREACHABLE = 'We could not reach the server. Check that it is running, then try again.';
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return (await (await request(path, { signal })).json()) as T;
+}
+
+/** Sends JSON, or nothing, and returns the JSON answer. */
+export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const response = await request(path, {
+    method: 'POST',
+    ...(body !== undefined && { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+  });
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+/** The gateway puts this token in a cookie that JavaScript may read, and expects it as a header. */
+export function csrfToken() {
+  return /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1] ?? '';
+}
+
+/** Like fetch, but every answer that is not a success becomes an ApiError. */
+export async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const { signal } = init;
+  const headers = new Headers(init.headers);
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (init.method && init.method !== 'GET') {
+    headers.set('X-XSRF-TOKEN', csrfToken());
+  }
   let response: Response;
   try {
-    response = await fetch(path, { signal, headers: { Accept: 'application/json' } });
+    response = await fetch(path, { ...init, headers });
   } catch (error) {
     if (signal?.aborted) {
       throw error; // we cancelled it ourselves, for example because the filter changed
@@ -31,7 +58,7 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
     throw new ApiError(0, 'UNREACHABLE', UNREACHABLE);
   }
   if (response.ok) {
-    return (await response.json()) as T;
+    return response;
   }
   if (response.headers.get('content-type')?.includes('application/problem+json')) {
     const problem = (await response.json()) as Problem;

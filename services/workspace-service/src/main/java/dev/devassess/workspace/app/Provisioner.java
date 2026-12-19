@@ -10,6 +10,7 @@ import dev.devassess.workspace.domain.SandboxState;
 import dev.devassess.workspace.infra.clients.AgentClient;
 import dev.devassess.workspace.infra.persistence.NodeStore;
 import dev.devassess.workspace.infra.persistence.SandboxStore;
+import dev.devassess.workspace.infra.redis.StreamTickets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import java.util.concurrent.Semaphore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -39,13 +41,15 @@ class Provisioner implements SmartLifecycle {
     private final NodeStore nodes;
     private final AgentClient agent;
     private final Outbox outbox;
+    private final StreamTickets tickets;
     private final TransactionOperations transaction;
     private final Semaphore free = new Semaphore(PARALLEL);
     private volatile boolean active;
     private volatile Thread thread;
 
     Provisioner(SandboxStore sandboxes, NodeStore nodes, AgentClient agent, Outbox outbox,
-            TransactionOperations transaction) {
+            StreamTickets tickets, TransactionOperations transaction) {
+        this.tickets = tickets;
         this.sandboxes = sandboxes;
         this.nodes = nodes;
         this.agent = agent;
@@ -185,6 +189,11 @@ class Provisioner implements SmartLifecycle {
                 nodes.release(sandbox.nodeId(), sandbox.reservedMb());
             }
         });
+        try {
+            tickets.forget(sandbox.id());
+        } catch (DataAccessException e) {
+            log.debug("The route of {} stays until it expires: {}", sandbox.id(), e.toString());
+        }
     }
 
     private void fail(Sandbox sandbox, String reason) {

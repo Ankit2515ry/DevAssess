@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ErrorBox } from '../components/ErrorBox';
-import { type CatalogFilter, type Challenge, DIFFICULTIES, fetchChallenges, STACKS } from './api';
+import { type CatalogFilter, type Challenge, DIFFICULTIES, fetchChallenges, label, STACKS } from './api';
 
 export function CatalogPage() {
   // The filters live in the address bar, so a filtered list can be reloaded and shared.
@@ -97,7 +97,9 @@ function ChallengeCard({ challenge, onTag }: { challenge: Challenge; onTag: (tag
   return (
     <li className="challenge">
       <div className="challenge-title">
-        <h2>{challenge.title}</h2>
+        <h2>
+          <Link to={`/challenges/${challenge.slug}`}>{challenge.title}</Link>
+        </h2>
         <span className={`difficulty ${challenge.difficulty.toLowerCase()}`}>{label(challenge.difficulty)}</span>
       </div>
       <p>
@@ -112,8 +114,4 @@ function ChallengeCard({ challenge, onTag }: { challenge: Challenge; onTag: (tag
       </div>
     </li>
   );
-}
-
-function label(value: string) {
-  return value.charAt(0) + value.slice(1).toLowerCase();
 }

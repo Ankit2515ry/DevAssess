@@ -36,6 +36,12 @@ public class CatalogService {
         return new Page(items, items.getLast().id());
     }
 
+    public String ticketKey(String slug, int version) {
+        return catalog.findTicketKey(slug, version)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND",
+                        "Challenge not found", "There is no published challenge with this slug and version."));
+    }
+
     public LaunchSpec launchSpec(String slug, String stackProfile) {
         return catalog.findLaunchSpec(slug, stackProfile)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND",

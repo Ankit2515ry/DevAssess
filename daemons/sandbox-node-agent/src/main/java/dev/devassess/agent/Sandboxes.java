@@ -1,12 +1,15 @@
 package dev.devassess.agent;
 
 import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.exception.ConflictException;
+import com.github.dockerjava.api.exception.DockerException;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.Capability;
+import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Ulimit;
 import com.github.dockerjava.api.model.Volume;
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -47,8 +51,11 @@ class Sandboxes {
     private final WorkspaceFiles files;
     private final AgentProperties agent;
     private final String user;
+    private final StreamHub hub;
 
-    Sandboxes(DockerClient docker, S3Client s3, WorkspaceFiles files, AgentProperties agent) throws IOException {
+    Sandboxes(DockerClient docker, S3Client s3, WorkspaceFiles files, AgentProperties agent, StreamHub hub)
+            throws IOException {
+        this.hub = hub;
         this.docker = docker;
         this.s3 = s3;
         this.files = files;
@@ -116,10 +123,12 @@ class Sandboxes {
                     "The starter files do not match their checksum.");
         }
         StarterArchive.unpack(archive, id, files);
+        files.rememberStarter(id);
         Files.createFile(done);
     }
 
     void destroy(UUID id) throws IOException {
+        hub.sandboxGone(id);
         try {
             docker.removeContainerCmd(name(id)).withForce(true).withRemoveVolumes(true).exec();
         } catch (NotFoundException e) {
@@ -181,11 +190,37 @@ class Sandboxes {
         }
     }
 
+    boolean isRunning(UUID id) {
+        try {
+            return Boolean.TRUE.equals(docker.inspectContainerCmd(name(id)).exec().getState().getRunning());
+        } catch (NotFoundException e) {
+            return false;
+        }
+    }
+
+    /** Runs a short command in the container and waits for it. Errors do not matter to the caller. */
+    void execute(UUID id, String... command) {
+        try {
+            String exec = docker.execCreateCmd(name(id)).withUser(user).withAttachStdout(true)
+                    .withAttachStderr(true).withCmd(command).exec().getId();
+            docker.execStartCmd(exec).exec(new ResultCallback.Adapter<Frame>()).awaitCompletion(5, TimeUnit.SECONDS);
+        } catch (DockerException e) {
+            log.debug("Command in sandbox {}: {}", id, e.toString());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** The user that all programs in the containers run as. */
+    String user() {
+        return user;
+    }
+
     private Path marker(UUID id) {
         return files.root(id).resolveSibling(id + ".ready");
     }
 
-    private static String name(UUID id) {
+    static String name(UUID id) {
         return "rj-" + id;
     }
 }

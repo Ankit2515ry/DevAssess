@@ -6,13 +6,17 @@ import dev.devassess.challenge.domain.CatalogFilter;
 import dev.devassess.challenge.domain.ChallengeDetails;
 import dev.devassess.challenge.domain.ChallengeSummary;
 import dev.devassess.challenge.domain.Difficulty;
+import dev.devassess.challenge.infra.storage.TicketStore;
 import dev.devassess.platform.web.Cursor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,7 +40,8 @@ class ChallengeController {
     record ChallengePage(List<ChallengeItem> items, String nextCursor) {
     }
 
-    record StackItem(String profile, String family) {
+    /** @param editable patterns of the files that count for grading; deny are exceptions */
+    record StackItem(String profile, String family, List<String> editable, List<String> deny) {
     }
 
     record ChallengeResponse(String slug, String title, Difficulty difficulty, List<String> tags, int version,
@@ -45,14 +50,16 @@ class ChallengeController {
         static ChallengeResponse of(ChallengeDetails c) {
             return new ChallengeResponse(c.slug(), c.title(), c.difficulty(), c.tags(), c.version(),
                     c.timeLimitMinutes(), c.aiPolicy(),
-                    c.stacks().stream().map(s -> new StackItem(s.profile(), s.family())).toList());
+                    c.stacks().stream().map(s -> new StackItem(s.profile(), s.family(), s.editable(), s.deny())).toList());
         }
     }
 
     private final CatalogService catalog;
+    private final TicketStore tickets;
 
-    ChallengeController(CatalogService catalog) {
+    ChallengeController(CatalogService catalog, TicketStore tickets) {
         this.catalog = catalog;
+        this.tickets = tickets;
     }
 
     @GetMapping
@@ -76,6 +83,13 @@ class ChallengeController {
     @Operation(summary = "Show one published challenge")
     ChallengeResponse get(@PathVariable String slug) {
         return ChallengeResponse.of(catalog.get(slug));
+    }
+
+    @GetMapping(path = "/{slug}/versions/{version}/ticket", produces = "text/markdown")
+    @Operation(summary = "The task that the candidate gets, as Markdown")
+    ResponseEntity<byte[]> ticket(@PathVariable String slug, @PathVariable int version) {
+        return ResponseEntity.ok().contentType(new MediaType("text", "markdown", StandardCharsets.UTF_8))
+                .body(tickets.read(catalog.ticketKey(slug, version)));
     }
 
     private static String textOrNull(String value) {

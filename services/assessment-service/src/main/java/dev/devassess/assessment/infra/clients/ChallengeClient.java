@@ -12,7 +12,8 @@ import org.springframework.web.service.annotation.HttpExchange;
 public interface ChallengeClient {
 
     record LaunchSpec(UUID challengeVersionId, int timeLimitMinutes, String aiPolicy, String stackProfile,
-            String imageDigest, int reservationMb, int limitMb, String starterKey, String starterSha256) {
+            String imageDigest, int reservationMb, int limitMb, String starterKey, String starterSha256,
+            String visibleTestCommand) {
     }
 
     @GetExchange("/{slug}/stacks/{stackProfile}")

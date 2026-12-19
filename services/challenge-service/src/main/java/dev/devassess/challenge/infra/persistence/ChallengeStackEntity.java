@@ -72,6 +72,14 @@ class ChallengeStackEntity {
         return key.versionId();
     }
 
+    List<String> editable() {
+        return editable;
+    }
+
+    List<String> deny() {
+        return deny;
+    }
+
     StackProfileEntity stackProfile() {
         return stackProfile;
     }

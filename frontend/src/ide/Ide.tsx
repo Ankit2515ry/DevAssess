@@ -1,0 +1,290 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
+import { ApiError } from '../api/http';
+import { USER_KEY } from '../api/queryClient';
+import { fetchChallenge, fetchTicket } from '../catalog/api';
+import { ErrorBox } from '../components/ErrorBox';
+import { Markdown } from '../components/Markdown';
+import { createStreamTicket, type Session } from '../session/api';
+import { Documents } from './documents';
+import { fileApi, matches } from './files';
+import { FileTree } from './FileTree';
+import { StreamClient } from './stream';
+import { TestPanel } from './TestPanel';
+import { useTests } from './tests';
+
+const EditorPane = lazy(() => import('./EditorPane'));
+const TerminalView = lazy(() => import('./TerminalView'));
+const MAX_TERMINALS = 4;
+
+export function Ide({ session, onEnd, ending }: { session: Session; onEnd: () => void; ending: boolean }) {
+  const { id } = session;
+  const queryClient = useQueryClient();
+  const treeKey = useMemo(() => ['tree', id], [id]);
+  const refreshTree = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: treeKey }),
+    [queryClient, treeKey],
+  );
+  const api = useMemo(() => fileApi(id), [id]);
+  const [documents] = useState(() => new Documents(api, () => void refreshTree()));
+  const [stream] = useState(
+    () =>
+      new StreamClient(
+        () => createStreamTicket(id),
+        (error) => {
+          if (error instanceof ApiError && error.status === 401) {
+            queryClient.setQueryData(USER_KEY, null);
+          } else {
+            void queryClient.invalidateQueries({ queryKey: ['session', id] });
+          }
+        },
+      ),
+  );
+  const files = useSyncExternalStore(documents.subscribe, documents.getSnapshot);
+  const status = useSyncExternalStore(stream.onStatus, () => stream.status);
+  const [active, setActive] = useState<string | null>(null);
+  const saveAll = useCallback(() => documents.flushAll(), [documents]);
+  const tests = useTests(stream, id, saveAll);
+
+  const tree = useQuery({ queryKey: treeKey, queryFn: ({ signal }) => api.tree(signal), staleTime: 0 });
+  const challenge = useQuery({
+    queryKey: ['challenge', session.challengeSlug],
+    queryFn: ({ signal }) => fetchChallenge(session.challengeSlug, signal),
+  });
+  const version = challenge.data?.version;
+  const ticket = useQuery({
+    queryKey: ['ticket', session.challengeSlug, version],
+    queryFn: ({ signal }) => fetchTicket(session.challengeSlug, version!, signal),
+    enabled: version !== undefined,
+  });
+  const rules = challenge.data?.stacks.find((stack) => stack.profile === session.stackProfile);
+  const isLocked = (path: string) =>
+    rules !== undefined &&
+    (!rules.editable.some((pattern) => matches(pattern, path)) || rules.deny.some((pattern) => matches(pattern, path)));
+
+  useEffect(() => {
+    const unsubscribe = stream.onMessage((message) => {
+      if (message.type === 'files.changed') {
+        void refreshTree();
+        void documents.changedOnDisk(message.paths, message.hashes);
+      } else if (message.type === 'ready') {
+        // Messages may have been lost while we were not connected
+        void api.tree().then(
+          (found) => {
+            queryClient.setQueryData(treeKey, found);
+            return documents.recheck(found.entries);
+          },
+          () => {},
+        );
+      }
+    });
+    stream.start();
+    return () => {
+      unsubscribe();
+      stream.stop();
+    };
+  }, [stream, documents, api, queryClient, treeKey, refreshTree]);
+
+  useEffect(() => {
+    const saveNow = () => void documents.flushAll();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (documents.hasUnsaved()) {
+        saveNow();
+        event.preventDefault(); // the browser asks whether to leave
+      }
+    };
+    document.addEventListener('visibilitychange', saveNow);
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      saveNow();
+      document.removeEventListener('visibilitychange', saveNow);
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [documents]);
+
+  // A file can disappear, for example when it is deleted in the terminal
+  const shown = files.some((file) => file.path === active) ? active : (files.at(-1)?.path ?? null);
+
+  function open(path: string) {
+    setActive(path);
+    void documents.open(path);
+  }
+
+  const columns = useDefaultLayout({ id: 'ide-columns', storage: localStorage });
+  const rows = useDefaultLayout({ id: 'ide-rows', storage: localStorage });
+
+  return (
+    <div className="ide">
+      <div className="hud">
+        <h1>{challenge.data?.title ?? session.challengeSlug}</h1>
+        <span role="status" className="saved">
+          {saveState(files)}
+        </span>
+        {status !== 'open' && (
+          <span role="status" className="offline">
+            {status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          </span>
+        )}
+        <button
+          type="button"
+          disabled={ending}
+          onClick={() => {
+            if (window.confirm('End this session? The workspace and all your changes will be deleted.')) {
+              onEnd();
+            }
+          }}
+        >
+          {ending ? 'Ending…' : 'End session'}
+        </button>
+      </div>
+      <Group orientation="vertical" className="panels" {...rows}>
+        <Panel id="top" defaultSize="65%" minSize="20%">
+          <Group orientation="horizontal" {...columns}>
+            <Panel id="ticket" defaultSize="25%" minSize="12%" className="pane">
+              {ticket.data ? <Markdown text={ticket.data} /> : <p>{ticket.isError ? 'The ticket is not available.' : 'Loading…'}</p>}
+            </Panel>
+            <Separator className="separator" />
+            <Panel id="files" defaultSize="20%" minSize="10%" className="pane">
+              {tree.isError && !tree.data && (
+                <ErrorBox title="No files" error={tree.error} busy={tree.isFetching} onRetry={() => tree.refetch()} />
+              )}
+              <FileTree
+                entries={tree.data?.entries ?? []}
+                selected={shown}
+                isLocked={isLocked}
+                onOpen={open}
+                onCreate={async (path) => {
+                  await api.write(path, '', null);
+                  await refreshTree();
+                  open(path);
+                }}
+                onRename={async (from, to) => {
+                  if (!(await documents.close(from))) {
+                    throw new Error('Save the file first.');
+                  }
+                  try {
+                    await api.move(from, to);
+                  } catch (error) {
+                    open(from);
+                    throw error;
+                  }
+                  await refreshTree();
+                  open(to);
+                }}
+                onDelete={async (path) => {
+                  await documents.flush(path);
+                  await api.remove(path, documents.versionOf(path));
+                  await documents.close(path, true);
+                  await refreshTree();
+                }}
+              />
+            </Panel>
+            <Separator className="separator" />
+            <Panel id="editor" minSize="20%">
+              <Suspense fallback={<p className="hint">Loading the editor…</p>}>
+                <EditorPane
+                  documents={documents}
+                  files={files}
+                  active={shown}
+                  onSelect={setActive}
+                  onClose={(path) => void documents.close(path)}
+                />
+              </Suspense>
+            </Panel>
+          </Group>
+        </Panel>
+        <Separator className="separator" />
+        <Panel id="bottom" defaultSize="35%" minSize="10%">
+          <BottomPanel stream={stream} sessionId={id} tests={tests} />
+        </Panel>
+      </Group>
+    </div>
+  );
+}
+
+function BottomPanel({
+  stream,
+  sessionId,
+  tests,
+}: {
+  stream: StreamClient;
+  sessionId: string;
+  tests: ReturnType<typeof useTests>;
+}) {
+  const key = `terminals-${sessionId}`;
+  const [terminals, setTerminals] = useState<number[]>(() => readTerminals(key));
+  const [shown, setShown] = useState<number | 'tests'>(terminals[0] ?? 'tests');
+
+  function change(next: number[]) {
+    setTerminals(next);
+    localStorage.setItem(key, JSON.stringify(next)); // after a reload, the same terminals open again
+  }
+  function add() {
+    const free = [1, 2, 3, 4].find((number) => !terminals.includes(number))!;
+    change([...terminals, free].sort());
+    setShown(free);
+  }
+  function close(number: number) {
+    stream.send({ type: 'term.close', termId: number });
+    const left = terminals.filter((n) => n !== number);
+    change(left);
+    if (shown === number) {
+      setShown(left[0] ?? 'tests');
+    }
+  }
+
+  return (
+    <section className="bottom" aria-label="Terminals and tests">
+      <div className="tabs" role="tablist" aria-label="Terminals and tests">
+        <span className={shown === 'tests' ? 'tab selected' : 'tab'}>
+          <button type="button" role="tab" aria-selected={shown === 'tests'} onClick={() => setShown('tests')}>
+            Tests
+          </button>
+        </span>
+        {terminals.map((number) => (
+          <span key={number} className={shown === number ? 'tab selected' : 'tab'}>
+            <button type="button" role="tab" aria-selected={shown === number} onClick={() => setShown(number)}>
+              Terminal {number}
+            </button>
+            <button type="button" aria-label={`Close terminal ${number}`} onClick={() => close(number)}>
+              ×
+            </button>
+          </span>
+        ))}
+        {terminals.length < MAX_TERMINALS && (
+          <button type="button" className="add" aria-label="New terminal" onClick={add}>
+            +
+          </button>
+        )}
+      </div>
+      <div className="bottom-body">
+        {shown === 'tests' && <TestPanel run={tests.run} onRun={() => void tests.start()} />}
+        <Suspense fallback={null}>
+          {terminals.map((number) => (
+            <TerminalView key={number} stream={stream} termId={number} visible={shown === number} />
+          ))}
+        </Suspense>
+      </div>
+    </section>
+  );
+}
+
+function readTerminals(key: string): number[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[1]');
+    return Array.isArray(saved) ? saved.filter((n): n is number => [1, 2, 3, 4].includes(n as number)) : [1];
+  } catch {
+    return [1];
+  }
+}
+
+function saveState(files: { dirty: boolean; saving: boolean; conflict: object | null }[]) {
+  if (files.some((file) => file.conflict)) {
+    return 'A file needs your decision';
+  }
+  if (files.some((file) => file.saving)) {
+    return 'Saving…';
+  }
+  return files.some((file) => file.dirty) ? 'Not saved yet' : 'All changes saved';
+}

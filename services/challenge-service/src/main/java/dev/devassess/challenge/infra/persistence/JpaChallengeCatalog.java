@@ -83,11 +83,17 @@ class JpaChallengeCatalog implements ChallengeCatalog {
         return versions.findCurrentBySlug(slug).map(v -> {
             ChallengeEntity c = v.challenge();
             List<ChallengeDetails.Stack> offered = stacks.findByVersionIds(List.of(v.id())).stream()
-                    .map(s -> new ChallengeDetails.Stack(s.stackProfile().id(), s.stackProfile().family()))
+                    .map(s -> new ChallengeDetails.Stack(s.stackProfile().id(), s.stackProfile().family(),
+                            s.editable(), s.deny()))
                     .toList();
             return new ChallengeDetails(c.slug(), c.title(), c.difficulty(), c.tags(), v.version(),
                     v.timeLimitMinutes(), v.aiPolicy(), offered);
         });
+    }
+
+    @Override
+    public Optional<String> findTicketKey(String slug, int version) {
+        return versions.findTicketKey(slug, version);
     }
 
     @Override

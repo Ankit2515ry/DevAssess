@@ -28,7 +28,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Component
 public class AgentClient {
 
-    public record Entry(String path, String type, long size, String sha256) {
+    /** @param change NEW or MODIFIED compared with the starter, or null */
+    public record Entry(String path, String type, long size, String sha256, String change) {
     }
 
     public record Tree(List<Entry> entries, boolean truncated) {
@@ -88,6 +89,12 @@ public class AgentClient {
     public void move(String agentUrl, UUID sandbox, String from, String to) {
         call(() -> http.post().uri(uri(agentUrl, sandbox.toString(), "files:move"))
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("from", from, "to", to))
+                .retrieve().toBodilessEntity());
+    }
+
+    public void runTests(String agentUrl, UUID sandbox, UUID runId, String command) {
+        call(() -> http.post().uri(uri(agentUrl, sandbox.toString(), "visible-tests:run"))
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("runId", runId, "command", command))
                 .retrieve().toBodilessEntity());
     }
 

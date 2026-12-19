@@ -89,7 +89,8 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
             answer(exchange, !token ? 401 : known ? 200 : 404, !token || !known ? "{}" : """
                     {"challengeVersionId": "01980000-0000-7000-9000-000000000001", "timeLimitMinutes": 60,
                      "aiPolicy": "HINTS", "stackProfile": "java-spring-maven@1", "imageDigest": "sha256:1",
-                     "reservationMb": 1536, "limitMb": 2048, "starterKey": "key", "starterSha256": "hash"}
+                     "reservationMb": 1536, "limitMb": 2048, "starterKey": "key", "starterSha256": "hash",
+                     "visibleTestCommand": "mvn test"}
                     """);
         });
         challengeService.start();

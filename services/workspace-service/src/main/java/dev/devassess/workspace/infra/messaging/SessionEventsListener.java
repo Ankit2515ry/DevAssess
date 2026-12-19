@@ -38,7 +38,7 @@ class SessionEventsListener {
                 SessionCreatedV1 s = reader.data(event, SessionCreatedV1.class);
                 sandboxes.insert(new Sandbox(UuidV7.create(), s.sessionId(), s.userId(), s.stackProfile(),
                         s.imageDigest(), s.starterKey(), s.starterSha256(), null, null, SandboxState.CREATING,
-                        s.reservationMb(), s.limitMb(), null, null));
+                        s.reservationMb(), s.limitMb(), null, null, s.visibleTestCommand()));
             }
             case "SessionCompleted", "SessionFailed", "SessionAbandoned" ->
                     sandboxes.destroySandboxOf(event.aggregateId());

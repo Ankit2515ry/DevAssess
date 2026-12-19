@@ -40,10 +40,15 @@ class SandboxController {
     record Move(@NotBlank String from, @NotBlank String to) {
     }
 
+    record RunTests(@NotNull UUID runId, @NotBlank String command) {
+    }
+
+    private final VisibleTests tests;
     private final Sandboxes sandboxes;
     private final WorkspaceFiles files;
 
-    SandboxController(Sandboxes sandboxes, WorkspaceFiles files) {
+    SandboxController(Sandboxes sandboxes, WorkspaceFiles files, VisibleTests tests) {
+        this.tests = tests;
         this.sandboxes = sandboxes;
         this.files = files;
     }
@@ -102,6 +107,13 @@ class SandboxController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void move(@PathVariable UUID id, @Valid @RequestBody Move request) throws IOException {
         files.move(id, request.from(), request.to());
+    }
+
+    /** Answers at once. Output and result go to the open streams of the sandbox. */
+    @PostMapping("/{id}/visible-tests:run")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void runTests(@PathVariable UUID id, @Valid @RequestBody RunTests request) {
+        tests.run(id, request.runId(), request.command());
     }
 
     /** An ETag is the hash in quotes. */

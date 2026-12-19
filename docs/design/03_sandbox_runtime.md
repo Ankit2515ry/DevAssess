@@ -328,6 +328,8 @@ Excluded from autosave and submissions: `target/`, `build/`, `node_modules/`, `_
 
 The agent registers a Java `WatchService` (inotify on Linux) for each directory of an active workspace, except excluded ones. Changes are debounced for 200 ms and sent as `files.changed` frames. That is how the file tree updates when the candidate runs `git checkout` in the terminal. The host sysctl `fs.inotify.max_user_watches` is raised to 1,048,576 by Ansible.
 
+The inotify events are only a signal. After each one the agent compares a fresh file tree with the last one and reports the difference, so a lost event cannot hide a change. The same comparison with the starter files gives the badges: the agent keeps the hashes of the unpacked starter next to the workspace.
+
 ---
 
 ## 9. Terminals
@@ -374,7 +376,7 @@ docker.execStartCmd(exec.getId())
 
 - **tmux** gives persistence: closing the browser leaves processes running, and reconnecting attaches to the same session with scrollback. Each terminal tab is its own tmux session (`t1`, `t2`, …), with at most 4 per sandbox.
 - **Flow control:** the agent caps output at about 1 MB/s per terminal. A slow client that falls more than 5 seconds behind is disconnected. It reconnects, and tmux redraws the screen, so nothing is corrupted. Dropping random bytes instead would break terminal escape sequences.
-- **Recording:** for the timeline, `stream-gateway` records *input lines* (commands), not every keystroke or output byte. Candidates are told what is recorded before they start ([06 §11](06_security.md)).
+- **Recording** (Phase 5, with `activity-service`): for the timeline, `stream-gateway` records *input lines* (commands), not every keystroke or output byte. Candidates are told what is recorded before they start ([06 §11](06_security.md)).
 
 ---
 
@@ -383,6 +385,8 @@ docker.execStartCmd(exec.getId())
 - The agent runs the profile's visible-test command in a **separate exec**, not in the candidate's terminal. Output streams as `test.output` frames.
 - Reports are written to `/workspace/.rj/reports/` (Python, Node) or `target/surefire-reports/` (Java). The agent parses the JUnit XML into a structured result.
 - Limits: 5 minutes wall clock and one run at a time per sandbox. A new run cancels the old one.
+- A connection that opens during or after a run gets the output and the result so far, so a page reload loses nothing.
+- The command comes from the stack profile (`visible_test_command`), never from the browser.
 - These results are informational. A candidate can tamper with them; it only affects their own feedback. Scores come from the clean room only ([04](04_grading_engine.md)).
 
 ---

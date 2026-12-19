@@ -29,7 +29,7 @@ spring:
             - id: workspace-service        # before assessment-service, which takes the other session paths
               uri: lb://workspace-service
               predicates:
-                - Path=/api/v1/sessions/*/workspace,/api/v1/sessions/*/tree,/api/v1/sessions/*/files/**,/api/v1/sessions/*/files:move
+                - Path=/api/v1/sessions/*/workspace,/api/v1/sessions/*/tree,/api/v1/sessions/*/files/**,/api/v1/sessions/*/files:move,/api/v1/sessions/*/visible-tests:run,/api/v1/sessions/*/stream-tickets
             - id: assessment-service
               uri: lb://assessment-service
               predicates:

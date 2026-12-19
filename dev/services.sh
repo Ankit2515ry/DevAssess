@@ -8,11 +8,11 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
-RUN=dev/.run                         # process ids and logs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7070 [edge-gateway]=8080)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7071 [edge-gateway]=9080)
+RUN=dev/.run                         # process ids, logs and the running JARs, ignored by Git
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7070 [stream-gateway]=8090 [edge-gateway]=8080)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7071 [stream-gateway]=9190 [edge-gateway]=9080)
 BASE=(discovery-server config-server)
-APPS=(identity-service challenge-service assessment-service workspace-service sandbox-node-agent edge-gateway)
+APPS=(identity-service challenge-service assessment-service workspace-service sandbox-node-agent stream-gateway edge-gateway)
 ORDER=("${BASE[@]}" "${APPS[@]}")
 [ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
@@ -21,7 +21,7 @@ jar_of() { [ "$1" = sandbox-node-agent ] && echo "daemons/$1/target/$1.jar" || e
 pid_of() {   # prints the process id only if it is really this service
   local pid
   pid=$(cat "$RUN/$1.pid" 2>/dev/null) || return 1
-  tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "$(jar_of "$1")" && echo "$pid"
+  tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "/$1\.jar " && echo "$pid"
 }
 healthy() { curl -sf -m 2 -o /dev/null "http://localhost:${HEALTH[$1]}/actuator/health"; }
 
@@ -37,7 +37,8 @@ launch() {
   if pid_of "$1" > /dev/null; then echo "$1 is already running"; return 0; fi
   if [ ! -f "$jar" ]; then echo "$jar is missing. Build first: ./mvnw verify"; return 1; fi
   if ss -ltnH "sport = :${PORT[$1]}" | grep -q .; then echo "Port ${PORT[$1]} is already in use"; return 1; fi
-  nohup java -Xmx256m -jar "$jar" --spring.profiles.active="$PROFILE" > "$RUN/$1.log" 2>&1 < /dev/null &
+  cp "$jar" "$RUN/$1.jar" || return 1   # a build can then replace the original while the service runs
+  nohup java -Xmx256m -jar "$RUN/$1.jar" --spring.profiles.active="$PROFILE" > "$RUN/$1.log" 2>&1 < /dev/null &
   echo $! > "$RUN/$1.pid"
 }
 wait_until_healthy() {

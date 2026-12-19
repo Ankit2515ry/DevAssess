@@ -42,7 +42,7 @@ Build first; this creates the JAR files:
 | read a log | `tail -f dev/.run/challenge-service.log` (`Ctrl+C` stops reading) |
 | read a log nicely | `jq -r '"\(.level) \(.message)"' dev/.run/challenge-service.log` |
 
-The infrastructure must be running first. After changing code: stop, `./mvnw verify`, start. **Stop first:** a build replaces the JAR files, and a service that is still running from the old file can hang.
+The infrastructure must be running first. After changing code: `./mvnw verify`, then `dev/services.sh stop` and `dev/services.sh start`. Each service runs from its own copy of the JAR in `dev/.run/`, so you can build while they run.
 
 Two profiles:
 
@@ -53,6 +53,7 @@ Two profiles:
 |---|---|
 | Public API (gateway) | <http://localhost:8080/api/v1/challenges> (401 until you sign in on the web page) |
 | Sign-in (identity-service) | <http://localhost:9000/.well-known/openid-configuration> |
+| Browser connection of the editor (stream-gateway) | `ws://localhost:8090/v1/stream`, health: <http://localhost:9190/actuator/health> |
 | Gateway health | <http://localhost:9080/actuator/health> |
 | API documentation (Swagger UI) | <http://localhost:8081/swagger-ui.html> |
 | Eureka dashboard | <http://localhost:8761> |
@@ -74,15 +75,27 @@ Restart identity-service after changing the GitHub values. After changing `GATEW
 `dev/.env` needs two more values, each any long random text (`openssl rand -hex 24`):
 
 - `ASSESSMENT_CLIENT_SECRET`: assessment-service signs in to identity-service with it. After a change, restart both.
-- `AGENT_SECRET`: workspace-service and the node agent recognize each other with it. After a change, restart both.
+- `AGENT_SECRET`: workspace-service, stream-gateway and the node agent recognize each other with it. After a change, restart all three.
 
-Once, and after changing `stacks/` or `dev/challenges/`, make the first challenge startable. This builds the sandbox image and uploads the starter files:
+Once, and after changing `stacks/` or `dev/challenges/`, make the first challenge startable. This builds the sandbox image and uploads the ticket and the starter files:
 
 ```bash
 dev/publish-challenge.sh
 ```
 
-Until the editor exists (batch 1C), `dev/api.sh` calls the API as you. Sign in on the web page, then run `dev/api.sh login` and paste the value of the cookie `RJSESSION` (F12 > Application > Cookies). The cookie is like a password: don't share it.
+Then start the web page (next section), open **Reject invalid todo items** and click **Start practice**. In the editor:
+
+- **Files** save by themselves after a short pause in typing. `Ctrl+S` saves immediately. `M` means modified, `U` means new, and a lock means that changes to this file don't count for grading.
+- **Terminals** (up to 4) keep running when you reload or close the page. To select text with the mouse, hold `Shift`. The command `exit` ends a terminal.
+- **Run tests** in the tab **Tests** starts the visible tests next to your terminals and lists what passed and failed.
+- If a file changes in the terminal while you have unsaved changes, choose **Keep mine** or **Take disk version**.
+- **End session** deletes the container and its files.
+
+The files are in `dev/.run/sandboxes/workspaces/`, and `docker ps --filter label=rj.sandbox` shows the containers. Only one sandbox runs at a time; the next one waits up to 3 minutes for memory. Sandboxes survive a restart of the services.
+
+### The same through the API
+
+`dev/api.sh` calls the API as you. Sign in on the web page, then run `dev/api.sh login` and paste the value of the cookie `RJSESSION` (F12 > Application > Cookies). The cookie is like a password: don't share it.
 
 | I want to | Command |
 |---|---|
@@ -91,9 +104,6 @@ Until the editor exists (batch 1C), `dev/api.sh` calls the API as you. Sign in o
 | list the files | `dev/api.sh GET /api/v1/sessions/ID/tree` |
 | read a file | `dev/api.sh GET /api/v1/sessions/ID/files/pom.xml` |
 | end the session, delete its container and files | `dev/api.sh POST /api/v1/sessions/ID:end` |
-| see the containers | `docker ps --filter label=rj.sandbox` |
-
-The files are in `dev/.run/sandboxes/workspaces/`. Only one sandbox runs at a time; the next one waits up to 3 minutes for memory. Sandboxes survive a restart of the services.
 
 **Run only your own code in a sandbox.** On this computer the containers use the normal Docker runtime, which is no safe border against hostile code.
 

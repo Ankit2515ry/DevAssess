@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: stream-gateway
+  reactor:
+    context-propagation: auto
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+server:
+  port: 8090
+  shutdown: immediate            # open WebSockets never end by themselves; the browsers connect again
+eureka:
+  client:
+    enabled: false
+management:
+  server:
+    port: 9190                     # health is not on the public port (design 02 §4)
+  tracing:
+    export:
+      otlp:
+        enabled: false             # nothing collects telemetry until Phase 3
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+logging:
+  structured:
+    format:
+      console: logstash
+---
+# On this computer. Valkey is at localhost:6379, the default.
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"    # AGENT_SECRET
+devassess:
+  stream:
+    allowed-origin: http://localhost:5173              # only our own page may connect
+    agent-secret: ${AGENT_SECRET}
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

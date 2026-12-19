@@ -25,13 +25,15 @@ public class SandboxStore {
     public void insert(Sandbox s) {
         jdbc.sql("""
                 INSERT INTO sandboxes (id, session_id, user_id, stack_profile, image_digest, starter_key,
-                                       starter_sha256, state, reserved_mb, limit_mb)
-                VALUES (:id, :session, :user, :stack, :image, :starter, :sha256, 'CREATING', :reserved, :limit)
+                                       starter_sha256, state, reserved_mb, limit_mb, visible_test_command)
+                VALUES (:id, :session, :user, :stack, :image, :starter, :sha256, 'CREATING', :reserved, :limit,
+                        :tests)
                 """)
                 .param("id", s.id()).param("session", s.sessionId()).param("user", s.userId())
                 .param("stack", s.stackProfile()).param("image", s.imageDigest())
                 .param("starter", s.starterKey()).param("sha256", s.starterSha256())
                 .param("reserved", s.reservedMb()).param("limit", s.limitMb())
+                .param("tests", s.visibleTestCommand())
                 .update();
     }
 

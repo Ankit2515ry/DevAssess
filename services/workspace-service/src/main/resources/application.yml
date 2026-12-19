@@ -13,7 +13,7 @@ eureka:
   client:
     enabled: false
 ---
-# On this computer
+# On this computer. Valkey is at localhost:6379, the default.
 spring:
   config:
     activate:
@@ -33,6 +33,7 @@ spring:
           jwk-set-uri: http://localhost:9000/oauth2/jwks
 devassess:
   agent-secret: ${AGENT_SECRET}
+  stream-url: ws://localhost:8090/v1/stream    # stream-gateway, as the browser reaches it
 ---
 # With Eureka and the Config Server on this computer
 spring:

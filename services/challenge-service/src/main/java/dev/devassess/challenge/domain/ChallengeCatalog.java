@@ -19,5 +19,8 @@ public interface ChallengeCatalog {
 
     Optional<ChallengeDetails> findPublishedBySlug(String slug);
 
+    /** Where the text of the ticket is stored. */
+    Optional<String> findTicketKey(String slug, int version);
+
     Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile);
 }

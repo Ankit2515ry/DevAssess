@@ -27,7 +27,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,15 +38,23 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.GenericContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real PostgreSQL and Kafka, and a fake node agent that remembers every request. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "devassess.agent-secret=" + WorkspaceIT.SECRET)
+        properties = {"devassess.agent-secret=" + WorkspaceIT.SECRET, "devassess.stream-url=ws://stream.test/v1/stream"})
 @AutoConfigureRestTestClient
 @Import(WorkspaceIT.SandboxEvents.class)
 class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
+
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:9.2.2").withExposedPorts(6379);
+
+    static {
+        VALKEY.start();
+    }
 
     static final String SECRET = "a-secret-only-for-this-test";
     private static final List<String> AGENT_REQUESTS = new CopyOnWriteArrayList<>();
@@ -69,6 +79,8 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
     private SandboxEvents events;
     @Autowired
     private KafkaTemplate<String, String> kafka;
+    @Autowired
+    private StringRedisTemplate redis;
     @Autowired
     private JdbcClient jdbc;
     @Autowired
@@ -141,6 +153,38 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
             assertThat(status).isIn(400, 404);
         }
         assertThat(AGENT_REQUESTS).noneMatch(r -> r.contains("passwd"));
+    }
+
+    @Test
+    void ownerGetsAStreamTicketAndCanRunTheTests() {
+        UUID session = startSession();
+        UUID sandbox = awaitReady(session);
+        String base = "/api/v1/sessions/" + session;
+
+        JsonNode answer = json.readTree(call(HttpMethod.POST, base + "/stream-tickets").expectStatus().isCreated()
+                .expectBody().returnResult().getResponseBody());
+        assertThat(answer.get("url").asString()).isEqualTo("ws://stream.test/v1/stream");
+        String key = "ws:ticket:" + answer.get("ticket").asString();
+        JsonNode stored = json.readTree(redis.opsForValue().get(key));
+        assertThat(stored.get("sandboxId").asString()).isEqualTo(sandbox.toString());
+        assertThat(stored.get("userId").asString()).isEqualTo(user.toString());
+        assertThat(redis.getExpire(key)).isBetween(1L, 30L);
+        assertThat(redis.opsForHash().get("route:sbx:" + sandbox, "agentUrl"))
+                .isEqualTo("http://localhost:" + agent.getAddress().getPort());
+
+        JsonNode run = json.readTree(call(HttpMethod.POST, base + "/visible-tests:run")
+                .expectStatus().isEqualTo(202).expectBody().returnResult().getResponseBody());
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + sandbox + "/visible-tests:run")
+                && r.contains(run.get("runId").asString()) && r.contains("mvn test"));
+
+        String stranger = "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE");
+        for (String path : List.of("/stream-tickets", "/visible-tests:run")) {
+            client.post().uri(base + path).header("Authorization", stranger).exchange().expectStatus().isNotFound();
+        }
+
+        send(session, "SessionCompleted", new SessionCompletedV1(session, user));
+        await().atMost(Duration.ofSeconds(40)).until(() -> !redis.hasKey("route:sbx:" + sandbox));
+        call(HttpMethod.POST, base + "/stream-tickets").expectStatus().isEqualTo(409);
     }
 
     @Test
@@ -297,7 +341,7 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
 
     private SessionCreatedV1 created(UUID session) {
         return new SessionCreatedV1(session, user, "PRACTICE", UUID.randomUUID(), "java-spring-maven@1",
-                "sha256:image", 1536, 2048, "starter-key", "0".repeat(64));
+                "sha256:image", 1536, 2048, "starter-key", "0".repeat(64), "mvn test");
     }
 
     private UUID startSession() {

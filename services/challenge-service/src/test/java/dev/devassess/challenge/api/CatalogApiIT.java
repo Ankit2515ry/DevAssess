@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.devassess.platform.test.ServiceIntegrationTest;
 import dev.devassess.platform.test.TestIdentityProvider;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -14,16 +15,36 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** HTTP requests against the whole service, with the example challenges and a real PostgreSQL. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.flyway.locations=classpath:db/migration,classpath:db/seed",
-                "devassess.web.public-paths=/v3/api-docs/**,/swagger-ui/**"})
+                "devassess.web.public-paths=/v3/api-docs/**,/swagger-ui/**",
+                "devassess.content.bucket=content", "devassess.content.access-key=a",
+                "devassess.content.secret-key=b"})
 @AutoConfigureRestTestClient
 class CatalogApiIT extends ServiceIntegrationTest {
+
+    private static final GenericContainer<?> S3 = new GenericContainer<>("adobe/s3mock:5.2.3")
+            .withExposedPorts(9090).waitingFor(Wait.forHttp("/favicon.ico").forPort(9090));
+
+    @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry registry) {
+        S3.start();
+        registry.add("devassess.content.endpoint", () -> "http://localhost:" + S3.getMappedPort(9090));
+    }
+
+    @Autowired
+    private S3Client s3;
 
     private static final String BEARER =
             "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE");
@@ -89,6 +110,7 @@ class CatalogApiIT extends ServiceIntegrationTest {
         assertThat(challenge.get("timeLimitMinutes").asInt()).isEqualTo(120);
         assertThat(challenge.get("aiPolicy").asString()).isEqualTo("OFF");
         assertThat(challenge.at("/stacks/0/profile").asString()).isEqualTo("java-spring-maven@1");
+        assertThat(challenge.at("/stacks/0/editable/0").asString()).isEqualTo("src/**");
     }
 
     @ParameterizedTest
@@ -98,12 +120,31 @@ class CatalogApiIT extends ServiceIntegrationTest {
     }
 
     @Test
+    void showsTheTicketOfAPublishedVersion() {
+        s3.createBucket(b -> b.bucket("content"));
+        s3.putObject(b -> b.bucket("content").key("challenges/todo-api-validation/v1/ticket.md"),
+                RequestBody.fromString("# Tïcket"));
+
+        client.get().uri(PATH + "/todo-api-validation/versions/1/ticket").header("Authorization", BEARER).exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8"))
+                .expectBody(byte[].class).value(b -> assertThat(new String(b, StandardCharsets.UTF_8))
+                        .isEqualTo("# Tïcket"));
+        assertThat(get(PATH + "/url-shortener/versions/1/ticket", 404).get("code").asString())
+                .isEqualTo("TICKET_NOT_FOUND");
+        for (String hidden : List.of("/todo-api-validation/versions/2", "/draft-search-api/versions/1")) {
+            assertThat(get(PATH + hidden + "/ticket", 404).get("code").asString()).isEqualTo("CHALLENGE_NOT_FOUND");
+        }
+    }
+
+    @Test
     void servicesWithTheRightScopeGetTheLaunchSpec() {
         String path = "/internal/v1/challenges/todo-api-validation/stacks/java-spring-maven@1";
         internal(path, "challenge.read").expectStatus().isOk()
                 .expectBody().jsonPath("$.timeLimitMinutes").isEqualTo(60)
                 .jsonPath("$.stackProfile").isEqualTo("java-spring-maven@1")
-                .jsonPath("$.imageDigest").exists();
+                .jsonPath("$.imageDigest").exists()
+                .jsonPath("$.visibleTestCommand").isEqualTo("mvn -o -q test");
         internal(path, "other.read").expectStatus().isForbidden();
         client.get().uri(path).header("Authorization", BEARER).exchange().expectStatus().isForbidden();
         internal("/internal/v1/challenges/draft-search-api/stacks/java-spring-maven@1", "challenge.read")

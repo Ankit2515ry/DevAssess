@@ -22,8 +22,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,8 +59,20 @@ class WorkspaceFiles {
     record Written(String sha256, boolean created) {
     }
 
-    /** @param type file, directory or other (links, pipes and so on, which cannot be opened) */
-    record Entry(String path, String type, long size, String sha256) {
+    /** A file compared with the starter files. */
+    enum Change {
+        NEW, MODIFIED
+    }
+
+    /**
+     * @param type file, directory or other (links, pipes and so on, which cannot be opened)
+     * @param change null if it is the same as in the starter
+     */
+    record Entry(String path, String type, long size, String sha256, Change change) {
+
+        Entry(String path, String type, long size, String sha256) {
+            this(path, type, size, sha256, null);
+        }
     }
 
     record Tree(List<Entry> entries, boolean truncated) {
@@ -67,6 +81,7 @@ class WorkspaceFiles {
     private final Path workspaces;
     private final Path incoming;
     private final ConcurrentHashMap<UUID, ReentrantLock> locks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Map<String, String>> starters = new ConcurrentHashMap<>();
 
     WorkspaceFiles(Path dataDir) throws IOException {
         Path data = dataDir.toAbsolutePath().normalize();
@@ -96,6 +111,8 @@ class WorkspaceFiles {
                 throw new IOException("Could not delete " + root);
             }
         }
+        Files.deleteIfExists(starterHashes(sandbox));
+        starters.remove(sandbox);
         locks.remove(sandbox);
     }
 
@@ -198,11 +215,73 @@ class WorkspaceFiles {
         try (var root = openFolder(sandbox, List.of(), false)) {
             long[] hashed = {0};
             boolean complete = list(root, "", entries, hashed, 0);
-            entries.sort(Comparator.comparing(Entry::path));
-            return new Tree(entries, !complete);
+            Map<String, String> starter = starter(sandbox);
+            return new Tree(entries.stream().map(e -> compare(e, starter))
+                    .sorted(Comparator.comparing(Entry::path)).toList(), !complete);
         } catch (FileSystemException e) {
             throw explain(e);
         }
+    }
+
+    /** Saves the hash of every starter file, outside the workspace, to see later what changed. */
+    void rememberStarter(UUID sandbox) throws IOException {
+        StringBuilder lines = new StringBuilder();
+        for (Entry entry : tree(sandbox).entries()) {
+            if (entry.sha256() != null) {
+                lines.append(entry.sha256()).append(' ').append(entry.path()).append('\n');
+            }
+        }
+        Files.writeString(starterHashes(sandbox), lines);
+        starters.remove(sandbox);
+    }
+
+    private Path starterHashes(UUID sandbox) {
+        return workspaces.resolve(sandbox + ".starter");
+    }
+
+    private Map<String, String> starter(UUID sandbox) throws IOException {
+        Map<String, String> known = starters.get(sandbox);
+        if (known == null && Files.exists(starterHashes(sandbox))) {
+            known = new HashMap<>();
+            for (String line : Files.readAllLines(starterHashes(sandbox))) {
+                known.put(line.substring(65), line.substring(0, 64));
+            }
+            starters.put(sandbox, known);
+        }
+        return known;
+    }
+
+    private static Entry compare(Entry entry, Map<String, String> starter) {
+        if (starter == null || !entry.type().equals("file")) {
+            return entry;
+        }
+        String original = starter.get(entry.path());
+        Change change = original == null ? Change.NEW
+                : original.equals(entry.sha256()) || entry.sha256() == null ? null : Change.MODIFIED;
+        return new Entry(entry.path(), entry.type(), entry.size(), entry.sha256(), change);
+    }
+
+    /**
+     * The contents of the files in one folder, for example test reports. Links and files that are
+     * too large are left out. A missing folder gives an empty list.
+     */
+    List<byte[]> readAll(UUID sandbox, String path, String suffix, int maxFiles) throws IOException {
+        List<byte[]> contents = new ArrayList<>();
+        try (var folder = openFolder(sandbox, parts(path), false)) {
+            for (Path child : folder) {
+                String name = child.getFileName().toString();
+                if (name.endsWith(suffix) && contents.size() < maxFiles) {
+                    try {
+                        contents.add(readFile(folder, name, MAX_FILE_BYTES));
+                    } catch (FileSystemException | ApiException e) {
+                        // not an ordinary file, or too large
+                    }
+                }
+            }
+        } catch (FileSystemException e) {
+            // no such folder, or a link
+        }
+        return contents;
     }
 
     // ---- one open folder at a time

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, getJson } from '../api/http';
+import { ApiError, csrfToken, getJson } from '../api/http';
 import { USER_KEY } from '../api/queryClient';
 
 export interface User {
@@ -34,9 +34,4 @@ export async function signOut() {
   if (!response.ok) {
     throw new ApiError(response.status, 'SIGN_OUT_FAILED', 'Sign-out failed. Please try again.');
   }
-}
-
-/** The gateway puts this token in a cookie that JavaScript may read, and expects it as a header. */
-function csrfToken() {
-  return /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1] ?? '';
 }

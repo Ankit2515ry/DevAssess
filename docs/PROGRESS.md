@@ -195,9 +195,9 @@ Built in three batches. Plan: 09 §4.
   - sign in with GitHub and see your name; in DevTools the cookie `RJSESSION` is HttpOnly and there are no tokens;
   - `/api/v1/me` without a session gives 401; a POST without the CSRF header gives 403;
   - sign out; the old cookie no longer works.
-- **Notes:** Tested automatically with a stand-in for GitHub; the sign-in with real GitHub is the first step of the 1B test. Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
+- **Notes:** Tested automatically with a stand-in for GitHub; the sign-in with real GitHub is still open (needs `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`). Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
 
-### 1B Workspace backend: doing
+### 1B Workspace backend: done 2026-12-19
 - **Goal:** start a session and read and save files in a real container, through the API.
 - **Design:** 02 §8.2, §9.1–§9.2; 03 §2–§4, §6, §8, §16, §18; 05 §2.3–§2.4; ADR-023 to ADR-026
 - **Build:** `event-schemas`, `kafka-starter`, `outbox-starter`, the Java stack image, `sandbox-node-agent`, `assessment-service`, `workspace-service`, the first real challenge.
@@ -207,14 +207,23 @@ Built in three batches. Plan: 09 §4.
   - saving with an old ETag gives 412; `../../etc/passwd` gives 400; a symbolic link gives 409;
   - with Kafka stopped, a session still starts and becomes `ACTIVE` when Kafka returns;
   - ending the session removes the container.
-- **Notes:** Only `todo-api-validation` can be started, after `dev/publish-challenge.sh`. One sandbox at a time (2 GB). Locally a sandbox is not a security boundary: run only your own code.
+- **Notes:** Tested automatically and in a live run with a stand-in for GitHub. Still open by hand: sign-in with real GitHub, and a session started by a real user (part of the 1C test). Only `todo-api-validation` can be started, after `dev/publish-challenge.sh`. One sandbox at a time (2 GB). Locally a sandbox is not a security boundary: run only your own code.
 
-### 1C Browser IDE: todo
+### 1C Browser IDE: doing
 - **Goal:** solve the challenge in the browser.
-- **Design:** 02 §8.3–§8.4, §14; 03 §9–§10; 05 §10
-- **Build:** `stream-gateway`, editor, file tree, terminals, visible tests, ticket pane.
-- **Manual test:** the five acceptance points of Phase 1 in 09 §4.
-- **Notes:**
+- **Design:** 02 §8.3–§8.4, §14; 03 §9–§10; 05 §9–§10
+- **Build:**
+  - `services/stream-gateway` (8090): the WebSocket between browser and node agent, opened with a one-time ticket;
+  - node agent: terminals in tmux, messages about changed files, visible test runs;
+  - challenge page with the ticket, and the editor page: files, editor, terminals, test results;
+  - `dev/services.sh` starts the services from copies of the JARs.
+- **Manual test:** the five acceptance points of Phase 1 in 09 §4:
+  - sign in with GitHub; the browser holds only the HttpOnly cookie;
+  - start the Java session, change a file, run `mvn test` in the terminal;
+  - reload the page: the same terminal, with its history;
+  - run the visible tests and see each test as passed or failed;
+  - `../../etc/passwd` and a symbolic link are refused.
+- **Notes:** Built, waiting for the manual test. It includes the two open points of 1A and 1B: real GitHub, and a session started by a real user.
 
 ## Phase 2 · Submit and grade (the MVP)
 Break into steps when Phase 1 is done. Plan: 09 §4.
@@ -247,9 +256,9 @@ Plan: 09 §4.
 - Publish `UserRegistered` events (the outbox exists since 1B).
 - Phase 2: `Idempotency-Key` when starting a session; JSON Schemas and contract tests for the events.
 - Phase 3: node agent as root with `chown` and disk quotas (ADR-024); mTLS and port 8483 (ADR-025).
-- Phase 4: sandbox network for previews (ADR-026); `LOST` and restore after a host fails; suspend idle sandboxes.
-- The Docker test of the node agent (`SandboxAgentIT`) is skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host.
-- `./mvnw verify` replaces the JAR files under running services, which can make them hang. Let `dev/services.sh` start from a copy.
+- Phase 4: live previews in the editor; one tab controls a session (FR-14, `session.takeover`); reset a workspace to the starter files (FR-13); sandbox network for previews (ADR-026); `LOST` and restore after a host fails; suspend idle sandboxes.
+- The Docker tests of the node agent (`SandboxAgentIT`, `StreamIT`) are skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host.
+- Phase 5: record terminal commands and test runs for the timeline (with `activity-service`); the countdown with the server's time, for contests.
 
 ## Decisions made while building
 

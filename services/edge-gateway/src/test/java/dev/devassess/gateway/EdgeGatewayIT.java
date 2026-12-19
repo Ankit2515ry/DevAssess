@@ -227,6 +227,7 @@ class EdgeGatewayIT {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("assessment-service " + path);
         }
         for (String path : List.of("/api/v1/sessions/1/workspace", "/api/v1/sessions/1/tree",
+                "/api/v1/sessions/1/stream-tickets", "/api/v1/sessions/1/visible-tests:run",
                 "/api/v1/sessions/1/files/src/main/A%20b.java", "/api/v1/sessions/1/files:move")) {
             browser.get().uri(path.replace("%20", " ")).exchange()
                     .expectBody(String.class).isEqualTo("workspace-service " + path);

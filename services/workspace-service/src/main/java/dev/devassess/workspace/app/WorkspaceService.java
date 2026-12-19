@@ -6,6 +6,7 @@ import dev.devassess.workspace.domain.SandboxState;
 import dev.devassess.workspace.infra.clients.AgentClient;
 import dev.devassess.workspace.infra.persistence.NodeStore;
 import dev.devassess.workspace.infra.persistence.SandboxStore;
+import dev.devassess.workspace.infra.redis.StreamTickets;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,8 +19,10 @@ public class WorkspaceService {
     private final SandboxStore sandboxes;
     private final NodeStore nodes;
     private final AgentClient agent;
+    private final StreamTickets tickets;
 
-    WorkspaceService(SandboxStore sandboxes, NodeStore nodes, AgentClient agent) {
+    WorkspaceService(SandboxStore sandboxes, NodeStore nodes, AgentClient agent, StreamTickets tickets) {
+        this.tickets = tickets;
         this.sandboxes = sandboxes;
         this.nodes = nodes;
         this.agent = agent;
@@ -54,6 +57,23 @@ public class WorkspaceService {
     public void move(UUID sessionId, UUID userId, String from, String to) {
         Sandbox sandbox = ready(sessionId, userId);
         agent.move(url(sandbox), sandbox.id(), from, to);
+    }
+
+    /** Output and result arrive through the WebSocket. @return the id of the run */
+    public UUID runTests(UUID sessionId, UUID userId) {
+        Sandbox sandbox = ready(sessionId, userId);
+        if (sandbox.visibleTestCommand() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "NO_TEST_COMMAND", "No test command",
+                    "This session is too old to run the tests. Please start a new one.");
+        }
+        UUID runId = UUID.randomUUID();
+        agent.runTests(url(sandbox), sandbox.id(), runId, sandbox.visibleTestCommand());
+        return runId;
+    }
+
+    public String streamTicket(UUID sessionId, UUID userId) {
+        Sandbox sandbox = ready(sessionId, userId);
+        return tickets.create(sandbox, url(sandbox));
     }
 
     private Sandbox ready(UUID sessionId, UUID userId) {

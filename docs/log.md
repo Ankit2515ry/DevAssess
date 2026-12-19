@@ -33,3 +33,10 @@
 - **Learned:** the browser holds only a random session id; the tokens stay in Valkey behind the gateway. Services check a token's signature with the public key, so they don't ask identity-service about each request.
 - **Failure cases:** a POST without the CSRF header gives 403, an old cookie after sign-out gives 401, and with identity-service stopped the page says that DevAssess is not available.
 - **Watch out:** a refresh token works only once, so requests at the same moment must share one renewal.
+
+## 2026-12-19 · Batch 1B: workspace backend
+- **Built:** assessment-service (sessions), workspace-service (sandboxes and the file API), the node agent that controls Docker, the Java sandbox image, the first real challenge, and three libraries for reliable events.
+- **Learned:** with an outbox, the session and its event are saved in one transaction, so nothing gets lost while Kafka is down. The agent opens files one folder at a time and never follows links, like `openat` with `O_NOFOLLOW` in C++.
+- **Failure cases (automated tests and Claude's live run):** saving with an old ETag gives 412, `../../etc/passwd` gives 400, a symbolic link gives 409. With Kafka stopped, a session waits and becomes active when Kafka returns.
+- **What broke:** building while the services were running replaced their JAR files, and they stopped answering. Stop first, then build.
+- **Still open:** sign-in with real GitHub and a session started by hand.

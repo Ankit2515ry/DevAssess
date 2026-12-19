@@ -20,7 +20,8 @@ interface ChallengeStackRepository extends JpaRepository<ChallengeStackEntity, C
 
     @Query("""
             select new dev.devassess.challenge.domain.LaunchSpec(v.id, v.timeLimitMinutes, v.aiPolicy, p.id,
-                p.imageDigest, p.reservationMb, p.limitMb, s.starterKey, s.starterSha256)
+                p.imageDigest, p.reservationMb, p.limitMb, s.starterKey, s.starterSha256,
+                p.visibleTestCommand)
             from ChallengeStackEntity s join s.version v join v.challenge c join s.stackProfile p
             where c.slug = :slug and p.id = :stackProfile and v.version = c.currentVersion
               and c.status = ChallengeStatus.PUBLISHED and v.status = VersionStatus.PUBLISHED

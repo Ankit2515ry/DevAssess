@@ -36,6 +36,10 @@ spring:
           issuer-uri: http://localhost:9000
           jwk-set-uri: http://localhost:9000/oauth2/jwks
 devassess:
+  content:                         # RustFS from dev/compose.yml
+    endpoint: http://127.0.0.1:9300
+    access-key: ${S3_ACCESS_KEY}
+    secret-key: ${S3_SECRET_KEY}
   web:
     public-paths: /v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
 ---

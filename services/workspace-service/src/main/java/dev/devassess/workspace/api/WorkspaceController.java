@@ -5,11 +5,13 @@ import dev.devassess.workspace.app.WorkspaceService;
 import dev.devassess.workspace.domain.Sandbox;
 import dev.devassess.workspace.domain.SandboxState;
 import dev.devassess.workspace.infra.clients.AgentClient;
+import dev.devassess.workspace.infra.redis.StreamTickets;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,10 +41,19 @@ class WorkspaceController {
     record Move(@NotBlank String from, @NotBlank String to) {
     }
 
-    private final WorkspaceService workspaces;
+    record TestRun(UUID runId) {
+    }
 
-    WorkspaceController(WorkspaceService workspaces) {
+    /** @param expiresIn seconds */
+    record StreamTicket(String ticket, String url, long expiresIn) {
+    }
+
+    private final WorkspaceService workspaces;
+    private final String streamUrl;
+
+    WorkspaceController(WorkspaceService workspaces, @Value("${devassess.stream-url}") String streamUrl) {
         this.workspaces = workspaces;
+        this.streamUrl = streamUrl;
     }
 
     @GetMapping("/workspace")
@@ -91,6 +102,20 @@ class WorkspaceController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void move(@PathVariable UUID sessionId, @Valid @RequestBody Move request, @AuthenticationPrincipal Jwt user) {
         workspaces.move(sessionId, id(user), request.from(), request.to());
+    }
+
+    @PostMapping("/visible-tests:run")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    TestRun runTests(@PathVariable UUID sessionId, @AuthenticationPrincipal Jwt user) {
+        return new TestRun(workspaces.runTests(sessionId, id(user)));
+    }
+
+    /** The browser opens the URL as a WebSocket and sends the ticket as its first message. */
+    @PostMapping("/stream-tickets")
+    @ResponseStatus(HttpStatus.CREATED)
+    StreamTicket streamTicket(@PathVariable UUID sessionId, @AuthenticationPrincipal Jwt user) {
+        return new StreamTicket(workspaces.streamTicket(sessionId, id(user)), streamUrl,
+                StreamTickets.LIFETIME.toSeconds());
     }
 
     private static UUID id(Jwt user) {

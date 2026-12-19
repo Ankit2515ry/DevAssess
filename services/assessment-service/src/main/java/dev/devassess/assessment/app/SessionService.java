@@ -63,7 +63,7 @@ public class SessionService {
                 sessions.insert(session);
                 publish(id, new SessionCreatedV1(id, userId, mode.name(), spec.challengeVersionId(),
                         spec.stackProfile(), spec.imageDigest(), spec.reservationMb(), spec.limitMb(),
-                        spec.starterKey(), spec.starterSha256()));
+                        spec.starterKey(), spec.starterSha256(), spec.visibleTestCommand()));
             });
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_ALREADY_OPEN", "Session already open",

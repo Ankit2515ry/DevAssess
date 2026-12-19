@@ -280,6 +280,7 @@ CREATE TABLE sandboxes (
     last_manifest_key text,                                 -- latest autosave
     last_autosave_at  timestamptz,
     failure_reason    text,
+    visible_test_command text,                              -- copied from the stack profile at session start
     version           int  NOT NULL DEFAULT 0,
     created_at        timestamptz NOT NULL DEFAULT now()
 );
@@ -467,7 +468,7 @@ ElastiCache for Valkey in AWS, `valkey/valkey` locally. Valkey speaks the Redis 
 | `rj:sessions:*` | hash | 8 h sliding | edge-gateway | Spring Session store (`spring.session.data.redis.namespace=rj:sessions`) |
 | `request_rate_limiter.{key}.*` | string | automatic | edge-gateway | token bucket of the gateway's `RedisRateLimiter` |
 | `ws:ticket:{ticket}` | string (JSON) | 30 s | workspace → stream-gateway (`GETDEL`) | one-time WebSocket ticket |
-| `route:sbx:{sandboxId}` | hash | until destroyed | workspace → stream-gateway, preview-proxy | node, agent URL, container id |
+| `route:sbx:{sandboxId}` | hash | 24 h, written again with every ticket; deleted when the sandbox is destroyed | workspace → stream-gateway, preview-proxy | node, agent URL, container id |
 | `preview:{token}` | hash | session's remaining time | workspace → preview-proxy | preview capability (sandbox, port, user) |
 | `pool:warm:{profile}` | list | none | workspace | warm sandbox ids (`RPUSH` / `LPOP`) |
 | `node:cap:{nodeId}` | hash | 30 s | workspace | latest heartbeat, for fast placement reads |
@@ -641,8 +642,8 @@ All require a signed-in session (cookie) and a CSRF header on unsafe methods, un
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/challenges?stack=&difficulty=&tag=&cursor=&limit=` | catalog (*public* in Phase 0) |
-| GET | `/api/v1/challenges/{slug}` | details, stacks, time limit, AI policy |
-| GET | `/api/v1/challenges/{slug}/versions/{v}/ticket` | markdown |
+| GET | `/api/v1/challenges/{slug}` | details, time limit, AI policy, and per stack the `editable` and `deny` patterns (padlocks in the file tree) |
+| GET | `/api/v1/challenges/{slug}/versions/{v}/ticket` | `text/markdown`; `404 TICKET_NOT_FOUND` if the challenge has no files yet |
 | POST | `/api/v1/admin/challenges/{slug}/versions` | AUTHOR / CI: register a validated version |
 | POST | `/api/v1/admin/challenge-versions/{id}:publish` · `:retire` | AUTHOR |
 | POST | `/api/v1/admin/challenge-versions/{id}/grader-revisions` | CI: add a validated revision |
@@ -662,7 +663,7 @@ All require a signed-in session (cookie) and a CSRF header on unsafe methods, un
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/sessions/{id}/workspace` | sandbox state, last autosave |
-| GET | `/api/v1/sessions/{id}/tree` | file tree with hashes and badges |
+| GET | `/api/v1/sessions/{id}/tree` | file tree with hashes; `change` is `NEW`, `MODIFIED` or null |
 | GET | `/api/v1/sessions/{id}/files/{path}` | returns `ETag` = content hash |
 | PUT | `/api/v1/sessions/{id}/files/{path}` | `If-Match` required for existing files |
 | DELETE | `/api/v1/sessions/{id}/files/{path}` | |
@@ -715,14 +716,14 @@ Why not send the cookie? The WebSocket host (`ws.`) differs from the app host, s
 | Direction | `type` | Fields |
 |---|---|---|
 | → | `auth` | `ticket` |
-| ← | `ready` | `sessionId`, `sandboxState`, `serverTime`, `deadlineAt` |
+| ← | `ready` | `sessionId`, `sandboxState`, `serverTime`; `deadlineAt` comes with contests (Phase 5) |
 | → | `term.open` | `termId`, `cols`, `rows` |
 | → | `term.resize` | `termId`, `cols`, `rows` |
 | → | `term.close` | `termId` |
 | ← | `term.exit` | `termId`, `code` |
-| ← | `files.changed` | `paths[]`, `hashes{}` |
-| ← | `test.output` | `runId`, `chunk` |
-| ← | `test.result` | `runId`, `passed`, `failed`, `tests[]` |
+| ← | `files.changed` | `paths[]`, `hashes{}` (a path without a hash was deleted) |
+| ← | `test.output` | `runId`, `chunk`; `replay: true` when it repeats all output so far for a new connection |
+| ← | `test.result` | `runId`, `outcome` (`FINISHED`, `TIMEOUT`, …), `passed`, `failed`, `tests[]` with `suite`, `name`, `status`, `message`, `durationMs` |
 | ← | `sandbox.state` | `state`, `message` (e.g. `RESTORED` after host failure) |
 | ← | `session.deadline` | `deadlineAt`, `serverTime` (sent on change, such as a time credit) |
 | ← | `session.takeover` | another tab took control; this connection closes |
@@ -730,6 +731,15 @@ Why not send the cookie? The WebSocket host (`ws.`) differs from the app host, s
 | ← | `error` | `code`, `message` |
 
 **Binary frames** carry terminal bytes: `[1 byte channel = 0x01][2 bytes termId, big-endian][payload]`. Binary frames avoid JSON-escaping every keystroke and output chunk.
+
+**Close codes.** The browser decides by the code what to do next:
+
+| Code | Meaning | Browser |
+|---|---|---|
+| `4401` | the ticket is unknown, used or too old | gets a new ticket and connects again |
+| `4408` | no ticket within 5 s, or no message for 60 s | connects again |
+| `4410` | the sandbox does not exist any more | asks for the state of the session |
+| `4503` | the node agent cannot be reached | connects again, more slowly each time |
 
 ---
 
