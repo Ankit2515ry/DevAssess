@@ -1,0 +1,100 @@
+# Local infrastructure for development only. How to use it: dev/README.md
+# Passwords come from dev/.env (copy dev/.env.example).
+# "127.0.0.1:" in front of a port means only this computer can connect.
+name: devassess-dev
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy dev/.env.example to dev/.env first}
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?copy dev/.env.example to dev/.env first}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pg:/var/lib/postgresql   # PostgreSQL 18 images use this mount point
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro   # runs once, when the volume is empty
+    healthcheck:
+      # -h forces TCP: during first-time setup the server listens only on a local socket
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:9.2.2
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:4.4.0
+    ports: ["127.0.0.1:9092:9092"]
+    # The image declares these folders as volumes, but we don't use them. In-memory
+    # storage stops Docker from leaving new unnamed volumes behind after every "down".
+    tmpfs: [/etc/kafka/secrets, /mnt/shared/config, /var/lib/kafka/data]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # One broker, so every internal topic can have only one copy
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null 2>&1"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+
+  mongo:
+    image: mongo:8.2.12
+    ports: ["127.0.0.1:27017:27017"]
+    volumes:
+      - mongo:/data/db
+    tmpfs: [/data/configdb]   # unused; same reason as in kafka
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+      start_interval: 3s
+
+  s3:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?copy dev/.env.example to dev/.env first}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?copy dev/.env.example to dev/.env first}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9300:9000"   # S3 API (9000 and 9001 belong to identity-service)
+      - "127.0.0.1:9301:9001"   # web console: http://localhost:9301/rustfs/console/
+    volumes:
+      - s3:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:8025:8025"   # web page with all caught email
+
+volumes:
+  pg: {}
+  mongo: {}
+  s3: {}

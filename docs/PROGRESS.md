@@ -37,7 +37,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - `git status` shows no `target/` folders.
 - **Notes:** Root POM inherits `spring-boot-starter-parent` and imports the Spring Cloud BOM. Wrapper uses Maven 3.10.3. The enforcer plugin requires JDK 25. No unit tests yet, because there is no Java code.
 
-### 0.3 Local infrastructure: todo
+### 0.3 Local infrastructure: done 2026-12-19
 - **Goal:** one command starts PostgreSQL, Valkey, Kafka, MongoDB, RustFS (S3) and Mailpit.
 - **Design:** 07 §13.3; 05 §1 (one database and one user per service)
 - **Build:**
@@ -47,11 +47,11 @@ Claude reads this file at the start of every session and updates it when a step 
   - exact versions for the RustFS and Mailpit images instead of `latest`.
 - **Manual test:**
   - `docker compose -f dev/compose.yml up -d`, then `docker compose -f dev/compose.yml ps` shows every container running;
-  - `docker compose -f dev/compose.yml exec postgres psql -U postgres -c '\l'` lists one database per service;
+  - `docker compose -f dev/compose.yml exec postgres psql -U postgres -P pager=off -c '\l'` lists one database per service;
   - `docker compose -f dev/compose.yml exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list` runs without errors;
-  - Mailpit opens at http://localhost:8025, and the RustFS console at http://localhost:9301;
+  - Mailpit opens at http://localhost:8025, and the RustFS console at http://localhost:9301/rustfs/console/;
   - after `down` and `up` again, data in PostgreSQL is still there.
-- **Notes:**
+- **Notes:** Passwords are in `dev/.env` (ignored by Git). PostgreSQL, MongoDB and RustFS keep their data after `down`; Kafka, Valkey and Mailpit start empty. Windows already uses ports 5432 and 27017, so Windows database tools may reach the wrong server (see `dev/README.md`). About 600 MB of memory when idle.
 
 ### 0.4 Platform libraries: todo
 - **Goal:** shared defaults that every service gets for free.

@@ -605,23 +605,26 @@ Docker Desktop also works and is free for personal use; check its license terms 
 
 ### 13.3 Local infrastructure (`dev/compose.yml`)
 
+The file in the repository is the source of truth; it also has health checks. This is the outline. Passwords come from `dev/.env` (ignored by Git, template in `dev/.env.example`), and ports are open only on `127.0.0.1`. PostgreSQL, MongoDB and RustFS keep their data in named volumes. How to use it: `dev/README.md`.
+
 ```yaml
 name: devassess-dev
 services:
   postgres:
-    image: postgres:18
+    image: postgres:18.7
     environment:
-      POSTGRES_PASSWORD: dev
-    ports: ["5432:5432"]
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}            # from dev/.env
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD}        # used by postgres-init
+    ports: ["127.0.0.1:5432:5432"]
     volumes:
       - pg:/var/lib/postgresql                       # PostgreSQL 18 images use this mount point
       - ./postgres-init:/docker-entrypoint-initdb.d   # creates one database + user per service
   valkey:
-    image: valkey/valkey:9.2
-    ports: ["6379:6379"]
+    image: valkey/valkey:9.2.2
+    ports: ["127.0.0.1:6379:6379"]
   kafka:
     image: apache/kafka:4.4.0
-    ports: ["9092:9092"]
+    ports: ["127.0.0.1:9092:9092"]
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -636,16 +639,23 @@ services:
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1   # share groups on a single broker
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
   mongo:
-    image: mongo:8.2
-    ports: ["27017:27017"]
+    image: mongo:8.2.12
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: ["mongo:/data/db"]
   s3:
-    image: rustfs/rustfs:latest          # S3-compatible; pin a version; see its README for credentials
-    ports: ["9300:9000", "9301:9001"]    # moved off 9000/9001, which identity-service uses
+    image: rustfs/rustfs:1.0.7           # S3-compatible
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes: ["s3:/data"]
+    ports: ["127.0.0.1:9300:9000", "127.0.0.1:9301:9001"]    # moved off 9000/9001, which identity-service uses
   mailpit:
-    image: axllent/mailpit:latest        # catches all email; web UI on :8025
-    ports: ["1025:1025", "8025:8025"]
+    image: axllent/mailpit:v1.35.1        # catches all email; web UI on :8025
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
 volumes:
   pg: {}
+  mongo: {}
+  s3: {}
 ```
 
 **Why RustFS and not MinIO or LocalStack?** MinIO stopped publishing free community Docker images in October 2025. LocalStack's image has required an auth token since March 2026. The code talks to S3 only through the AWS SDK with an endpoint override and path-style access, so any S3-compatible server works. Integration tests use **S3Mock** (`com.adobe.testing:s3mock-testcontainers` 5.2) instead ([ADR-022](10_decisions.md)).
