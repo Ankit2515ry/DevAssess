@@ -6,7 +6,7 @@ I am building DevAssess, a repository-based coding assessment platform (browser 
 
 - `docs/design/`: the full design. Start with `docs/design/README.md`. The build plan is `09_roadmap.md`; decisions are in `10_decisions.md`.
 - `docs/PROGRESS.md`: the list of steps and the status of each one. **Read it at the start of every session.**
-- `docs/NOTES/leacture/`: my lecture notes (32 parts). When a step uses a concept from them, tell me the file and section, for example `26_microservices.md §14`.
+- `/mnt/c/Users/ankit/Desktop/JAVA_SPRING_BOOT/NOTES/leacture/` (outside this repo, read only): my lecture notes (32 parts). When a step uses a concept from them, tell me the file and section, for example `26_microservices.md §14`.
 - `docs/log.md`: my learning log, with one short entry per finished step.
 - `docs/HOW_TO_START.md`: how I work with you, and the prompts I use.
 

@@ -39,14 +39,14 @@ Run this in the **Ubuntu** terminal. `/mnt/c/...` is how Ubuntu sees your Window
 
 ```bash
 SRC=/mnt/c/Users/ankit/Desktop/JAVA_SPRING_BOOT
-mkdir -p ~/code/devassess/docs/design ~/code/devassess/docs/NOTES
-cp "$SRC"/PROJECT/*.md                         ~/code/devassess/docs/design/
-cp -r "$SRC"/NOTES/leacture                    ~/code/devassess/docs/NOTES/
-cp "$SRC"/PROJECT/starter-kit/CLAUDE.template.md ~/code/devassess/CLAUDE.md
-cp "$SRC"/PROJECT/starter-kit/PROGRESS.md        ~/code/devassess/docs/PROGRESS.md
-cp "$SRC"/PROJECT/starter-kit/HOW_TO_START.md    ~/code/devassess/docs/HOW_TO_START.md
-touch ~/code/devassess/docs/log.md
-cd ~/code/devassess
+mkdir -p ~/code/DevAssess/docs/design ~/code/DevAssess/docs/NOTES
+cp "$SRC"/PROJECT/*.md                         ~/code/DevAssess/docs/design/
+cp -r "$SRC"/NOTES/leacture                    ~/code/DevAssess/docs/NOTES/
+cp "$SRC"/PROJECT/starter-kit/CLAUDE.template.md ~/code/DevAssess/CLAUDE.md
+cp "$SRC"/PROJECT/starter-kit/PROGRESS.md        ~/code/DevAssess/docs/PROGRESS.md
+cp "$SRC"/PROJECT/starter-kit/HOW_TO_START.md    ~/code/DevAssess/docs/HOW_TO_START.md
+touch ~/code/DevAssess/docs/log.md
+cd ~/code/DevAssess
 git init -b main
 git add -A
 git commit -m "Add design documents, notes and working instructions"
@@ -55,7 +55,7 @@ git commit -m "Add design documents, notes and working instructions"
 The result:
 
 ```
-~/code/devassess/
+~/code/DevAssess/
 ├── CLAUDE.md              ← Claude reads this automatically in every session
 └── docs/
     ├── design/            ← the 11 design files (README + 01–10)
@@ -73,9 +73,9 @@ Choose one of these:
 
 - **VS Code (recommended):**
   1. Install the **WSL** extension in VS Code on Windows.
-  2. In the Ubuntu terminal, run `cd ~/code/devassess && code .`. VS Code reconnects "inside" WSL.
+  2. In the Ubuntu terminal, run `cd ~/code/DevAssess && code .`. VS Code reconnects "inside" WSL.
   3. Install the Claude Code extension there; VS Code offers "Install in WSL".
-- **Terminal:** install Claude Code inside Ubuntu (see the official Claude Code setup page for the current install command), then run `cd ~/code/devassess && claude`.
+- **Terminal:** install Claude Code inside Ubuntu (see the official Claude Code setup page for the current install command), then run `cd ~/code/DevAssess && claude`.
 
 Then paste prompt **C1** (Part C).
 

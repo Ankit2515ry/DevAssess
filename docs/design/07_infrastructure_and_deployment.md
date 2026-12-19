@@ -600,7 +600,7 @@ Docker Desktop also works and is free for personal use; check its license terms 
 ### 13.2 Tools and repository location
 
 - JDK 25 and Node 26 LTS **inside Ubuntu**. Maven comes through the wrapper (`./mvnw`).
-- Clone into the Linux file system (`~/code/devassess`), **not** `/mnt/c/...`. Builds and Docker bind mounts on `/mnt/c` are several times slower.
+- Clone into the Linux file system (`~/code/DevAssess`), **not** `/mnt/c/...`. Builds and Docker bind mounts on `/mnt/c` are several times slower.
 - Editor: VS Code with the WSL extension (`code .` from Ubuntu), or IntelliJ IDEA with WSL support.
 
 ### 13.3 Local infrastructure (`dev/compose.yml`)
