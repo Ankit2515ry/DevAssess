@@ -42,12 +42,12 @@ Build first; this creates the JAR files:
 | read a log | `tail -f dev/.run/challenge-service.log` (`Ctrl+C` stops reading) |
 | read a log nicely | `jq -r '"\(.level) \(.message)"' dev/.run/challenge-service.log` |
 
-The infrastructure must be running first. After changing code: stop, `./mvnw verify`, start.
+The infrastructure must be running first. After changing code: stop, `./mvnw verify`, start. **Stop first:** a build replaces the JAR files, and a service that is still running from the old file can hang.
 
 Two profiles:
 
 - **`dev`** (normal): with Eureka and the Config Server, which reads `dev/config-repo/`.
-- **`local`** (lighter): only identity-service, challenge-service and edge-gateway, with fixed addresses. Put `PROFILE=local` in front of each command, for example `PROFILE=local dev/services.sh start`.
+- **`local`** (lighter): without Eureka and the Config Server, with fixed addresses. Put `PROFILE=local` in front of each command, for example `PROFILE=local dev/services.sh start`.
 
 | What | Address |
 |---|---|
@@ -68,6 +68,34 @@ Two profiles:
 Restart identity-service after changing the GitHub values. After changing `GATEWAY_CLIENT_SECRET`, restart edge-gateway too.
 
 `dev/services.sh start` creates the key that signs the tokens, `dev/.secrets/jwt-signing-key.pem`. Git ignores it. If you delete it, everybody has to sign in again.
+
+## Work with a session
+
+`dev/.env` needs two more values, each any long random text (`openssl rand -hex 24`):
+
+- `ASSESSMENT_CLIENT_SECRET`: assessment-service signs in to identity-service with it. After a change, restart both.
+- `AGENT_SECRET`: workspace-service and the node agent recognize each other with it. After a change, restart both.
+
+Once, and after changing `stacks/` or `dev/challenges/`, make the first challenge startable. This builds the sandbox image and uploads the starter files:
+
+```bash
+dev/publish-challenge.sh
+```
+
+Until the editor exists (batch 1C), `dev/api.sh` calls the API as you. Sign in on the web page, then run `dev/api.sh login` and paste the value of the cookie `RJSESSION` (F12 > Application > Cookies). The cookie is like a password: don't share it.
+
+| I want to | Command |
+|---|---|
+| start a session | `dev/api.sh POST /api/v1/sessions '{"challengeSlug":"todo-api-validation","stackProfile":"java-spring-maven@1"}'` |
+| see my sessions | `dev/api.sh GET /api/v1/me/sessions` |
+| list the files | `dev/api.sh GET /api/v1/sessions/ID/tree` |
+| read a file | `dev/api.sh GET /api/v1/sessions/ID/files/pom.xml` |
+| end the session, delete its container and files | `dev/api.sh POST /api/v1/sessions/ID:end` |
+| see the containers | `docker ps --filter label=rj.sandbox` |
+
+The files are in `dev/.run/sandboxes/workspaces/`. Only one sandbox runs at a time; the next one waits up to 3 minutes for memory. Sandboxes survive a restart of the services.
+
+**Run only your own code in a sandbox.** On this computer the containers use the normal Docker runtime, which is no safe border against hostile code.
 
 ## The web page
 

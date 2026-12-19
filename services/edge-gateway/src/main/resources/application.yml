@@ -26,6 +26,14 @@ spring:
               uri: lb://challenge-service
               predicates:
                 - Path=/api/v1/challenges/**
+            - id: workspace-service        # before assessment-service, which takes the other session paths
+              uri: lb://workspace-service
+              predicates:
+                - Path=/api/v1/sessions/*/workspace,/api/v1/sessions/*/tree,/api/v1/sessions/*/files/**,/api/v1/sessions/*/files:move
+            - id: assessment-service
+              uri: lb://assessment-service
+              predicates:
+                - Path=/api/v1/sessions,/api/v1/sessions/**,/api/v1/me/sessions
             - id: identity-service
               uri: lb://identity-service
               predicates:
@@ -103,5 +111,9 @@ spring:
           instances:
             challenge-service:
               - uri: http://localhost:8081
+            assessment-service:
+              - uri: http://localhost:8082
+            workspace-service:
+              - uri: http://localhost:8083
             identity-service:
               - uri: http://localhost:9000

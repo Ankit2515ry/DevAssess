@@ -92,6 +92,9 @@ class EdgeGatewayIT {
         String instances = "spring.cloud.discovery.client.simple.instances.";
         int servicePort = SERVICE.getAddress().getPort();
         registry.add(instances + "challenge-service[0].uri", () -> "http://localhost:" + servicePort);
+        for (String service : List.of("assessment-service", "workspace-service")) {
+            registry.add(instances + service + "[0].uri", () -> startNamedService(service));
+        }
         registry.add(instances + "identity-service[0].uri", () -> "http://localhost:" + servicePort);
         int closedPort;
         try (ServerSocket socket = new ServerSocket(0)) {
@@ -215,6 +218,30 @@ class EdgeGatewayIT {
         signedIn().get().uri("/api/v1/challenges?limit=2").exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("/api/v1/challenges?limit=2");
+    }
+
+    @Test
+    void sessionPathsReachTheRightService() {
+        WebTestClient browser = signedIn();
+        for (String path : List.of("/api/v1/sessions", "/api/v1/sessions/1", "/api/v1/me/sessions")) {
+            browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("assessment-service " + path);
+        }
+        for (String path : List.of("/api/v1/sessions/1/workspace", "/api/v1/sessions/1/tree",
+                "/api/v1/sessions/1/files/src/main/A%20b.java", "/api/v1/sessions/1/files:move")) {
+            browser.get().uri(path.replace("%20", " ")).exchange()
+                    .expectBody(String.class).isEqualTo("workspace-service " + path);
+        }
+    }
+
+    private static String startNamedService(String name) {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            server.createContext("/", e -> answer(e, 200, "text/plain", name + " " + e.getRequestURI()));
+            server.start();
+            return "http://localhost:" + server.getAddress().getPort();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

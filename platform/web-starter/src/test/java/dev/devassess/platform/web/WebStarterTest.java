@@ -162,6 +162,19 @@ class WebStarterTest {
     }
 
     @Test
+    void usersAndServicesHaveSeparateApis() {
+        String service = "Bearer " + TestIdentityProvider.token(USER, c -> c.claim("scope", "thing.read"));
+        assertStatus("/api/v1/thing", BEARER, 200);
+        assertStatus("/internal/v1/thing", BEARER, 403);
+        assertStatus("/api/v1/thing", service, 403);
+        assertStatus("/internal/v1/thing", service, 200);
+    }
+
+    private void assertStatus(String path, String authorization, int status) {
+        client.get().uri(path).header("Authorization", authorization).exchange().expectStatus().isEqualTo(status);
+    }
+
+    @Test
     void onlyHealthIsExposed() {
         client.get().uri("/actuator/health").exchange()
                 .expectStatus().isOk()

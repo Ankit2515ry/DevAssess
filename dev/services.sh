@@ -9,16 +9,19 @@ cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids and logs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [edge-gateway]=8080)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [edge-gateway]=9080)
-ORDER=(discovery-server config-server identity-service challenge-service edge-gateway)
-[ "$PROFILE" = local ] && ORDER=(identity-service challenge-service edge-gateway)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7070 [edge-gateway]=8080)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7071 [edge-gateway]=9080)
+BASE=(discovery-server config-server)
+APPS=(identity-service challenge-service assessment-service workspace-service sandbox-node-agent edge-gateway)
+ORDER=("${BASE[@]}" "${APPS[@]}")
+[ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
 
+jar_of() { [ "$1" = sandbox-node-agent ] && echo "daemons/$1/target/$1.jar" || echo "services/$1/target/$1.jar"; }
 pid_of() {   # prints the process id only if it is really this service
   local pid
   pid=$(cat "$RUN/$1.pid" 2>/dev/null) || return 1
-  tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "services/$1/target/$1.jar" && echo "$pid"
+  tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "$(jar_of "$1")" && echo "$pid"
 }
 healthy() { curl -sf -m 2 -o /dev/null "http://localhost:${HEALTH[$1]}/actuator/health"; }
 
@@ -30,7 +33,7 @@ if [ "${1:-}" = start ] && [ ! -f "$KEY" ]; then
 fi
 
 launch() {
-  local jar=services/$1/target/$1.jar
+  local jar; jar=$(jar_of "$1")
   if pid_of "$1" > /dev/null; then echo "$1 is already running"; return 0; fi
   if [ ! -f "$jar" ]; then echo "$jar is missing. Build first: ./mvnw verify"; return 1; fi
   if ss -ltnH "sport = :${PORT[$1]}" | grep -q .; then echo "Port ${PORT[$1]} is already in use"; return 1; fi
@@ -62,13 +65,13 @@ stop_one() {
 }
 
 if [ -n "${2:-}" ] && [ -z "${PORT[$2]:-}" ]; then
-  echo "Unknown service '$2'. Choose one of: discovery-server config-server identity-service challenge-service edge-gateway"; exit 1
+  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]}"; exit 1
 fi
 case "${1:-}" in
   start)
     if [ -n "${2:-}" ]; then start_group "$2"
     elif [ "$PROFILE" = local ]; then start_group "${ORDER[@]}"
-    else start_group discovery-server config-server && start_group identity-service challenge-service edge-gateway
+    else start_group "${BASE[@]}" && start_group "${APPS[@]}"
     fi ;;
   stop)
     if [ -n "${2:-}" ]; then stop_one "$2"

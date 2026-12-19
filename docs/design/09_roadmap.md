@@ -131,6 +131,7 @@ With a start on Monday 4 January 2027, the MVP demo falls in early March and the
 **Build:**
 - [ ] `identity-service`: Spring Authorization Server, GitHub login (Google next), users and roles, JWT signing keys ([06 §3](06_security.md)).
 - [ ] BFF in `edge-gateway`: OAuth2 login, Redis-backed session, TokenRelay, CSRF ([02 §8.1](02_architecture.md)).
+- [ ] `event-schemas`, `kafka-starter` and `outbox-starter` in `platform/` ([ADR-023](10_decisions.md)).
 - [ ] `assessment-service`: practice sessions, the session state machine with guarded SQL updates ([02 §9.1](02_architecture.md)).
 - [ ] `sandbox-node-agent`: create and destroy containers with docker-java, the safe file walk with `SecureDirectoryStream`, terminals with tmux ([03 §8–§9](03_sandbox_runtime.md)). Locally `runc`, or `runsc` if it works in WSL2.
 - [ ] `workspace-service`: placement on one node, file API, stream tickets.
@@ -154,7 +155,7 @@ With a start on Monday 4 January 2027, the MVP demo falls in early March and the
 
 **Build:**
 - [ ] `submission-service`: submit API with idempotency keys, snapshot to S3 (RustFS locally), the saga and reconciler, outbox → Kafka ([02 §8.5](02_architecture.md), [02 §10–§11](02_architecture.md)).
-- [ ] `outbox-starter` and `event-schemas` in `platform/`, with the first contract tests.
+- [ ] JSON Schemas for the events, and the first contract tests.
 - [ ] `grader-worker`: Kafka share-group consumer, safe extraction, clean-room overlay with the editable allowlist, hidden tests, JUnit XML parsing, scoring, canaries ([04 §6–§11](04_grading_engine.md)).
 - [ ] Results UI with live progress over SSE ([05 §12](05_data_and_apis.md)); hidden tests shown by name and category only.
 - [ ] Timed mode: server timer from SandboxReady, warnings, the expiry job (`FOR UPDATE SKIP LOCKED`), automatic final submission ([02 §8.6](02_architecture.md)).

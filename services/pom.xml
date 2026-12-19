@@ -20,6 +20,8 @@
         <module>config-server</module>
         <module>identity-service</module>
         <module>challenge-service</module>
+        <module>assessment-service</module>
+        <module>workspace-service</module>
         <module>edge-gateway</module>
     </modules>
 </project>

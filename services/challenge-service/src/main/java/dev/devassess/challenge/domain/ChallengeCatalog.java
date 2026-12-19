@@ -18,4 +18,6 @@ public interface ChallengeCatalog {
     List<ChallengeSummary> findPublished(CatalogFilter filter, UUID before, int max);
 
     Optional<ChallengeDetails> findPublishedBySlug(String slug);
+
+    Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile);
 }

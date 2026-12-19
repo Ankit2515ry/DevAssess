@@ -6,6 +6,7 @@ import dev.devassess.challenge.domain.CatalogFilter;
 import dev.devassess.challenge.domain.ChallengeDetails;
 import dev.devassess.challenge.domain.ChallengeSummary;
 import dev.devassess.challenge.domain.Difficulty;
+import dev.devassess.platform.web.Cursor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;

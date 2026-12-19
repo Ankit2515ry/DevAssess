@@ -105,7 +105,7 @@ Port 8092 on `grader-worker` serves only actuator (health and metrics). Internet
 | `preview-proxy` | 9191 |
 | `sandbox-node-agent` | 7071 (its API on 7070 requires mTLS) |
 
-`workspace-service` also listens on **8483** with mTLS, only for node agents' heartbeats ([03 §16](03_sandbox_runtime.md)).
+`workspace-service` also listens on **8483** with mTLS, only for node agents' heartbeats ([03 §16](03_sandbox_runtime.md)). Locally, both directions use plain HTTP with a shared secret, and heartbeats go to 8083 ([ADR-025](10_decisions.md)).
 
 ### 4.1 Why these boundaries?
 
@@ -705,7 +705,7 @@ The relay runs as a single leader per service (ShedLock 7.12), which keeps per-k
 @Scheduled(fixedDelay = 200)
 @SchedulerLock(name = "outbox-relay", lockAtMostFor = "PT30S")
 public void relay() {
-    List<OutboxRow> batch = repo.findUnpublished(100);              // ORDER BY id (UUIDv7 = time order)
+    List<OutboxRow> batch = repo.findUnpublished(100);              // ORDER BY seq
     for (OutboxRow row : batch) {
         var record = new ProducerRecord<>(row.topic(), row.msgKey(), row.payload());
         row.headers().forEach((k, v) -> record.headers().add(k, v.getBytes(UTF_8)));  // traceparent

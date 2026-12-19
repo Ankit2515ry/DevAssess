@@ -1,0 +1,240 @@
+package dev.devassess.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.model.Frame;
+import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIf;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+
+/** The agent with real containers and an S3 server. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"devassess.agent.secret=" + SandboxAgentIT.SECRET, "devassess.agent.node-id=agent-it",
+                "devassess.agent.url=http://localhost:1", "devassess.agent.runtime=runc",
+                "devassess.agent.capacity-mb=1024", "devassess.agent.heartbeat-interval=1s",
+                "devassess.agent.s3.content-bucket=content", "devassess.agent.s3.access-key=a",
+                "devassess.agent.s3.secret-key=b", "management.server.port=0"})
+@AutoConfigureRestTestClient
+@DisabledIf(value = "insideAContainer", disabledReason = "Docker mounts folders of the host. A folder inside "
+        + "the Jenkins container is not one of them.")
+class SandboxAgentIT {
+
+    static final String SECRET = "a-secret-only-for-this-test";
+    private static final String IMAGE = "postgres:18.7";   // any image with "sleep"; we have this one
+
+    private static final GenericContainer<?> S3 = new GenericContainer<>("adobe/s3mock:5.2.3")
+            .withExposedPorts(9090).waitingFor(Wait.forHttp("/favicon.ico").forPort(9090));
+    private static final StringBuffer HEARTBEATS = new StringBuffer();
+    private static volatile String heartbeatAnswer = "{\"destroy\": []}";
+    private static HttpServer workspaceService;
+
+    private final UUID id = UUID.randomUUID();
+
+    @Autowired
+    private RestTestClient client;
+    @Autowired
+    private DockerClient docker;
+    @Autowired
+    private S3Client s3;
+    @Autowired
+    private WorkspaceFiles files;
+    @Autowired
+    private Sandboxes sandboxes;
+
+    static boolean insideAContainer() {
+        return Files.exists(Path.of("/.dockerenv"));
+    }
+
+    @DynamicPropertySource
+    static void addresses(DynamicPropertyRegistry registry) throws IOException {
+        S3.start();
+        workspaceService = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        workspaceService.createContext("/internal/v1/nodes/agent-it/heartbeats", exchange -> {
+            try (exchange) {
+                HEARTBEATS.append(exchange.getRequestHeaders().getFirst("Authorization"))
+                        .append(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                byte[] answer = heartbeatAnswer.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, answer.length);
+                exchange.getResponseBody().write(answer);
+            }
+        });
+        workspaceService.start();
+        registry.add("devassess.agent.workspace-service",
+                () -> "http://localhost:" + workspaceService.getAddress().getPort());
+        registry.add("devassess.agent.s3.endpoint", () -> "http://localhost:" + S3.getMappedPort(9090));
+        registry.add("devassess.agent.data-dir", () -> {
+            Path folder = Path.of("target/agent-it").toAbsolutePath();
+            return folder.toString();
+        });
+    }
+
+    @AfterEach
+    void removeSandbox() throws IOException {
+        heartbeatAnswer = "{\"destroy\": []}";
+        sandboxes.destroy(id);
+    }
+
+    @AfterAll
+    static void stop() {
+        workspaceService.stop(0);
+        S3.stop();
+    }
+
+    @Test
+    void createsAWorkingAndLimitedSandbox() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+
+        // Both sides see the same files, and both can write
+        assertThat(inContainer("cat README.md")).isEqualTo("hello");
+        assertThat(inContainer("echo from-inside > note.txt && cat note.txt")).isEqualTo("from-inside\n");
+        call("GET", "/files/note.txt").expectStatus().isOk()
+                .expectHeader().valueMatches("ETag", "\"[0-9a-f]{64}\"")
+                .expectBody(String.class).isEqualTo("from-inside\n");
+        call("GET", "/tree").expectStatus().isOk()
+                .expectBody().jsonPath("$.entries[*].path").value(paths ->
+                        assertThat(paths.toString()).contains("README.md", "note.txt"));
+
+        // The limits
+        assertThat(inContainer("id -u")).isNotEqualTo("0\n");
+        assertThat(inContainer("touch /usr/bin/x 2>&1; ls /sys/class/net; grep CapEff /proc/self/status"))
+                .contains("Read-only file system", "CapEff:\t0000000000000000").doesNotContain("eth0");
+        assertThat(inContainer("cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max"))
+                .isEqualTo(256L * 1024 * 1024 + "\n512\n");
+    }
+
+    @Test
+    void repeatingARequestDoesNoHarm() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+        inContainer("echo my-work > README.md");
+        docker.stopContainerCmd("rj-" + id).withTimeout(1).exec();   // as after a restart of the computer
+
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+
+        assertThat(inContainer("cat README.md")).isEqualTo("my-work\n");
+        destroy().expectStatus().isNoContent();
+        destroy().expectStatus().isNoContent();
+        assertThat(files.root(id)).doesNotExist();
+        assertThat(sandboxes.list()).noneMatch(s -> s.id().equals(id));
+    }
+
+    @Test
+    void linkToAFileOfTheHostIsRefused() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        inContainer("ln -s /etc/passwd stolen.txt && ln -s /etc folder");
+
+        call("GET", "/files/stolen.txt").expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("NOT_A_FILE");
+        call("GET", "/files/folder/passwd").expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("PATH_NOT_USABLE");
+    }
+
+    @Test
+    void wrongInputsHaveClearErrors() throws Exception {
+        create("placeholder").expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.code").isEqualTo("IMAGE_NOT_AVAILABLE");
+        create(IMAGE).expectStatus().isOk();
+        hydrate("missing", "0".repeat(64)).expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.code").isEqualTo("STARTER_NOT_FOUND");
+        upload();
+        hydrate("starter.tar.zst", "0".repeat(64)).expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.code").isEqualTo("STARTER_DAMAGED");
+    }
+
+    @Test
+    void needsTheSecret() {
+        client.get().uri("/v1/sandboxes/{id}/tree", id).exchange().expectStatus().isUnauthorized();
+        client.get().uri("/v1/sandboxes/{id}/tree", id).header("Authorization", "Bearer wrong").exchange()
+                .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void heartbeatReportsSandboxesAndRemovesUnknownOnes() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        await().atMost(Duration.ofSeconds(15)).until(() -> HEARTBEATS.toString().contains(id.toString()));
+        assertThat(HEARTBEATS.toString()).contains("Bearer " + SECRET, "\"capacityMb\":1024");
+
+        heartbeatAnswer = "{\"destroy\": [\"" + id + "\"]}";
+        await().atMost(Duration.ofSeconds(15)).until(() ->
+                sandboxes.list().stream().noneMatch(s -> s.id().equals(id)));
+    }
+
+    // ---- helpers
+
+    private RestTestClient.ResponseSpec create(String image) {
+        return client.post().uri("/v1/sandboxes").header("Authorization", "Bearer " + SECRET)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("sandboxId", id, "image", image, "memoryMb", 256)).exchange();
+    }
+
+    private byte[] upload() throws IOException {
+        byte[] archive = Archives.archive(tar -> Archives.file(tar, "README.md", "hello", 0644));
+        if (s3.listBuckets().buckets().isEmpty()) {
+            s3.createBucket(b -> b.bucket("content"));
+        }
+        s3.putObject(b -> b.bucket("content").key("starter.tar.zst"), RequestBody.fromBytes(archive));
+        return archive;
+    }
+
+    private RestTestClient.ResponseSpec hydrate() throws IOException {
+        return hydrate("starter.tar.zst", WorkspaceFiles.sha256(upload()));
+    }
+
+    private RestTestClient.ResponseSpec hydrate(String key, String sha256) {
+        return client.post().uri("/v1/sandboxes/{id}/hydrate", id).header("Authorization", "Bearer " + SECRET)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("starterKey", key, "sha256", sha256)).exchange();
+    }
+
+    private RestTestClient.ResponseSpec destroy() {
+        return call("DELETE", "");
+    }
+
+    private RestTestClient.ResponseSpec call(String method, String path) {
+        return client.method(org.springframework.http.HttpMethod.valueOf(method))
+                .uri("/v1/sandboxes/" + id + path).header("Authorization", "Bearer " + SECRET).exchange();
+    }
+
+    private String inContainer(String command) throws Exception {
+        String exec = docker.execCreateCmd("rj-" + id).withAttachStdout(true).withAttachStderr(true)
+                .withCmd("sh", "-c", command).exec().getId();
+        var output = new ByteArrayOutputStream();
+        docker.execStartCmd(exec).exec(new ResultCallback.Adapter<Frame>() {
+            @Override
+            public void onNext(Frame frame) {
+                output.writeBytes(frame.getPayload());
+            }
+        }).awaitCompletion(20, TimeUnit.SECONDS);
+        return output.toString(StandardCharsets.UTF_8);
+    }
+}

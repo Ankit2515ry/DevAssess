@@ -30,6 +30,10 @@ All records below have the status **Accepted (December 2026)**.
 | [020](#adr-020--state-machines-as-guarded-sql-updates) | State machines as guarded SQL updates |
 | [021](#adr-021--uuidv7-primary-keys-generated-in-java) | UUIDv7 primary keys generated in Java |
 | [022](#adr-022--rustfs-for-local-s3-s3mock-in-tests) | RustFS for local S3, S3Mock in tests |
+| [023](#adr-023--the-outbox-arrives-in-phase-1) | The outbox arrives in Phase 1 |
+| [024](#adr-024--the-local-node-agent-runs-without-root) | The local node agent runs without root |
+| [025](#adr-025--a-shared-secret-instead-of-mtls-on-one-computer) | A shared secret instead of mTLS on one computer |
+| [026](#adr-026--no-sandbox-network-until-live-previews) | No sandbox network until live previews |
 
 ---
 
@@ -365,3 +369,64 @@ All records below have the status **Accepted (December 2026)**.
 - ❌ S3-compatible servers differ in edge cases (Object Lock, some checksum headers). Those features are tested in staging against real S3.
 
 **Alternatives.** Chainguard's MinIO image; LocalStack with a free auth token; real S3 buckets for development (slow and costs money).
+
+---
+
+## ADR-023 · The outbox arrives in Phase 1
+
+**Context.** The roadmap planned `event-schemas`, `kafka-starter` and `outbox-starter` for Phase 2. But starting a session already needs reliable events: `SessionCreated` must not get lost between PostgreSQL and Kafka ([02 §8.2](02_architecture.md)).
+
+**Decision.** Build the three libraries in Phase 1. The `outbox` table gets a `seq` identity column, and the relay publishes in that order. Contract tests and JSON Schemas stay in Phase 2.
+
+**Consequences.**
+- ✅ Starting a session works while Kafka is down; the event follows when Kafka returns.
+- ✅ Phase 2 reuses tested code.
+- ❌ Phase 1 gets bigger.
+
+**Alternatives.** Send to Kafka directly and replace it later (events can get lost, and the work is done twice); a plain HTTP call from assessment-service to workspace-service (starting fails whenever workspace-service is down).
+
+---
+
+## ADR-024 · The local node agent runs without root
+
+**Context.** On AWS the agent runs as root, because it changes file owners to uid 10001 and sets XFS quotas ([03 §8](03_sandbox_runtime.md)). On a laptop, running it with `sudo` would be risky and inconvenient, and WSL2 has no XFS quotas.
+
+**Decision.** Locally the agent and the containers run as the developer's own user. The sandbox image is built with that uid (build argument `RUNNER_UID`; the default is 10001). There are no disk quotas locally. Until the AWS version adds `chown` and quotas (Phase 3), the agent refuses to start as root.
+
+**Consequences.**
+- ✅ No `sudo`; the files belong to the developer.
+- ✅ A bug in the agent cannot reach more than the developer can.
+- ❌ If code escapes from a local sandbox, it runs as the developer. Run only your own code locally.
+- ❌ A program can fill the local disk.
+
+**Alternatives.** `sudo` for the agent; rootless Docker or user namespaces (a different setup from production).
+
+---
+
+## ADR-025 · A shared secret instead of mTLS on one computer
+
+**Context.** The design protects workspace-service ↔ node agent with mTLS, and heartbeats use their own port 8483 ([03 §16](03_sandbox_runtime.md)). That needs a private CA and certificates, which Ansible creates in Phase 3.
+
+**Decision.** Locally both sides use plain HTTP on 127.0.0.1 and send a shared secret (`AGENT_SECRET`). Heartbeats go to the normal port 8083. mTLS and port 8483 come in Phase 3, before any agent runs on another computer.
+
+**Consequences.**
+- ✅ No certificates to create and renew on a laptop.
+- ❌ A shared secret doesn't prove *which* node is calling. That is fine with one node, but not with several.
+- ❌ The mTLS code is tested later.
+
+**Alternatives.** Self-signed certificates from a script (more to explain and to break, and replaced in Phase 3 anyway); no check at all (every program on the computer could control containers).
+
+---
+
+## ADR-026 · No sandbox network until live previews
+
+**Context.** The design puts containers on an internal bridge network, because the agent forwards live previews to them ([03 §11](03_sandbox_runtime.md)). Previews arrive in Phase 4. Until then nothing needs to reach a container.
+
+**Decision.** Containers start with the network mode `none`. The bridge, with its firewall rules, comes with previews in Phase 4.
+
+**Consequences.**
+- ✅ The strongest isolation, and no firewall rules on the laptop.
+- ✅ Inside the container, `localhost` still works, so tests can start a web server.
+- ❌ Phase 4 has to change the network and test it again.
+
+**Alternatives.** The internal bridge now (firewall rules needed, with no use for it yet).

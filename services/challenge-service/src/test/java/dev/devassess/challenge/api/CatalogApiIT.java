@@ -98,6 +98,26 @@ class CatalogApiIT extends ServiceIntegrationTest {
     }
 
     @Test
+    void servicesWithTheRightScopeGetTheLaunchSpec() {
+        String path = "/internal/v1/challenges/todo-api-validation/stacks/java-spring-maven@1";
+        internal(path, "challenge.read").expectStatus().isOk()
+                .expectBody().jsonPath("$.timeLimitMinutes").isEqualTo(60)
+                .jsonPath("$.stackProfile").isEqualTo("java-spring-maven@1")
+                .jsonPath("$.imageDigest").exists();
+        internal(path, "other.read").expectStatus().isForbidden();
+        client.get().uri(path).header("Authorization", BEARER).exchange().expectStatus().isForbidden();
+        internal("/internal/v1/challenges/draft-search-api/stacks/java-spring-maven@1", "challenge.read")
+                .expectStatus().isNotFound();
+        internal("/internal/v1/challenges/todo-api-validation/stacks/node-express@1", "challenge.read")
+                .expectStatus().isNotFound();
+    }
+
+    private RestTestClient.ResponseSpec internal(String path, String scope) {
+        String token = TestIdentityProvider.token(UUID.randomUUID(), c -> c.claim("scope", scope));
+        return client.get().uri(path).header("Authorization", "Bearer " + token).exchange();
+    }
+
+    @Test
     void needsASignedInUser() {
         client.get().uri(PATH).exchange().expectStatus().isUnauthorized();
     }

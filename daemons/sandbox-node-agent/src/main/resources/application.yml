@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: sandbox-node-agent
+  threads:
+    virtual:
+      enabled: true
+server:
+  port: 7070
+management:
+  server:
+    port: 7071
+devassess:
+  agent:
+    node-id: local
+    zone: local
+    runtime: runsc                  # gVisor: the security boundary for other people's code
+    network: none                   # ADR-026: no network until live previews need one
+    heartbeat-interval: 5s
+    s3:
+      region: us-east-1
+      content-bucket: devassess-dev-content
+---
+# On this computer
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"    # AGENT_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY
+server:
+  address: 127.0.0.1                # only programs on this computer can connect
+devassess:
+  agent:
+    secret: ${AGENT_SECRET}
+    url: http://127.0.0.1:7070
+    workspace-service: http://127.0.0.1:8083
+    data-dir: ./dev/.run/sandboxes
+    capacity-mb: 2048
+    runtime: runc                   # NOT a security boundary. Run only your own code.
+    s3:
+      endpoint: http://127.0.0.1:9300
+      access-key: ${S3_ACCESS_KEY}
+      secret-key: ${S3_SECRET_KEY}

@@ -15,6 +15,11 @@
     <properties>
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <springdoc.version>3.3.0</springdoc.version>
+        <shedlock.version>7.12.0</shedlock.version>
+        <docker-java.version>3.7.1</docker-java.version>
+        <aws-sdk.version>2.61.4</aws-sdk.version>
+        <commons-compress.version>1.28.0</commons-compress.version>
+        <zstd-jni.version>1.6.0-2</zstd-jni.version>
     </properties>
 
     <dependencyManagement>
@@ -30,8 +35,57 @@
                 <artifactId>test-support</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>dev.devassess</groupId>
+                <artifactId>event-schemas</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.devassess</groupId>
+                <artifactId>kafka-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.devassess</groupId>
+                <artifactId>outbox-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
             <!-- Other libraries -->
+            <dependency>
+                <groupId>net.javacrumbs.shedlock</groupId>
+                <artifactId>shedlock-bom</artifactId>
+                <version>${shedlock.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws-sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-core</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-transport-zerodep</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-compress</artifactId>
+                <version>${commons-compress.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.luben</groupId>
+                <artifactId>zstd-jni</artifactId>
+                <version>${zstd-jni.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

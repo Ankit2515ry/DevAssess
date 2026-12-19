@@ -55,6 +55,10 @@ class TestApplication {
             return principal.getName();
         }
 
+        @GetMapping({"/api/v1/thing", "/internal/v1/thing"})
+        void forUsersOrServices() {
+        }
+
         @GetMapping("/admin")
         @PreAuthorize("hasRole('ADMIN')")
         void admin() {

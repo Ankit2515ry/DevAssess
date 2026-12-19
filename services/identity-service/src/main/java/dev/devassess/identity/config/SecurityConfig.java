@@ -34,6 +34,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.converter.RsaKeyConverters;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -135,13 +136,16 @@ class SecurityConfig {
     @Bean
     OAuth2TokenCustomizer<JwtEncodingContext> accessTokenClaims(UserStore users) {
         return context -> {
-            if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
+            if (!OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
+                return;
+            }
+            context.getClaims().audience(new ArrayList<>(List.of(API_AUDIENCE)));
+            // A service signs in as itself and has no roles, only scopes
+            if (!AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
                 User user = users.find(UUID.fromString(context.getPrincipal().getName()))
                         .filter(User::active)
                         .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
-                context.getClaims()
-                        .audience(new ArrayList<>(List.of(API_AUDIENCE)))
-                        .claim("roles", new ArrayList<>(user.roles()));
+                context.getClaims().claim("roles", new ArrayList<>(user.roles()));
             }
         };
     }

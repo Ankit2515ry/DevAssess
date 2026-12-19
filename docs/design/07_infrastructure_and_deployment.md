@@ -597,7 +597,7 @@ docker run --rm hello-world
 
 Docker Desktop also works and is free for personal use; check its license terms if that changes. Docker Engine inside WSL keeps everything Linux-native and lets you try gVisor.
 
-**Optional, gVisor in WSL2:** follow the [gVisor install guide](https://gvisor.dev/docs/user_guide/install), then run `sudo runsc install`, `sudo systemctl restart docker` and `docker run --rm --runtime=runsc hello-world`. If it does not work under WSL2, use `rj.sandbox.runtime=runc` locally ([03 §18](03_sandbox_runtime.md)).
+**Optional, gVisor in WSL2:** follow the [gVisor install guide](https://gvisor.dev/docs/user_guide/install), then run `sudo runsc install`, `sudo systemctl restart docker` and `docker run --rm --runtime=runsc hello-world`. If it does not work under WSL2, use `devassess.agent.runtime=runc` locally ([03 §18](03_sandbox_runtime.md)).
 
 ### 13.2 Tools and repository location
 

@@ -195,15 +195,19 @@ Built in three batches. Plan: 09 §4.
   - sign in with GitHub and see your name; in DevTools the cookie `RJSESSION` is HttpOnly and there are no tokens;
   - `/api/v1/me` without a session gives 401; a POST without the CSRF header gives 403;
   - sign out; the old cookie no longer works.
-- **Notes:** Tested with real GitHub. Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
+- **Notes:** Tested automatically with a stand-in for GitHub; the sign-in with real GitHub is the first step of the 1B test. Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
 
-### 1B Workspace backend: todo
+### 1B Workspace backend: doing
 - **Goal:** start a session and read and save files in a real container, through the API.
-- **Design:** 02 §8.2, §9.1–§9.2; 03 §2–§4, §6, §8, §16, §18; 05 §2.3–§2.4
-- **Build:** the Java stack image, `sandbox-node-agent`, `assessment-service`, `workspace-service`, the first real challenge.
-- **Decide first:** bring the outbox forward from Phase 2; run the local agent without root; plain HTTP instead of mTLS locally.
-- **Manual test:** written when the batch is planned in detail.
-- **Notes:**
+- **Design:** 02 §8.2, §9.1–§9.2; 03 §2–§4, §6, §8, §16, §18; 05 §2.3–§2.4; ADR-023 to ADR-026
+- **Build:** `event-schemas`, `kafka-starter`, `outbox-starter`, the Java stack image, `sandbox-node-agent`, `assessment-service`, `workspace-service`, the first real challenge.
+- **Manual test** (commands in `dev/README.md`, "Work with a session"):
+  - start a session; it becomes `ACTIVE`, and `docker ps` shows its container;
+  - read a file, save it, and see the change inside the container;
+  - saving with an old ETag gives 412; `../../etc/passwd` gives 400; a symbolic link gives 409;
+  - with Kafka stopped, a session still starts and becomes `ACTIVE` when Kafka returns;
+  - ending the session removes the container.
+- **Notes:** Only `todo-api-validation` can be started, after `dev/publish-challenge.sh`. One sandbox at a time (2 GB). Locally a sandbox is not a security boundary: run only your own code.
 
 ### 1C Browser IDE: todo
 - **Goal:** solve the challenge in the browser.
@@ -240,8 +244,16 @@ Plan: 09 §4.
 - Sign-in, still missing from design 06 §3: Google; revoking the whole chain when an old refresh token is used again (today the old token is only refused); signing keys with rotation.
 - Before running several copies of a service: keep the short sign-in session of identity-service in Valkey, and share the token renewal between gateways (`SharedTokenRenewal`).
 - Rate limits at the gateway (02 §7.3).
-- Publish `UserRegistered` events when the outbox exists.
+- Publish `UserRegistered` events (the outbox exists since 1B).
+- Phase 2: `Idempotency-Key` when starting a session; JSON Schemas and contract tests for the events.
+- Phase 3: node agent as root with `chown` and disk quotas (ADR-024); mTLS and port 8483 (ADR-025).
+- Phase 4: sandbox network for previews (ADR-026); `LOST` and restore after a host fails; suspend idle sandboxes.
+- The Docker test of the node agent (`SandboxAgentIT`) is skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host.
+- `./mvnw verify` replaces the JAR files under running services, which can make them hang. Let `dev/services.sh` start from a copy.
 
 ## Decisions made while building
 
-- (link each new ADR added to `docs/design/10_decisions.md`)
+- [ADR-023](design/10_decisions.md#adr-023--the-outbox-arrives-in-phase-1): the outbox arrives in Phase 1
+- [ADR-024](design/10_decisions.md#adr-024--the-local-node-agent-runs-without-root): the local node agent runs without root
+- [ADR-025](design/10_decisions.md#adr-025--a-shared-secret-instead-of-mtls-on-one-computer): a shared secret instead of mTLS on one computer
+- [ADR-026](design/10_decisions.md#adr-026--no-sandbox-network-until-live-previews): no sandbox network until live previews

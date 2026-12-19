@@ -43,7 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** The complete sign-in over HTTP, with a small fake GitHub and a real PostgreSQL. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"devassess.issuer=http://identity.test", "devassess.public-url=http://app.test",
-                "GATEWAY_CLIENT_SECRET=gateway-secret", "management.server.port=0"})
+                "GATEWAY_CLIENT_SECRET=gateway-secret", "ASSESSMENT_CLIENT_SECRET=assessment-secret",
+                "management.server.port=0"})
 class SignInFlowIT extends PostgresIntegrationTest {
 
     private static final String CALLBACK = "http://app.test/login/oauth2/code/rj";
@@ -187,6 +188,24 @@ class SignInFlowIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void serviceGetsATokenWithOnlyItsScope() throws Exception {
+        HttpResponse<String> response = post("/oauth2/token", "assessment-service:assessment-secret",
+                Map.of("grant_type", "client_credentials", "scope", "challenge.read"));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+
+        JWTClaimsSet claims = claims(json.readTree(response.body()), "access_token");
+        assertThat(claims.getSubject()).isEqualTo("assessment-service");
+        assertThat(claims.getAudience()).containsExactly("devassess-api");
+        assertThat(claims.getClaim("roles")).isNull();
+        assertThat(claims.getClaim("scope")).asString().contains("challenge.read");
+        // It is not a user, so the API for users is closed
+        assertThat(getMe(json.readTree(response.body()).get("access_token").asString()).statusCode()).isEqualTo(403);
+
+        assertThat(post("/oauth2/token", "assessment-service:assessment-secret",
+                Map.of("grant_type", "client_credentials", "scope", "admin")).statusCode()).isEqualTo(400);
+    }
+
+    @Test
     void cleanupDeletesOnlyExpiredSignIns() throws Exception {
         jdbc.sql("DELETE FROM oauth2_authorization").update();
         exchange(signIn());
@@ -249,9 +268,13 @@ class SignInFlowIT extends PostgresIntegrationTest {
     }
 
     private HttpResponse<String> post(String path, Map<String, String> form) throws Exception {
+        return post(path, "edge-gateway:gateway-secret", form);
+    }
+
+    private HttpResponse<String> post(String path, String client, Map<String, String> form) throws Exception {
         String body = form.entrySet().stream().map(e -> e.getKey() + "=" + encode(e.getValue()))
                 .collect(Collectors.joining("&"));
-        String credentials = Base64.getEncoder().encodeToString("edge-gateway:gateway-secret".getBytes());
+        String credentials = Base64.getEncoder().encodeToString(client.getBytes());
         return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Authorization", "Basic " + credentials)
                 .header("Content-Type", "application/x-www-form-urlencoded")

@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: workspace-service
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+server:
+  port: 8083
+eureka:
+  client:
+    enabled: false
+---
+# On this computer
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://localhost:5432/workspace
+    username: workspace_svc
+    password: ${SERVICE_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: localhost:9092
+  security:
+    oauth2:
+      resourceserver:
+        jwt:                       # tokens must come from identity-service
+          issuer-uri: http://localhost:9000
+          jwk-set-uri: http://localhost:9000/oauth2/jwks
+devassess:
+  agent-secret: ${AGENT_SECRET}
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

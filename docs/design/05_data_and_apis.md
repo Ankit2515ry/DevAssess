@@ -38,7 +38,8 @@ Phase 6 hardening: split each into `<svc>_migrator` (DDL, used only by the deplo
 
 ```sql
 CREATE TABLE outbox (
-    id           uuid PRIMARY KEY,                 -- = eventId, UUIDv7, so ordering by id = time order
+    id           uuid PRIMARY KEY,                 -- = eventId, UUIDv7
+    seq          bigint GENERATED ALWAYS AS IDENTITY,   -- the relay publishes in this order
     topic        text NOT NULL,
     msg_key      text NOT NULL,
     event_type   text NOT NULL,
@@ -47,7 +48,7 @@ CREATE TABLE outbox (
     created_at   timestamptz NOT NULL DEFAULT now(),
     published_at timestamptz
 );
-CREATE INDEX outbox_unpublished ON outbox (id) WHERE published_at IS NULL;
+CREATE INDEX outbox_unpublished ON outbox (seq) WHERE published_at IS NULL;
 
 CREATE TABLE processed_events (
     consumer     text NOT NULL,
@@ -215,10 +216,12 @@ CREATE TABLE sessions (
     user_id              uuid NOT NULL,
     mode                 text NOT NULL CHECK (mode IN ('PRACTICE','TIMED','CONTEST','ASSESSMENT')),
     contest_id           uuid REFERENCES contests(id),
+    challenge_slug       text NOT NULL,                     -- only for showing lists
     challenge_version_id uuid NOT NULL,
     stack_profile        text NOT NULL,
     status               text NOT NULL CHECK (status IN
                          ('PROVISIONING','ACTIVE','SUBMITTING','EXPIRING','COMPLETED','FAILED','ABANDONED')),
+    failure_reason       text,                              -- for example IMAGE_NOT_AVAILABLE
     time_limit_seconds   int,                               -- null = untimed practice
     started_at           timestamptz,                       -- set at SandboxReady
     deadline_at          timestamptz,                       -- least(start + limit, contest end) + credit
@@ -234,6 +237,7 @@ CREATE UNIQUE INDEX sessions_one_open
     ON sessions (user_id, challenge_version_id, contest_id) NULLS NOT DISTINCT
     WHERE status IN ('PROVISIONING','ACTIVE','SUBMITTING','EXPIRING');
 CREATE INDEX sessions_due  ON sessions (deadline_at) WHERE status = 'ACTIVE';   -- expiry job
+CREATE INDEX sessions_waiting ON sessions (created_at) WHERE status = 'PROVISIONING';   -- gives up after 3 min
 CREATE INDEX sessions_user ON sessions (user_id, id DESC);
 ```
 
@@ -261,11 +265,17 @@ CREATE TABLE sandboxes (
     user_id           uuid,
     stack_profile     text NOT NULL,
     image_digest      text NOT NULL,
+    starter_key       text NOT NULL,                        -- S3 key of the starter files
+    starter_sha256    char(64) NOT NULL,
     node_id           text REFERENCES nodes(id),
     container_id      text,
     state             text NOT NULL CHECK (state IN ('WARM','CREATING','HYDRATING','READY','SUSPENDING',
                                      'SUSPENDED','LOST','DESTROYING','DESTROYED','FAILED')),
     reserved_mb       int  NOT NULL,
+    limit_mb          int  NOT NULL,
+    next_attempt_at   timestamptz NOT NULL DEFAULT now(),   -- when a worker may work on it
+    provisioning_since timestamptz NOT NULL DEFAULT now(),
+    state_changed_at  timestamptz NOT NULL DEFAULT now(),
     last_activity_at  timestamptz,
     last_manifest_key text,                                 -- latest autosave
     last_autosave_at  timestamptz,
@@ -276,6 +286,8 @@ CREATE TABLE sandboxes (
 CREATE UNIQUE INDEX sandboxes_one_live_per_session ON sandboxes (session_id)
     WHERE session_id IS NOT NULL AND state NOT IN ('DESTROYED','FAILED');
 CREATE INDEX sandboxes_on_node ON sandboxes (node_id) WHERE state NOT IN ('DESTROYED','FAILED');
+CREATE INDEX sandboxes_to_do ON sandboxes (next_attempt_at)
+    WHERE state IN ('CREATING','HYDRATING','DESTROYING');
 
 CREATE TABLE snapshot_requests (
     request_id   uuid PRIMARY KEY,                          -- = submissionId: makes snapshots idempotent
@@ -520,7 +532,7 @@ Cluster defaults: replication factor 3, `min.insync.replicas=2`, producers with 
 | `notification.commands.v1` | userId | 6 | 3 d | any service | notification-service | `SendNotification` (a command, not an event) |
 | `identity.user-events.v1` | userId | 6 | 30 d | identity-service | notification, every service holding personal data | `UserRegistered`, `UserUpdated`, `UserDeletionRequested`, `UserDeleted` |
 
-**Dead-letter topics** follow the pattern `<topic>.<consumer-group>.dlt`, for example `submission.events.v1.leaderboard-service.dlt`. The names are set explicitly in a `DeadLetterPublishingRecoverer` destination resolver, not left to defaults. Each consumer retries with backoff (1 s, 5 s, 30 s), then publishes to its DLT and alerts. A small admin page replays DLT records after a fix.
+**Dead-letter topics** follow the pattern `<topic>.<consumer-group>.dlt`, for example `submission.events.v1.leaderboard-service.dlt`. The names are set explicitly in a `DeadLetterPublishingRecoverer` destination resolver, not left to defaults. Each consumer retries with backoff (1 s, 5 s, 25 s), then publishes to its DLT and alerts. A small admin page replays DLT records after a fix.
 
 **Why `.v1` in the topic name?** The version changes only for a *breaking* change to the key or meaning. Ordinary additions keep the topic and bump the event's `version` field (§14).
 
@@ -778,7 +790,7 @@ data: {"score":98.0,"maxScore":100.0,"categories":{"correctness":60,"concurrency
 | submission → workspace | `POST /internal/v1/sandboxes/by-session/{sessionId}/snapshots` | `workspace.snapshots` | create the submission archive (idempotent by `requestId`) |
 | submission → challenge | `GET /internal/v1/challenge-versions/{id}/grading` | `challenge.read` | manifest, grader revision, scoring (cached forever) |
 | ai-assistant → workspace | `GET /internal/v1/sandboxes/by-session/{sessionId}/files/{path}`, `.../tree` | `workspace.read` | the assistant's read-only tools |
-| assessment → challenge | `GET /internal/v1/challenge-versions/{id}` | `challenge.read` | time limit, AI policy |
+| assessment → challenge | `GET /internal/v1/challenges/{slug}/stacks/{stackProfile}` | `challenge.read` | everything needed to start a session: version id, time limit, AI policy, image, starter files, memory |
 | node agent → workspace | `POST /internal/v1/nodes/{nodeId}/heartbeats` | mTLS on port 8483; certificate name = `nodeId` | capacity, sandboxes, activity, autosaves |
 | workspace / stream-gateway / preview-proxy → node agent | see [03 §16](03_sandbox_runtime.md) | mTLS | runtime commands |
 

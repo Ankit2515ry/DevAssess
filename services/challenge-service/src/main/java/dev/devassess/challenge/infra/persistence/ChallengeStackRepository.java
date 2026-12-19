@@ -1,7 +1,9 @@
 package dev.devassess.challenge.infra.persistence;
 
+import dev.devassess.challenge.domain.LaunchSpec;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -15,4 +17,14 @@ interface ChallengeStackRepository extends JpaRepository<ChallengeStackEntity, C
             order by p.id
             """)
     List<ChallengeStackEntity> findByVersionIds(Collection<UUID> versionIds);
+
+    @Query("""
+            select new dev.devassess.challenge.domain.LaunchSpec(v.id, v.timeLimitMinutes, v.aiPolicy, p.id,
+                p.imageDigest, p.reservationMb, p.limitMb, s.starterKey, s.starterSha256)
+            from ChallengeStackEntity s join s.version v join v.challenge c join s.stackProfile p
+            where c.slug = :slug and p.id = :stackProfile and v.version = c.currentVersion
+              and c.status = ChallengeStatus.PUBLISHED and v.status = VersionStatus.PUBLISHED
+              and p.status = StackProfileStatus.ACTIVE
+            """)
+    Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile);
 }

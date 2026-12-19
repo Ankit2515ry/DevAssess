@@ -33,6 +33,15 @@ spring:
               access-token-time-to-live: 10m
               refresh-token-time-to-live: 8h
               reuse-refresh-tokens: false
+          assessment-service:                  # services sign in as themselves (design 06 §3.3)
+            registration:
+              client-id: assessment-service
+              client-secret: "{noop}${ASSESSMENT_CLIENT_SECRET}"
+              client-authentication-methods: client_secret_basic
+              authorization-grant-types: client_credentials
+              scopes: challenge.read
+            token:
+              access-token-time-to-live: 10m
 server:
   port: 9000
   servlet:

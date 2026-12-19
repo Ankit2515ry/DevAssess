@@ -4,6 +4,7 @@ import dev.devassess.challenge.domain.CatalogFilter;
 import dev.devassess.challenge.domain.ChallengeCatalog;
 import dev.devassess.challenge.domain.ChallengeDetails;
 import dev.devassess.challenge.domain.ChallengeSummary;
+import dev.devassess.challenge.domain.LaunchSpec;
 import dev.devassess.platform.web.ApiException;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +34,12 @@ public class CatalogService {
         }
         List<ChallengeSummary> items = found.subList(0, limit);
         return new Page(items, items.getLast().id());
+    }
+
+    public LaunchSpec launchSpec(String slug, String stackProfile) {
+        return catalog.findLaunchSpec(slug, stackProfile)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND",
+                        "Challenge not found", "There is no published challenge with this slug and stack."));
     }
 
     public ChallengeDetails get(String slug) {

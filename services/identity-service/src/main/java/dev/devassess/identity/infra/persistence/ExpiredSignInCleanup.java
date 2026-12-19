@@ -18,7 +18,7 @@ public class ExpiredSignInCleanup {
     public int deleteExpired() {
         return jdbc.sql("""
                 DELETE FROM oauth2_authorization
-                WHERE coalesce(refresh_token_expires_at, authorization_code_expires_at) < now() - interval '1 day'
+                WHERE coalesce(refresh_token_expires_at, access_token_expires_at, authorization_code_expires_at) < now() - interval '1 day'
                 """).update();
     }
 }

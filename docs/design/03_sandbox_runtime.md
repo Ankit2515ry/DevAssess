@@ -307,6 +307,7 @@ static SeekableByteChannel openInside(Path workspaceRoot, String relativePath,
 ```
 
 More rules:
+- `SecureDirectoryStream` cannot create directories. So the agent prepares a new folder or file in a private `incoming/` directory that no container can see, then moves it into the open parent directory in one atomic step.
 - New files are created by root, so the agent immediately sets their owner to `10001:10001` through the same secure stream (`getFileAttributeView(..., NOFOLLOW_LINKS)`).
 - Directory listings use `Files.walk` without `FOLLOW_LINKS`. Symlinks are shown as links and never followed.
 - Archives (snapshots) contain **only regular files and directories**. Symlinks, devices, FIFOs and sockets are skipped and listed in the manifest.
@@ -499,7 +500,7 @@ Every file is written with the safe writer (§8.2) and owned by 10001. A typical
 ```java
 HostConfig host = HostConfig.newHostConfig()
         .withRuntime("runsc")                                   // gVisor
-        .withNetworkMode("rj-sandbox")                          // internal bridge, ICC off (§15)
+        .withNetworkMode("rj-sandbox")                          // internal bridge, ICC off (§15); "none" until Phase 4 (ADR-026)
         .withNanoCPUs(2_000_000_000L)                           // at most 2 CPUs
         .withCpuShares(512)                                     // fair share when the host is busy
         .withMemory(3L << 30)                                   // 3 GiB limit
@@ -510,8 +511,8 @@ HostConfig host = HostConfig.newHostConfig()
         .withSecurityOpts(List.of("no-new-privileges"))         // setuid binaries cannot gain root
         .withReadonlyRootfs(true)                               // the image cannot be modified
         .withTmpFs(Map.of(
-                "/tmp", "rw,nosuid,size=512m",
-                "/home/runner", "rw,nosuid,size=256m"))         // tmpfs counts against memory
+                "/tmp", "rw,nosuid,mode=1777,size=512m",
+                "/home/runner", "rw,nosuid,mode=1777,size=256m"))   // tmpfs counts against memory
         .withBinds(new Bind(hostDir, new Volume("/workspace")))
         .withInit(true);                                        // tini as PID 1 reaps zombies
 
@@ -576,7 +577,9 @@ All endpoints on port 7070 require mTLS. The client certificate's common name is
 | POST | `/v1/images/pull` | workspace | pre-pull an image digest |
 | GET | `/actuator/health`, `/actuator/prometheus` on management port **7071** (plain HTTP, reachable only from the observability host) | Prometheus | health and metrics |
 
-In the other direction, the agent calls `workspace-service` every 5 s with `POST /internal/v1/nodes/{nodeId}/heartbeats`, on a separate port, **8483**, that requires mTLS. The certificate's common name must equal the `nodeId` in the path, so one host cannot report for another. In Spring Boot this is a second Tomcat connector with its own SSL bundle (`client-auth: need`); the `/internal/v1/nodes/**` paths are accepted only on that connector. The body carries capacity, real usage, sandboxes with their last activity, completed autosaves and the cached images.
+In the other direction, the agent calls `workspace-service` every 5 s with `POST /internal/v1/nodes/{nodeId}/heartbeats`, on a separate port, **8483**, that requires mTLS. The certificate's common name must equal the `nodeId` in the path, so one host cannot report for another. In Spring Boot this is a second Tomcat connector with its own SSL bundle (`client-auth: need`); the `/internal/v1/nodes/**` paths are accepted only on that connector. The body carries capacity, real usage, sandboxes with their last activity, completed autosaves and the cached images. The answer can contain `{"destroy": [sandboxId, …]}`: containers that workspace-service no longer knows, which the agent then removes.
+
+Locally there are no certificates: both directions use plain HTTP on 127.0.0.1 with a shared secret ([ADR-025](10_decisions.md)).
 
 ---
 
@@ -597,6 +600,6 @@ CPU is overcommitted on purpose. Most of a session is reading and typing, and bu
 
 On your Windows laptop, the runtime runs inside WSL2 with Docker Engine ([07 §13](07_infrastructure_and_deployment.md)):
 
-- Try `runsc` inside WSL2. If it does not start there, set `rj.sandbox.runtime=runc` for local development only. The code path is identical, but **runc is not a security boundary for hostile code**. Never expose a runc-based sandbox to other people.
-- XFS project quotas are usually unavailable in WSL2. Locally, the agent skips quotas when `rj.sandbox.quota.enabled=false`.
+- Try `runsc` inside WSL2. If it does not start there, set `devassess.agent.runtime=runc` for local development only. The code path is identical, but **runc is not a security boundary for hostile code**. Never expose a runc-based sandbox to other people.
+- The agent and the containers run as your own user, and there are no disk quotas, because XFS project quotas are usually unavailable in WSL2 ([ADR-024](10_decisions.md)).
 - Staging and production always run `runsc` with quotas, and the escape regression suite runs there on every deploy ([06 §14](06_security.md)).

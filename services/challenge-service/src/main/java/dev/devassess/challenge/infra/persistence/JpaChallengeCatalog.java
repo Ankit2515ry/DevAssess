@@ -4,6 +4,7 @@ import dev.devassess.challenge.domain.CatalogFilter;
 import dev.devassess.challenge.domain.ChallengeCatalog;
 import dev.devassess.challenge.domain.ChallengeDetails;
 import dev.devassess.challenge.domain.ChallengeSummary;
+import dev.devassess.challenge.domain.LaunchSpec;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.util.HashMap;
@@ -87,5 +88,10 @@ class JpaChallengeCatalog implements ChallengeCatalog {
             return new ChallengeDetails(c.slug(), c.title(), c.difficulty(), c.tags(), v.version(),
                     v.timeLimitMinutes(), v.aiPolicy(), offered);
         });
+    }
+
+    @Override
+    public Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile) {
+        return stacks.findLaunchSpec(slug, stackProfile);
     }
 }

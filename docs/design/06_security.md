@@ -103,7 +103,7 @@ The strongest boundaries surround the **hostile zone**. The control plane assume
 
 | Connection | Protection |
 |---|---|
-| Services → node agents, and agents → workspace-service (port 8483) | mTLS. A private CA created and rotated by Ansible, with the key in Secrets Manager. 30-day certificates, reloaded without restart through Spring Boot SSL bundles (`reload-on-update`) |
+| Services → node agents, and agents → workspace-service (port 8483) | mTLS. A private CA created and rotated by Ansible, with the key in Secrets Manager. 30-day certificates, reloaded without restart through Spring Boot SSL bundles (`reload-on-update`). On one development computer: a shared secret over 127.0.0.1 ([ADR-025](10_decisions.md)) |
 | Services → Kafka | SASL/SCRAM over TLS, one user per service, topic ACLs |
 | Services → RDS, ElastiCache, MongoDB | TLS required, one user per service |
 | Services → services (HTTP) | v1: plain HTTP inside private subnets, protected by security groups and client-credentials tokens (§3.3). The chosen instance families (m7i, r7i, c7i) also encrypt traffic between instances in hardware (AWS Nitro). The token endpoint goes through an internal ALB with TLS ([07 §6.2](07_infrastructure_and_deployment.md)). v2: mTLS everywhere through a service mesh ([07 §14](07_infrastructure_and_deployment.md)) |
