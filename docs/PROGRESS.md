@@ -12,7 +12,7 @@ Claude reads this file at the start of every session and updates it when a step 
 
 ## Phase 0 · Foundations
 
-### 0.1 Tools inside Ubuntu: todo
+### 0.1 Tools inside Ubuntu: done 2026-12-19
 - **Goal:** JDK 25, Node 26 LTS, Git and Docker are ready inside Ubuntu (WSL2).
 - **Design:** 07 §13.1–§13.2
 - **Build:** nothing in the repository yet. Install with Claude's help, for example SDKMAN for Java and nvm for Node.
@@ -22,9 +22,9 @@ Claude reads this file at the start of every session and updates it when a step 
   - `docker run --rm hello-world` prints "Hello from Docker!";
   - `docker compose version` works;
   - `git config user.name` is set.
-- **Notes:**
+- **Notes:** Java 25.0.5.1 (Temurin, SDKMAN), Node 26.15.1 (nvm), Docker 29.10.2, Compose 5.8.1. `mvn` in Ubuntu is the Windows copy, so always use `./mvnw`.
 
-### 0.2 Repository skeleton: todo
+### 0.2 Repository skeleton: doing
 - **Goal:** a multi-module Maven build that compiles and tests with one command.
 - **Design:** 09 §2, "Versions" in the design README, ADR-001
 - **Build:**
@@ -43,7 +43,8 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Build:**
   - `dev/compose.yml`;
   - `dev/postgres-init/`, which creates the databases and users;
-  - `dev/README.md`, explaining how to start, stop and reset.
+  - `dev/README.md`, explaining how to start, stop and reset;
+  - exact versions for the RustFS and Mailpit images instead of `latest`.
 - **Manual test:**
   - `docker compose -f dev/compose.yml up -d`, then `docker compose -f dev/compose.yml ps` shows every container running;
   - `docker compose -f dev/compose.yml exec postgres psql -U postgres -c '\l'` lists one database per service;
@@ -57,7 +58,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Design:** 09 §2 (`platform/`), 05 §8 (Problem Details), 08 §1.1 (JSON logs)
 - **Build:**
   - `platform/platform-bom`;
-  - `platform/web-starter`: Problem Details, JSON logging defaults;
+  - `platform/web-starter`: Problem Details, JSON logging defaults, `/actuator/health`. Its error handling is for Spring MVC services; the gateway (WebFlux) gets its own in 0.8;
   - `platform/test-support`: a Testcontainers PostgreSQL base class.
 - **Manual test:** `./mvnw verify` passes. Claude shows you the test that proves an unknown path returns `application/problem+json`. Read it and make sure you understand it.
 - **Notes:**
@@ -68,6 +69,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Build:**
   - `services/discovery-server` (Eureka, 8761);
   - `services/config-server` (8888), reading the local folder `dev/config-repo/` for now. The separate `devassess-config` repository comes in Phase 3.
+  - `/actuator/health` on both servers.
   - Decide together how local runs use them: a `dev` profile with Eureka and Config Server on localhost, and the lighter `local` profile without them (07 §13.4).
 - **Manual test:**
   - the Eureka dashboard opens at http://localhost:8761;
@@ -78,24 +80,34 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Goal:** the challenge tables and entities, tested against a real PostgreSQL.
 - **Design:** 05 §2 (challenge tables), 02 §15 (package layout), ADR-021 (UUIDv7)
 - **Build:** `services/challenge-service` with Flyway migrations, JPA entities, repositories and Testcontainers tests.
+  - Not yet: `grader_revisions`, `outbox`, `processed_events` and `shedlock`. They are added in Phase 2, when they are first used.
 - **Manual test:**
   - `./mvnw -pl services/challenge-service -am verify` passes;
   - start the service; then `\dt` in its database shows the tables and `flyway_schema_history`.
 - **Notes:**
 
-### 0.7 challenge-service: catalog API: todo
-- **Goal:** FR-4: list and filter published challenges with cursor pagination.
+### 0.7a challenge-service: list with a cursor: todo
+- **Goal:** FR-4, part 1: list published challenges page by page.
 - **Design:** 05 §8–§9, 01 §4 (FR-4)
 - **Build:**
-  - `GET /api/v1/challenges` (filters `stack`, `difficulty`, `tag`; `cursor`, `limit`);
-  - `GET /api/v1/challenges/{slug}`;
-  - seed data for local runs;
-  - OpenAPI with springdoc.
+  - `GET /api/v1/challenges` with `cursor` and `limit`;
+  - seed data for local runs.
 - **Manual test:**
   - `curl -s 'localhost:8081/api/v1/challenges?limit=2'` returns 2 items and a next cursor;
   - following the cursor returns the next items, with no duplicates;
-  - a stack filter works;
-  - a broken cursor returns 400 with Problem Details;
+  - a broken cursor returns 400 with Problem Details.
+- **Notes:**
+
+### 0.7b challenge-service: filters, details and API docs: todo
+- **Goal:** FR-4, part 2: filter the catalog and open one challenge.
+- **Design:** 05 §8–§9, 01 §4 (FR-4)
+- **Build:**
+  - filters `stack`, `difficulty`, `tag`, which also work together with the cursor;
+  - `GET /api/v1/challenges/{slug}`;
+  - OpenAPI with springdoc.
+- **Manual test:**
+  - a stack filter works, also across pages;
+  - a known slug returns the details; an unknown slug returns 404 with Problem Details;
   - Swagger UI opens.
 - **Notes:**
 
@@ -105,7 +117,8 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Build:** `services/edge-gateway` (Spring Cloud Gateway, WebFlux):
   - route `/api/v1/challenges/**` to `lb://challenge-service`;
   - timeouts;
-  - Problem Details when the service is down.
+  - Problem Details when the service is down (WebFlux error handling, not the MVC one from `web-starter`);
+  - `/actuator/health` on the management port 9080 (02 §4).
 - **Manual test:**
   - the same curl through `localhost:8080` works;
   - Eureka shows both services;
@@ -113,30 +126,50 @@ Claude reads this file at the start of every session and updates it when a step 
   - start it again: it works again within about 30 s.
 - **Notes:**
 
-### 0.9 Frontend skeleton: todo
+### 0.9a Frontend skeleton: todo
 - **Goal:** see the catalog in the browser.
 - **Design:** 02 §14; "Versions" in the design README
 - **Build:** `frontend/` with Vite, React, TypeScript, React Router and TanStack Query:
-  - a challenge list page with filters and "Load more";
+  - a plain challenge list page;
   - the dev server proxies `/api` to the gateway.
 - **Manual test:**
   - `npm --prefix frontend run dev`, then open http://localhost:5173: the challenges appear;
+  - in DevTools, the Network tab shows the request going to `/api/v1/challenges`.
+- **Notes:**
+
+### 0.9b Frontend: filters, "Load more" and errors: todo
+- **Goal:** a catalog page that is pleasant to use.
+- **Design:** 02 §14
+- **Build:** filters, "Load more" and a friendly error state.
+- **Manual test:**
   - the filters change the list;
   - "Load more" sends the cursor (check the Network tab in DevTools);
   - stop the gateway: the page shows a friendly error, not a blank screen.
 - **Notes:**
 
-### 0.10 Jenkins on your laptop: todo
+### 0.10a Jenkins on your laptop: todo
+- **Goal:** Jenkins runs locally and can read the repository.
+- **Design:** 07 §10 (simplified for local use); notes `30_jenkins.md` §7 and §12
+- **Build:**
+  - Jenkins LTS in Docker (`jenkins/jenkins:lts-jdk25`), on a host port other than 8080, which the gateway uses;
+  - a basic `Jenkinsfile` that checks out the code and runs `./mvnw -v`.
+  - Decide together how Jenkins reaches the repository: a GitHub repository, or the local folder mounted into the container.
+- **Manual test:**
+  - the Jenkins page opens and the pipeline is green;
+  - break the `Jenkinsfile` on purpose: the pipeline turns red; revert: green again.
+- **Notes:**
+
+### 0.10b Jenkins: full build and tests: todo
 - **Goal:** every change is built and tested automatically.
 - **Design:** 07 §10 (simplified for local use); notes `30_jenkins.md` §7 and §12
 - **Build:**
-  - Jenkins LTS in Docker (`jenkins/jenkins:lts-jdk25`), with access to Docker for Testcontainers;
-  - a `Jenkinsfile` that runs `./mvnw verify` and the frontend build, and publishes test reports.
+  - access to Docker for Testcontainers;
+  - the `Jenkinsfile` runs `./mvnw verify` and the frontend build, and publishes test reports.
 - **Manual test:**
   - the pipeline is green;
   - make one test fail on purpose: the pipeline turns red and names the test;
   - revert: green again.
-- **Notes:** Testcontainers inside a Jenkins container needs the Docker socket, so expect some debugging. Jenkins must also reach the repository: either a GitHub repository, if you push there, or the local folder mounted into the container.
+- **Notes:** Testcontainers inside a Jenkins container needs the Docker socket, so expect some debugging.
 
 ### 0.11 Phase 0 acceptance: todo
 - **Goal:** prove Phase 0 is complete.

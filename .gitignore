@@ -1,0 +1,19 @@
+# Build output
+target/
+node_modules/
+dist/
+
+# Secrets and local values: never commit these
+.env
+.env.*
+!.env.example
+
+# Editors and operating systems
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
