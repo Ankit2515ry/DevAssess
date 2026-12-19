@@ -1,0 +1,367 @@
+# 10 · Architecture Decision Records
+
+← [Back to the index](README.md)
+
+An **Architecture Decision Record (ADR)** captures one important decision: the situation, what was decided, what it costs, and what else was considered. Records are never edited after acceptance. If a decision changes, add a new ADR that *supersedes* the old one. Then, a year from now, you can still see why things are the way they are.
+
+All records below have the status **Accepted (December 2026)**.
+
+| ADR | Decision |
+|---|---|
+| [001](#adr-001--microservices-introduced-in-phases) | Microservices, introduced in phases |
+| [002](#adr-002--one-postgresql-instance-one-database-per-service) | One PostgreSQL instance, one database per service |
+| [003](#adr-003--self-hosted-kafka-44-with-kraft-not-amazon-msk) | Self-hosted Kafka 4.4 with KRaft, not Amazon MSK |
+| [004](#adr-004--grading-jobs-through-kafka-share-groups) | Grading jobs through Kafka share groups |
+| [005](#adr-005--transactional-outbox-with-a-polling-relay) | Transactional outbox with a polling relay |
+| [006](#adr-006--docker--gvisor-behind-a-sandboxprovider-interface) | Docker + gVisor behind a `SandboxProvider` interface |
+| [007](#adr-007--the-node-agent-runs-on-the-host-not-in-the-sandbox) | The node agent runs on the host, not in the sandbox |
+| [008](#adr-008--black-box-grading-first) | Black-box grading first |
+| [009](#adr-009--an-orchestrated-saga-for-submissions) | An orchestrated saga for submissions |
+| [010](#adr-010--a-react--vite-single-page-app-not-nextjs) | A React + Vite single-page app, not Next.js |
+| [011](#adr-011--our-own-authorization-server-federated-sign-in-only) | Our own Authorization Server, federated sign-in only |
+| [012](#adr-012--backend-for-frontend-tokens-never-reach-the-browser) | Backend-for-Frontend: tokens never reach the browser |
+| [013](#adr-013--ec2--docker-compose--ansible-first-kubernetes-later) | EC2 + Docker Compose + Ansible first, Kubernetes later |
+| [014](#adr-014--eureka-and-config-server-in-v1) | Eureka and Config Server in v1 |
+| [015](#adr-015--http-interface-clients-instead-of-openfeign) | HTTP interface clients instead of OpenFeign |
+| [016](#adr-016--mongodb-for-activity-data) | MongoDB for activity data |
+| [017](#adr-017--redis-sorted-sets-for-live-leaderboards-postgresql-as-the-truth) | Redis sorted sets for live leaderboards, PostgreSQL as the truth |
+| [018](#adr-018--content-addressed-autosave) | Content-addressed autosave |
+| [019](#adr-019--previews-on-a-separate-registrable-domain) | Previews on a separate registrable domain |
+| [020](#adr-020--state-machines-as-guarded-sql-updates) | State machines as guarded SQL updates |
+| [021](#adr-021--uuidv7-primary-keys-generated-in-java) | UUIDv7 primary keys generated in Java |
+| [022](#adr-022--rustfs-for-local-s3-s3mock-in-tests) | RustFS for local S3, S3Mock in tests |
+
+---
+
+## ADR-001 · Microservices, introduced in phases
+
+**Context.** DevAssess has two goals: a production platform, and learning every topic in the notes ([01 §1](01_requirements.md)). A modular monolith would be cheaper to run and simpler to build. But the system has one real, hard boundary: the **control plane** (APIs, data) and the **data plane** (untrusted code in sandboxes and graders) differ in security, scaling and failure behaviour.
+
+**Decision.** Build microservices along business capabilities ([02 §4](02_architecture.md)), but introduce them phase by phase: 4 services in Phase 0, 16 deployable units by Phase 5. Shared infrastructure code lives in `platform/` libraries; business logic is never shared.
+
+**Consequences.**
+- ✅ Practises discovery, gateways, events, sagas, per-service data and independent deploys, as in a real job.
+- ✅ Sandbox and grading capacity scale independently of the API.
+- ❌ More moving parts: distributed tracing, contract tests and careful versioning are mandatory, not optional.
+- ❌ Higher fixed cost than a monolith ([08 §9](08_operations.md)).
+
+**Alternatives.** A modular monolith plus separate sandbox and grader daemons. This is the best choice for a startup that only wants the product. The merge options in [02 §4.2](02_architecture.md) let you move toward it if the workload becomes too much.
+
+---
+
+## ADR-002 · One PostgreSQL instance, one database per service
+
+**Context.** "Database per service" means each service owns its data, and nobody else reads its tables. It does not require a separate server per service. A Multi-AZ RDS instance costs about US$270 per month.
+
+**Decision.** One RDS PostgreSQL 18 Multi-AZ instance. Each service has its own **database** and its own **user**, with privileges only on that database ([05 §1](05_data_and_apis.md)). No cross-database queries; data moves through APIs and events.
+
+**Consequences.**
+- ✅ Real ownership boundaries at a fraction of the cost.
+- ✅ Splitting a busy service onto its own instance later is a dump, a restore and a configuration change.
+- ❌ Shared fate: one bad query or an instance failure affects everyone. Mitigated by Multi-AZ, connection limits per user and Performance Insights.
+
+**Alternatives.** One instance per service (expensive, more to operate); one shared schema (no boundaries at all).
+
+---
+
+## ADR-003 · Self-hosted Kafka 4.4 with KRaft, not Amazon MSK
+
+**Context.** Grading needs share groups (KIP-932, production-ready since Kafka 4.2) for queue-style job delivery ([ADR-004](#adr-004--grading-jobs-through-kafka-share-groups)). At the time of writing, Amazon MSK Express brokers do not support KIP-932.
+
+**Decision.** Run Apache Kafka 4.4 on three EC2 instances in KRaft combined mode, installed and configured with Ansible, with SASL_SSL, ACLs and replication factor 3 ([07 §4.3](07_infrastructure_and_deployment.md)).
+
+**Consequences.**
+- ✅ Share groups available now; full control over broker configuration.
+- ✅ You learn Kafka operations: KRaft, rolling restarts, under-replicated partitions.
+- ❌ You operate it yourself: upgrades, disks, certificates, monitoring.
+- ❌ Combined mode is not recommended by Apache for critical deployments; dedicated controllers come later.
+
+**Alternatives.** Amazon MSK: check the MSK documentation again before Phase 3. If it supports share groups by then, switching is a configuration change (bootstrap servers and authentication). Classic consumer groups on MSK are the fallback ([04 §11.4](04_grading_engine.md)).
+
+---
+
+## ADR-004 · Grading jobs through Kafka share groups
+
+**Context.** Grading jobs take 30 seconds to 20 minutes. With classic consumer groups, parallelism is capped by the partition count, and one slow job blocks every record behind it in its partition.
+
+**Decision.** Publish jobs to `grading.jobs.v1` and consume them with the share group `graders`: per-record acknowledgement (`acknowledge`, `release`, `reject`), lock renewal for long jobs, and as many consumers as there are slots ([04 §11](04_grading_engine.md)).
+
+**Consequences.**
+- ✅ Queue semantics without a second messaging system.
+- ✅ Spot interruptions are clean: unfinished jobs are released and picked up elsewhere.
+- ❌ A newer Kafka feature, with less community experience and tooling.
+- ❌ Delivery is at least once, so result handling must be idempotent per `(submissionId, attempt)` (it is).
+
+**Alternatives.** Amazon SQS would also be a good choice: visibility timeouts and per-message deletes are exactly the queue semantics needed. It was not chosen to keep one broker and to learn the newer Kafka model. The job publisher and consumer are small, so a later switch stays contained. Classic consumer groups are the fallback ([04 §11.4](04_grading_engine.md)). Redis Streams would mean another durability story.
+
+---
+
+## ADR-005 · Transactional outbox with a polling relay
+
+**Context.** A service must change its database *and* publish an event. Doing both directly can lose the event, or publish an event for a change that was rolled back ([02 §10.1](02_architecture.md)).
+
+**Decision.** Write events to an `outbox` table in the same transaction as the change. A relay, made leader-only by ShedLock, polls every 200 ms, publishes in id order and marks rows as published. Consumers deduplicate with `processed_events` ([02 §10](02_architecture.md)).
+
+**Consequences.**
+- ✅ No lost or phantom events; simple to understand and test.
+- ✅ Kafka can be down without failing user requests.
+- ❌ About 200 ms of extra latency, plus polling load (small at this scale).
+- ❌ At-least-once delivery, so every consumer must be idempotent.
+
+**Alternatives.** Change data capture with Debezium: lower latency and no polling, but it needs Kafka Connect and replication slots, which fill the disk if the connector stops. Reconsider above about 1,000 events per second.
+
+---
+
+## ADR-006 · Docker + gVisor behind a `SandboxProvider` interface
+
+**Context.** Strangers run arbitrary code with a shell. Plain containers share the host kernel, so one kernel bug becomes a host escape.
+
+**Decision.** Run sandboxes and graders with Docker using the gVisor runtime (`runsc`), which puts a user-space kernel between the code and the host. All runtime calls go through a `SandboxProvider` interface ([03 §3](03_sandbox_runtime.md)), plus the hardening in [03 §14](03_sandbox_runtime.md).
+
+**Consequences.**
+- ✅ A strong isolation layer with familiar Docker tooling and images.
+- ✅ Swapping the runtime later (Firecracker, Kata Containers, a managed sandbox API) does not touch the rest of the system.
+- ❌ gVisor slows I/O-heavy builds; measure, and size time limits accordingly.
+- ❌ Locally on WSL2, gVisor may not work; the runc fallback is for development only ([03 §18](03_sandbox_runtime.md)).
+
+**Alternatives.** Firecracker microVMs: stronger isolation and fast starts, but they need KVM, which means bare-metal or nested-virtualization instances, and much more operations work. Browser-side WebContainers: they cannot run Java or Python servers, and code running on the candidate's own machine cannot be trusted for grading.
+
+---
+
+## ADR-007 · The node agent runs on the host, not in the sandbox
+
+**Context.** The research put a "runtime agent sidecar" inside the candidate's container. The candidate has a shell there and can kill, replace or impersonate it.
+
+**Decision.** `sandbox-node-agent` is a systemd service on each sandbox host. It drives containers through the Docker API, reads workspace files from the host disk with race-free path handling, and accepts commands only over mTLS ([03 §2](03_sandbox_runtime.md)). `grader-worker` follows the same rule.
+
+**Consequences.**
+- ✅ No platform code or credentials inside any sandbox.
+- ✅ Autosave, quotas and terminals keep working even when the candidate breaks their container.
+- ❌ The agent is privileged, so it gets systemd hardening, a minimal API and its own tests.
+
+**Alternatives.** A sidecar container (still on the sandbox network, and still needs credentials); a Kubernetes DaemonSet (the v2 form of this same decision, [07 §14](07_infrastructure_and_deployment.md)).
+
+---
+
+## ADR-008 · Black-box grading first
+
+**Context.** In-process hidden tests (JUnit or pytest in the same JVM or process as the candidate's code) can be read, patched, short-circuited with `System.exit(0)`, or fooled by a forged report.
+
+**Decision.** Prefer black-box grading: the candidate's app runs in one container, and grader-owned tests in another container call it over a private network ([04 §5](04_grading_engine.md)). In-process grading is allowed only with canaries, an expected test set and grader-owned configuration ([04 §7](04_grading_engine.md)).
+
+**Consequences.**
+- ✅ Tampering with the tests becomes impossible, not just hard.
+- ✅ One HTTP test suite grades the Java, Python and Node versions of the same challenge.
+- ❌ Only externally visible behaviour can be tested; unit-level checks need in-process mode.
+- ❌ Slower: the app has to start before the tests run.
+
+**Alternatives.** In-process tests only (simpler, but easier to cheat); static analysis only (cannot verify behaviour).
+
+---
+
+## ADR-009 · An orchestrated saga for submissions
+
+**Context.** A submission crosses services: snapshot (workspace), permit (assessment), job (Kafka), grading (grader), result (submission). Each step can fail independently.
+
+**Decision.** `submission-service` orchestrates the saga: it owns the state, calls or emits each step, and a reconciler retries stuck steps ([02 §11](02_architecture.md)).
+
+**Consequences.**
+- ✅ One place shows where every submission is and why. Failures are easy to reason about.
+- ✅ Compensations are explicit ([02 §11](02_architecture.md)).
+- ❌ The orchestrator knows about every participant.
+
+**Alternatives.** Choreography (each service reacts to the previous event): looser coupling, but the overall flow is invisible, and debugging a stuck submission means reading five services' logs.
+
+---
+
+## ADR-010 · A React + Vite single-page app, not Next.js
+
+**Context.** The IDE is a client-heavy application: editor, terminals, WebSockets, panels. Search engines do not need to index it.
+
+**Decision.** A React + TypeScript SPA built with Vite, served as static files from S3 through CloudFront ([02 §14](02_architecture.md)).
+
+**Consequences.**
+- ✅ No Node server to run or scale; cheap, fast and cacheable.
+- ✅ A clean split: the browser talks only to the gateway (BFF).
+- ❌ Public marketing pages get no server-side rendering. Generate them statically if ever needed.
+
+**Alternatives.** Next.js: server rendering and React Server Components add a runtime tier and complexity without benefit for an IDE.
+
+---
+
+## ADR-011 · Our own Authorization Server, federated sign-in only
+
+**Context.** Buying identity (Amazon Cognito, Auth0, a hosted Keycloak) is often the right production choice. The learning goal favours building with Spring Authorization Server (parts 17–19). This is a case where the two goals pull apart ([01 §1](01_requirements.md)).
+
+**Decision.** `identity-service` runs Spring Authorization Server. Users sign in **only** through GitHub or Google (OpenID Connect). There are no local passwords. The service issues our own JWTs, with roles, and client-credentials tokens for services ([06 §3](06_security.md)).
+
+**Consequences.**
+- ✅ Production-safe despite being self-built: no password database to leak, no reset flow to attack, and no credential stuffing.
+- ✅ Full control over claims, scopes and token lifetimes; a deep learning exercise.
+- ❌ We own key rotation, upgrades and the availability of a critical service.
+- ❌ Enterprise SSO (SAML, per-organization identity providers) is extra work in Phase 7.
+
+**Alternatives.** Amazon Cognito (cheap and managed, less flexible); Keycloak (powerful, heavy to operate); Auth0 (excellent, costly at scale).
+
+---
+
+## ADR-012 · Backend-for-Frontend: tokens never reach the browser
+
+**Context.** Access tokens stored in JavaScript, whether in local storage or in memory, can be stolen by any XSS bug. An IDE that renders user-controlled content has a larger XSS surface than most apps.
+
+**Decision.** `edge-gateway` is a BFF. It runs the OAuth2 login, keeps tokens in a server-side session (Valkey), gives the browser only an `HttpOnly`, `Secure`, `SameSite` session cookie, and relays tokens to services ([02 §8.1](02_architecture.md)).
+
+**Consequences.**
+- ✅ An XSS bug cannot steal tokens.
+- ❌ The gateway becomes stateful (sessions in Valkey) and must enforce CSRF protection.
+- ❌ WebSocket and SSE authentication goes through short-lived tickets ([05 §10](05_data_and_apis.md)).
+
+**Alternatives.** A pure SPA with PKCE and tokens in memory: simpler, but tokens are exposed to scripts. Current OAuth guidance for browser apps recommends a BFF when possible.
+
+---
+
+## ADR-013 · EC2 + Docker Compose + Ansible first, Kubernetes later
+
+**Context.** The notes cover EC2, Docker, Ansible, Terraform and Jenkins, not Kubernetes. Sandbox and grader hosts need privileged host control (gVisor, XFS quotas), which rules out Fargate.
+
+**Decision.** v1 runs on EC2 Auto Scaling groups: Spring services as Compose containers on app hosts; host daemons as systemd services; everything configured by Ansible and provisioned by Terraform ([07](07_infrastructure_and_deployment.md)). v2 moves to EKS when the fleet grows ([07 §14](07_infrastructure_and_deployment.md)).
+
+**Consequences.**
+- ✅ Every layer is visible and debuggable with the tools you have learned.
+- ✅ No Kubernetes control-plane cost or learning cliff in the first 24 weeks.
+- ❌ Rolling deploys, service discovery and autoscaling are partly hand-built ([07 §11](07_infrastructure_and_deployment.md)).
+
+**Alternatives.** Amazon ECS on EC2 (a fine middle ground); EKS from day one (the right end state, but too many new concepts at once).
+
+---
+
+## ADR-014 · Eureka and Config Server in v1
+
+**Context.** Without Kubernetes, services need a way to find each other and to receive configuration. The notes teach Eureka and Spring Cloud Config (part 26).
+
+**Decision.** Two `discovery-server` (Eureka) instances as peers, and two `config-server` instances backed by the `devassess-config` Git repository. Locally, static instances replace Eureka ([07 §13.4](07_infrastructure_and_deployment.md)).
+
+**Consequences.**
+- ✅ Client-side load balancing and dynamic membership, with no load balancer per service.
+- ❌ Registry caches mean a stopped instance keeps receiving calls for up to about 30 s, unless it is marked `OUT_OF_SERVICE` first ([07 §11.1](07_infrastructure_and_deployment.md)).
+- ❌ Two more services to keep highly available.
+
+**Alternatives.** AWS Cloud Map, or an internal load balancer per service with Parameter Store for configuration. Both disappear in v2, where Kubernetes provides discovery and configuration.
+
+---
+
+## ADR-015 · HTTP interface clients instead of OpenFeign
+
+**Context.** Services call each other over HTTP. The notes use OpenFeign (part 26 §9). Spring Cloud OpenFeign is feature-complete and in maintenance, and Spring Framework 7 has native declarative clients.
+
+**Decision.** Use Spring Framework 7 **HTTP interface clients** (`@HttpExchange`, `@ImportHttpServices` groups) on `RestClient`. Spring Cloud adds load balancing and circuit breakers to the groups, and Spring Security adds OAuth2 client credentials (`@ClientRegistrationId`) ([02 §7.2](02_architecture.md)).
+
+**Consequences.**
+- ✅ First-party, maintained, and the same programming model as Feign.
+- ✅ Per-group configuration of timeouts and base URLs through properties.
+- ❌ Newer, with fewer examples online than Feign.
+
+**Alternatives.** OpenFeign (works, but in maintenance); plain `RestClient` calls (more boilerplate).
+
+---
+
+## ADR-016 · MongoDB for activity data
+
+**Context.** Contests and assessments record editor, terminal and test-run activity: many small append-only events, read back per session for playback, and deleted after a retention period.
+
+**Decision.** `activity-service` stores events in MongoDB using the **bucket pattern**: one document per session, minute and part, with a TTL index on `expireAt` ([05 §3](05_data_and_apis.md)). MongoDB Atlas runs it.
+
+**Consequences.**
+- ✅ Keeps high-volume writes away from the transactional PostgreSQL instance.
+- ✅ TTL deletion matches the retention rules ([06 §11](06_security.md)); flexible event shapes.
+- ❌ One more data store, with its own backups, access control and monitoring.
+
+**Alternatives.** Partitioned PostgreSQL tables with dropped partitions for retention, which would work well. MongoDB was chosen to apply part 21 in a place where it fits naturally.
+
+---
+
+## ADR-017 · Redis sorted sets for live leaderboards, PostgreSQL as the truth
+
+**Context.** Contest rankings change constantly and are read by every participant every 10 seconds.
+
+**Decision.** Valkey sorted sets hold live rankings, with a composite score encoding points and penalty ([05 §4](05_data_and_apis.md)). Final standings are computed from PostgreSQL and stored there. If Valkey loses data, the rankings are rebuilt from PostgreSQL.
+
+**Consequences.**
+- ✅ Rank, top N and neighbours in O(log n); polling is served from a 5-second cache.
+- ✅ Valkey needs no backups ([08 §10](08_operations.md)).
+- ❌ Two representations must agree. A recount job verifies them after every contest.
+
+**Alternatives.** SQL window functions on every request (too slow at peak); materialized views (refresh lag and lock contention).
+
+---
+
+## ADR-018 · Content-addressed autosave
+
+**Context.** A host can die at any moment. The target is at most 30 s of lost edits ([01 §5](01_requirements.md)), for hundreds of workspaces at once.
+
+**Decision.** Every 30 s, the agent uploads only changed files, as blobs named by their SHA-256 (`sessions/{sid}/blobs/{sha256}`), plus a small manifest mapping paths to hashes. Unchanged starter files are referenced, not copied ([03 §12](03_sandbox_runtime.md)).
+
+**Consequences.**
+- ✅ Cheap incremental saves, built-in integrity checks and fast restores.
+- ✅ The same mechanism serves suspend, resume and recovery.
+- ❌ Old blobs need garbage collection (lifecycle rules plus a sweeper).
+
+**Alternatives.** A full tarball every 30 s (too much data); EBS snapshots (per volume, slow, and many sandboxes share a volume); rsync to a central server (one more stateful system).
+
+---
+
+## ADR-019 · Previews on a separate registrable domain
+
+**Context.** Live previews show HTML and JavaScript written by candidates. Served from our own domain, that content could attack the app (same-site requests, cookie tossing).
+
+**Decision.** Previews live on `{token}.preview.devassess-usercontent.example`, a separate registrable domain. Each preview gets an unguessable capability subdomain, and `frame-ancestors` restricts embedding ([06 §6](06_security.md)).
+
+**Consequences.**
+- ✅ Candidate content is cross-site to the app: browsers isolate cookies and storage.
+- ❌ A second domain and wildcard certificate to manage.
+
+**Alternatives.** A subdomain of the main domain (same-site, unsafe); path-based previews (the same origin as the app, worst of all).
+
+---
+
+## ADR-020 · State machines as guarded SQL updates
+
+**Context.** Sessions, sandboxes and submissions move through states, with concurrent actors such as the user, the expiry job and reconcilers ([02 §9](02_architecture.md)).
+
+**Decision.** Each transition is one SQL statement: `UPDATE … SET state = :to WHERE id = :id AND state = :from`. The row count says whether this caller won. Allowed transitions are declared in an enum and covered by tests.
+
+**Consequences.**
+- ✅ No read-then-write races; no framework; easy to test.
+- ❌ Transition rules live in code, not in a visual model, so keep the diagrams in [02 §9](02_architecture.md) current.
+
+**Alternatives.** Spring Statemachine: a framework with its own persistence and concepts, which is more than these small machines need.
+
+---
+
+## ADR-021 · UUIDv7 primary keys generated in Java
+
+**Context.** Ids are needed *before* insert: in the outbox event and in the S3 key of a snapshot, in the same step ([05 §1](05_data_and_apis.md)). Random UUIDv4 keys fragment B-tree indexes.
+
+**Decision.** UUIDv7 keys (time-ordered), generated by Hibernate with `@UuidGenerator(style = VERSION_7)`. PostgreSQL 18's `uuidv7()` is used for rows created in SQL.
+
+**Consequences.**
+- ✅ Index-friendly inserts, no sequence round trip, globally unique across services.
+- ✅ Ordering by id is roughly time order, which helps cursor pagination.
+- ❌ Ids reveal their creation time. Never use them as secrets; capability tokens use separate random values.
+
+**Alternatives.** `bigint` sequences (not known before insert; they leak counts); UUIDv4 (random index writes).
+
+---
+
+## ADR-022 · RustFS for local S3, S3Mock in tests
+
+**Context.** Local development and tests need S3. MinIO stopped publishing free community Docker images in October 2025, and LocalStack's image has required an auth token since March 2026.
+
+**Decision.** RustFS (S3-compatible) in `dev/compose.yml`, and Adobe S3Mock through Testcontainers in integration tests. Application code uses only the AWS SDK, with an endpoint override and path-style access ([07 §13.3](07_infrastructure_and_deployment.md)).
+
+**Consequences.**
+- ✅ Free, light, and no account or token needed.
+- ✅ Production code paths stay identical; only the endpoint changes.
+- ❌ S3-compatible servers differ in edge cases (Object Lock, some checksum headers). Those features are tested in staging against real S3.
+
+**Alternatives.** Chainguard's MinIO image; LocalStack with a free auth token; real S3 buckets for development (slow and costs money).
