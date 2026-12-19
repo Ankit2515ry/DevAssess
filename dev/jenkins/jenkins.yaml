@@ -1,0 +1,32 @@
+# Jenkins reads its whole setup from this file at every start (plugin: Configuration as Code).
+jenkins:
+  systemMessage: "DevAssess, local Jenkins"
+  numExecutors: 1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+unclassified:
+  location:
+    url: http://localhost:8180/
+jobs:
+  - script: |
+      pipelineJob('devassess') {
+        description('Builds and tests every commit on main. The steps are in the Jenkinsfile.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('file:///repo') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }

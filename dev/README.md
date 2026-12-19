@@ -1,4 +1,6 @@
-# Local infrastructure
+# Local development
+
+## Infrastructure
 
 PostgreSQL, Valkey, Kafka, MongoDB, RustFS (S3) and Mailpit for development, all in Docker.
 Run every command in the **Ubuntu** terminal, from the project folder (`~/code/DevAssess`).
@@ -23,7 +25,71 @@ Open `dev/.env` and replace each `change-me`. Git ignores this file. Do this **b
 
 `down` keeps PostgreSQL, MongoDB and RustFS data. Kafka, Valkey and Mailpit start empty again.
 
-## Addresses
+## The services
+
+Build first; this creates the JAR files:
+
+```bash
+./mvnw verify
+```
+
+| I want to | Command |
+|---|---|
+| start all services | `dev/services.sh start` |
+| see their state | `dev/services.sh status` |
+| stop or start one | `dev/services.sh stop challenge-service`, then `dev/services.sh start challenge-service` |
+| stop all | `dev/services.sh stop` |
+| read a log | `tail -f dev/.run/challenge-service.log` (`Ctrl+C` stops reading) |
+| read a log nicely | `jq -r '"\(.level) \(.message)"' dev/.run/challenge-service.log` |
+
+The infrastructure must be running first. After changing code: stop, `./mvnw verify`, start.
+
+Two profiles:
+
+- **`dev`** (normal): with Eureka and the Config Server, which reads `dev/config-repo/`.
+- **`local`** (lighter): only challenge-service and edge-gateway, with fixed addresses. Put `PROFILE=local` in front of each command, for example `PROFILE=local dev/services.sh start`.
+
+| What | Address |
+|---|---|
+| Public API (gateway) | <http://localhost:8080/api/v1/challenges> |
+| Gateway health | <http://localhost:9080/actuator/health> |
+| API documentation (Swagger UI) | <http://localhost:8081/swagger-ui.html> |
+| Eureka dashboard | <http://localhost:8761> |
+| Configuration of a service | <http://localhost:8888/challenge-service/default> |
+
+## The web page
+
+Needs the services above. First time, and after `package.json` changed:
+
+```bash
+npm --prefix frontend ci
+```
+
+| I want to | Command |
+|---|---|
+| start the page | `npm --prefix frontend run dev`, then open <http://localhost:5173> (`Ctrl+C` stops it) |
+| run its tests | `npm --prefix frontend test` |
+| check types and build it | `npm --prefix frontend run build` |
+
+The page reloads by itself when you save a file in `frontend/src`. It sends `/api` requests to the gateway on port 8080.
+
+## Jenkins
+
+Jenkins builds and tests the commits on `main` of this folder. It cannot see changes that are not committed. Stop the services first if your computer gets slow.
+
+`dev/.env` needs `JENKINS_ADMIN_PASSWORD` and `DOCKER_GID`; `dev/.env.example` explains both.
+
+| I want to | Command |
+|---|---|
+| start it (the first time takes some minutes) | `docker compose --env-file dev/.env -f dev/jenkins/compose.yml up -d --build` |
+| stop it, keep its history | `docker compose --env-file dev/.env -f dev/jenkins/compose.yml down` |
+| read its log | `docker compose --env-file dev/.env -f dev/jenkins/compose.yml logs -f` |
+
+Open <http://localhost:8180>, sign in as `admin`, open **devassess** and click **Build Now** once. After that first build, Jenkins looks for new commits every minute.
+
+Jenkins can use Docker on this computer, because the tests start databases. That gives it full control over Docker, so use this setup only locally and only for our own code.
+
+## Infrastructure addresses
 
 | What | Address | Sign-in |
 |---|---|---|

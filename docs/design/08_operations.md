@@ -61,6 +61,8 @@ spring:
       observation-enabled: true
 ```
 
+Until Phase 3 nothing collects telemetry, so `web-starter` and `edge-gateway` set `management.tracing.export.otlp.enabled: false` and the matching settings for metrics and logs. Do not use `management.tracing.export.enabled: false` for this: it also stops trace ids from travelling between services.
+
 The outbox stores `traceparent` with each event, so one trace follows a request across HTTP, the outbox gap and Kafka ([02 §10.2](02_architecture.md)). Every error response carries the `traceId` ([05 §8](05_data_and_apis.md)): a user can report it, and you can jump straight to the trace.
 
 ### 1.2 Collecting logs with Alloy (app hosts)

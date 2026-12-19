@@ -1,0 +1,30 @@
+# Local Jenkins. How to use it: dev/README.md
+# It is separate from dev/compose.yml, so it only runs when you need it.
+name: devassess-jenkins
+
+services:
+  jenkins:
+    build: .
+    image: devassess-jenkins:local
+    ports: ["127.0.0.1:8180:8080"]   # 8080 belongs to edge-gateway
+    env_file: ../.env                 # JENKINS_ADMIN_PASSWORD
+    environment:
+      CASC_JENKINS_CONFIG: /usr/share/jenkins/jenkins.yaml
+      # No setup wizard. Reading a repository from a local folder is off by default in Jenkins.
+      JAVA_OPTS: >-
+        -Xmx512m
+        -Djenkins.install.runSetupWizard=false
+        -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true
+      # Testcontainers starts its databases next to this container, not inside it
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    # The Docker socket gives full control over this computer's Docker. Acceptable for a local
+    # Jenkins that only builds our own code; never do this on a shared server.
+    group_add: ["${DOCKER_GID:?run: echo DOCKER_GID=$(stat -c %g /var/run/docker.sock) >> dev/.env}"]
+    volumes:
+      - home:/var/jenkins_home
+      - ../..:/repo:ro                # the project folder; Jenkins only reads commits from it
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  home: {}

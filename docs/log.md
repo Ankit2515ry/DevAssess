@@ -15,3 +15,9 @@
 - **Learned:** containers are disposable, but named volumes keep their data. `down` keeps the volumes; `down -v` deletes them.
 - **Failure case:** `challenge_svc` cannot open the `identity` database: "permission denied for database". Each service owns its data.
 - **What broke:** some images declare extra volumes, so every restart left unnamed ones behind. Using in-memory storage for those unused folders fixed it.
+
+## 2026-12-19 · Steps 0.4–0.8: the backend of Phase 0
+- **Built:** the platform libraries, Eureka, the Config Server, the challenge catalog API and the gateway.
+- **Learned:** auto-configuration lets a library set up a service by being on the classpath. A cursor remembers the last item seen, so new challenges never cause duplicates between pages.
+- **Failure cases:** a broken cursor gives 400, a draft challenge 404, and a stopped service 503, all as Problem Details with a `traceId`.
+- **What broke:** switching off trace sending with the wrong property also stopped trace ids from travelling between services. PostgreSQL refused to compare `text[]` with `varchar[]` until the query had an explicit cast.

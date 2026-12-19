@@ -3,7 +3,7 @@
 Claude reads this file at the start of every session and updates it when a step is done.
 
 - **Status values:** `todo` · `doing` · `done YYYY-MM-DD`.
-- **Step size:** small on purpose. Each step is built *and tested by hand* in one sitting of 1–3 hours.
+- **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
 **Current phase: Phase 0 · Foundations** ([09 §4](design/09_roadmap.md))
@@ -53,7 +53,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - after `down` and `up` again, data in PostgreSQL is still there.
 - **Notes:** Passwords are in `dev/.env` (ignored by Git). PostgreSQL, MongoDB and RustFS keep their data after `down`; Kafka, Valkey and Mailpit start empty. Windows already uses ports 5432 and 27017, so Windows database tools may reach the wrong server (see `dev/README.md`). About 600 MB of memory when idle.
 
-### 0.4 Platform libraries: todo
+### 0.4 Platform libraries: done 2026-12-19
 - **Goal:** shared defaults that every service gets for free.
 - **Design:** 09 §2 (`platform/`), 05 §8 (Problem Details), 08 §1.1 (JSON logs)
 - **Build:**
@@ -61,9 +61,9 @@ Claude reads this file at the start of every session and updates it when a step 
   - `platform/web-starter`: Problem Details, JSON logging defaults, `/actuator/health`. Its error handling is for Spring MVC services; the gateway (WebFlux) gets its own in 0.8;
   - `platform/test-support`: a Testcontainers PostgreSQL base class.
 - **Manual test:** `./mvnw verify` passes. Claude shows you the test that proves an unknown path returns `application/problem+json`. Read it and make sure you understand it.
-- **Notes:**
+- **Notes:** `platform-bom` has no parent, because the root POM imports it. Tests named `*IT` run in `verify`. Trace sending is off until Phase 3; trace ids still travel between services.
 
-### 0.5 Discovery and configuration: todo
+### 0.5 Discovery and configuration: done 2026-12-19
 - **Goal:** services can find each other and read shared configuration.
 - **Design:** 02 §4, 07 §12–§13.4, ADR-014
 - **Build:**
@@ -74,9 +74,9 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Manual test:**
   - the Eureka dashboard opens at http://localhost:8761;
   - `curl -s localhost:8888/challenge-service/default` returns JSON with the shared settings.
-- **Notes:**
+- **Notes:** `dev` profile: Eureka and Config Server. `local` profile: fixed addresses. `dev/services.sh` starts and stops everything.
 
-### 0.6 challenge-service: data model: todo
+### 0.6 challenge-service: data model: done 2026-12-19
 - **Goal:** the challenge tables and entities, tested against a real PostgreSQL.
 - **Design:** 05 §2 (challenge tables), 02 §15 (package layout), ADR-021 (UUIDv7)
 - **Build:** `services/challenge-service` with Flyway migrations, JPA entities, repositories and Testcontainers tests.
@@ -84,9 +84,9 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Manual test:**
   - `./mvnw -pl services/challenge-service -am verify` passes;
   - start the service; then `\dt` in its database shows the tables and `flyway_schema_history`.
-- **Notes:**
+- **Notes:** Example challenges are in `db/seed`, loaded only by the `dev` and `local` profiles.
 
-### 0.7a challenge-service: list with a cursor: todo
+### 0.7a challenge-service: list with a cursor: done 2026-12-19
 - **Goal:** FR-4, part 1: list published challenges page by page.
 - **Design:** 05 §8–§9, 01 §4 (FR-4)
 - **Build:**
@@ -96,9 +96,9 @@ Claude reads this file at the start of every session and updates it when a step 
   - `curl -s 'localhost:8081/api/v1/challenges?limit=2'` returns 2 items and a next cursor;
   - following the cursor returns the next items, with no duplicates;
   - a broken cursor returns 400 with Problem Details.
-- **Notes:**
+- **Notes:** Newest first. The cursor is the encoded id of the last item.
 
-### 0.7b challenge-service: filters, details and API docs: todo
+### 0.7b challenge-service: filters, details and API docs: done 2026-12-19
 - **Goal:** FR-4, part 2: filter the catalog and open one challenge.
 - **Design:** 05 §8–§9, 01 §4 (FR-4)
 - **Build:**
@@ -109,9 +109,9 @@ Claude reads this file at the start of every session and updates it when a step 
   - a stack filter works, also across pages;
   - a known slug returns the details; an unknown slug returns 404 with Problem Details;
   - Swagger UI opens.
-- **Notes:**
+- **Notes:** The `stack` filter uses the family, for example `java-spring-maven`. Unpublished challenges answer 404.
 
-### 0.8 edge-gateway: todo
+### 0.8 edge-gateway: done 2026-12-19
 - **Goal:** one public entry point on port 8080. There is no sign-in yet; that is Phase 1.
 - **Design:** 02 §4, 02 §7.3 (timeouts), 05 §8 (errors)
 - **Build:** `services/edge-gateway` (Spring Cloud Gateway, WebFlux):
@@ -124,9 +124,9 @@ Claude reads this file at the start of every session and updates it when a step 
   - Eureka shows both services;
   - stop challenge-service: the gateway answers 503 with Problem Details, not a stack trace;
   - start it again: it works again within about 30 s.
-- **Notes:**
+- **Notes:** 503 when a service is down, 504 after 10 s. Health is on port 9080. The circuit breaker is under Later.
 
-### 0.9a Frontend skeleton: todo
+### 0.9a Frontend skeleton: doing
 - **Goal:** see the catalog in the browser.
 - **Design:** 02 §14; "Versions" in the design README
 - **Build:** `frontend/` with Vite, React, TypeScript, React Router and TanStack Query:
@@ -137,7 +137,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - in DevTools, the Network tab shows the request going to `/api/v1/challenges`.
 - **Notes:**
 
-### 0.9b Frontend: filters, "Load more" and errors: todo
+### 0.9b Frontend: filters, "Load more" and errors: doing
 - **Goal:** a catalog page that is pleasant to use.
 - **Design:** 02 §14
 - **Build:** filters, "Load more" and a friendly error state.
@@ -147,7 +147,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - stop the gateway: the page shows a friendly error, not a blank screen.
 - **Notes:**
 
-### 0.10a Jenkins on your laptop: todo
+### 0.10a Jenkins on your laptop: doing
 - **Goal:** Jenkins runs locally and can read the repository.
 - **Design:** 07 §10 (simplified for local use); notes `30_jenkins.md` §7 and §12
 - **Build:**
@@ -159,7 +159,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - break the `Jenkinsfile` on purpose: the pipeline turns red; revert: green again.
 - **Notes:**
 
-### 0.10b Jenkins: full build and tests: todo
+### 0.10b Jenkins: full build and tests: doing
 - **Goal:** every change is built and tested automatically.
 - **Design:** 07 §10 (simplified for local use); notes `30_jenkins.md` §7 and §12
 - **Build:**
@@ -171,7 +171,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - revert: green again.
 - **Notes:** Testcontainers inside a Jenkins container needs the Docker socket, so expect some debugging.
 
-### 0.11 Phase 0 acceptance: todo
+### 0.11 Phase 0 acceptance: doing
 - **Goal:** prove Phase 0 is complete.
 - **Design:** 09 §4 (Phase 0 acceptance), 09 §8 (Definition of Done)
 - **Build:** nothing new; fix any gaps found.
@@ -205,7 +205,9 @@ Plan: 09 §4.
 
 ## Later (ideas that are not part of the current step)
 
--
+- Circuit breaker per route in `edge-gateway` (02 §7.3). Timeouts and clean 503/504 answers are in place.
+- Lint the frontend with `typescript-eslint` when it supports TypeScript 7 (8.76 does not). The strict compiler is on.
+- Switch off springdoc and Swagger UI on AWS (Phase 3).
 
 ## Decisions made while building
 

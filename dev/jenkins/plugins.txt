@@ -1,0 +1,7 @@
+workflow-aggregator:608.v67378e9d3db_1
+pipeline-graph-view:1053.v9df19e6ceed2
+git:5.11.1
+junit:1458.1460.vd53b_087eeb_2c
+timestamper:1042.v7996c05c9c96
+configuration-as-code:2160.v83dd55ee0c65
+job-dsl:3759.v91c1108cc4dd

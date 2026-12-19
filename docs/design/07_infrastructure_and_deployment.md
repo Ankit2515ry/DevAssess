@@ -401,6 +401,8 @@ A **release manifest** in Git (`deploy/releases/prod.yml`) lists which SHA of ea
 | **stack-images** | change in `stacks/`, and monthly | build → scan → run validation for every challenge using the profile → activate the profile version |
 | **infra** | change in `infra/` | `terraform fmt -check`, `validate`, `plan` (pull request) → `apply` with approval (main) → `ansible-playbook --check --diff` |
 
+**Until Phase 3, Jenkins runs locally** (`dev/jenkins/`, port 8180, how to use it: `dev/README.md`). It polls the commits of the local project folder and runs only the first stage: backend tests, frontend tests and build.
+
 ### 10.2 The main Jenkinsfile (sketch)
 
 ```groovy
@@ -661,6 +663,8 @@ volumes:
 **Why RustFS and not MinIO or LocalStack?** MinIO stopped publishing free community Docker images in October 2025. LocalStack's image has required an auth token since March 2026. The code talks to S3 only through the AWS SDK with an endpoint override and path-style access, so any S3-compatible server works. Integration tests use **S3Mock** (`com.adobe.testing:s3mock-testcontainers` 5.2) instead ([ADR-022](10_decisions.md)).
 
 ### 13.4 Running services locally without Eureka and Config Server
+
+`dev/services.sh` starts the services. The default `dev` profile uses Eureka and the Config Server on localhost; the Config Server reads the folder `dev/config-repo/`. `PROFILE=local` uses the lighter setup below.
 
 A `local` profile replaces discovery with static instances, so `lb://` URIs and HTTP service groups still work:
 
