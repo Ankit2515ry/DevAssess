@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { ApiError } from '../api/http';
+import { ErrorBox } from '../components/ErrorBox';
 import { type CatalogFilter, type Challenge, DIFFICULTIES, fetchChallenges, STACKS } from './api';
 
 export function CatalogPage() {
@@ -77,6 +77,7 @@ export function CatalogPage() {
 
       {catalog.isError ? (
         <ErrorBox
+          title="The challenges could not be loaded"
           error={catalog.error}
           busy={catalog.isFetching}
           onRetry={() => (catalog.isFetchNextPageError ? catalog.fetchNextPage() : catalog.refetch())}
@@ -110,23 +111,6 @@ function ChallengeCard({ challenge, onTag }: { challenge: Challenge; onTag: (tag
         ))}
       </div>
     </li>
-  );
-}
-
-function ErrorBox({ error, busy, onRetry }: { error: Error; busy: boolean; onRetry: () => void }) {
-  return (
-    <div role="alert" className="error">
-      <h2>The challenges could not be loaded</h2>
-      <p>{error instanceof ApiError ? error.message : 'Something went wrong.'}</p>
-      {error instanceof ApiError && error.traceId && (
-        <p className="trace">
-          Trace ID: <code>{error.traceId}</code>
-        </p>
-      )}
-      <button type="button" disabled={busy} onClick={onRetry}>
-        {busy ? 'Trying…' : 'Try again'}
-      </button>
-    </div>
   );
 }
 

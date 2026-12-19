@@ -18,6 +18,8 @@ class WebDefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor {
             "logging.structured.format.console", "logstash",
             // Only /actuator/health is reachable over HTTP
             "management.endpoints.web.exposure.include", "health",
+            // Accept only tokens that were issued for our API
+            "spring.security.oauth2.resourceserver.jwt.audiences", "devassess-api",
             "management.tracing.sampling.probability", "1.0",
             // Nothing collects telemetry until Phase 3. Switch off only the sender (otlp):
             // management.tracing.export.enabled=false would also stop passing trace ids on.

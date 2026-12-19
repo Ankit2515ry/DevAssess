@@ -47,15 +47,27 @@ The infrastructure must be running first. After changing code: stop, `./mvnw ver
 Two profiles:
 
 - **`dev`** (normal): with Eureka and the Config Server, which reads `dev/config-repo/`.
-- **`local`** (lighter): only challenge-service and edge-gateway, with fixed addresses. Put `PROFILE=local` in front of each command, for example `PROFILE=local dev/services.sh start`.
+- **`local`** (lighter): only identity-service, challenge-service and edge-gateway, with fixed addresses. Put `PROFILE=local` in front of each command, for example `PROFILE=local dev/services.sh start`.
 
 | What | Address |
 |---|---|
-| Public API (gateway) | <http://localhost:8080/api/v1/challenges> |
+| Public API (gateway) | <http://localhost:8080/api/v1/challenges> (401 until you sign in on the web page) |
+| Sign-in (identity-service) | <http://localhost:9000/.well-known/openid-configuration> |
 | Gateway health | <http://localhost:9080/actuator/health> |
 | API documentation (Swagger UI) | <http://localhost:8081/swagger-ui.html> |
 | Eureka dashboard | <http://localhost:8761> |
 | Configuration of a service | <http://localhost:8888/challenge-service/default> |
+
+## Sign-in with GitHub
+
+`dev/.env` needs three values:
+
+- `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: on GitHub, open *Settings > Developer settings > OAuth Apps > New OAuth App*. Homepage URL: `http://localhost:5173`. Authorization callback URL: `http://localhost:9000/login/oauth2/code/github`.
+- `GATEWAY_CLIENT_SECRET`: any long random text, for example from `openssl rand -hex 24`.
+
+Restart identity-service after changing the GitHub values. After changing `GATEWAY_CLIENT_SECRET`, restart edge-gateway too.
+
+`dev/services.sh start` creates the key that signs the tokens, `dev/.secrets/jwt-signing-key.pem`. Git ignores it. If you delete it, everybody has to sign in again.
 
 ## The web page
 
@@ -71,7 +83,7 @@ npm --prefix frontend ci
 | run its tests | `npm --prefix frontend test` |
 | check types and build it | `npm --prefix frontend run build` |
 
-The page reloads by itself when you save a file in `frontend/src`. It sends `/api` requests to the gateway on port 8080.
+The page reloads by itself when you save a file in `frontend/src`. It sends `/api`, `/oauth2`, `/login/oauth2` and `/logout` requests to the gateway on port 8080.
 
 ## Jenkins
 

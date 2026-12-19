@@ -17,6 +17,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.http.server.reactive.observation.ServerRequestObservationContext;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
@@ -74,6 +76,10 @@ class GatewayErrorHandler implements ErrorWebExceptionHandler {
             if (t instanceof ConnectException || t instanceof UnknownHostException) {
                 return HttpStatus.SERVICE_UNAVAILABLE;   // registered, but nobody answers
             }
+            if (t instanceof OAuth2AuthorizationException e
+                    && OAuth2ErrorCodes.INVALID_GRANT.equals(e.getError().getErrorCode())) {
+                return HttpStatus.UNAUTHORIZED;   // the sign-in is too old to be renewed
+            }
             if (t instanceof ResponseStatusException known) {
                 HttpStatus status = HttpStatus.resolve(known.getStatusCode().value());
                 if (status != null) {
@@ -86,6 +92,8 @@ class GatewayErrorHandler implements ErrorWebExceptionHandler {
 
     private static String detailFor(HttpStatus status) {
         return switch (status) {
+            case UNAUTHORIZED -> "Please sign in.";
+            case FORBIDDEN -> "You are not allowed to do this.";
             case NOT_FOUND -> "There is nothing at this address.";
             case SERVICE_UNAVAILABLE -> "The service is not available right now. Please try again soon.";
             case GATEWAY_TIMEOUT -> "The service took too long to answer.";

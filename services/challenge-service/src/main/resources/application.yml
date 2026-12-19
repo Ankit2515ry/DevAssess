@@ -29,6 +29,15 @@ spring:
     password: ${SERVICE_DB_PASSWORD}
   flyway:
     locations: classpath:db/migration,classpath:db/seed
+  security:
+    oauth2:
+      resourceserver:
+        jwt:                       # tokens must come from identity-service
+          issuer-uri: http://localhost:9000
+          jwk-set-uri: http://localhost:9000/oauth2/jwks
+devassess:
+  web:
+    public-paths: /v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
 ---
 # With Eureka and the Config Server on this computer
 spring:

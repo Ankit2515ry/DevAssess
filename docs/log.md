@@ -21,3 +21,15 @@
 - **Learned:** auto-configuration lets a library set up a service by being on the classpath. A cursor remembers the last item seen, so new challenges never cause duplicates between pages.
 - **Failure cases:** a broken cursor gives 400, a draft challenge 404, and a stopped service 503, all as Problem Details with a `traceId`.
 - **What broke:** switching off trace sending with the wrong property also stopped trace ids from travelling between services. PostgreSQL refused to compare `text[]` with `varchar[]` until the query had an explicit cast.
+
+## 2026-12-19 · Steps 0.9–0.11: web page, Jenkins, end of Phase 0
+- **Built:** the challenge list in React, and a local Jenkins that builds and tests every commit.
+- **Learned:** TanStack Query keeps server data and knows how to load the next page. Jenkins sees only committed code.
+- **Failure cases:** with a stopped service the page shows an error box with a trace ID and "Try again". A broken test turns the pipeline red and is named.
+- **Phase 0 summary:** one command starts the infrastructure, one starts the services, one builds and tests everything. The catalog works from the database to the browser.
+
+## 2026-12-19 · Batch 1A: sign-in
+- **Built:** identity-service (GitHub login, users, roles, tokens), the gateway as "backend for frontend", token checks in every service, and sign-in and sign-out on the page.
+- **Learned:** the browser holds only a random session id; the tokens stay in Valkey behind the gateway. Services check a token's signature with the public key, so they don't ask identity-service about each request.
+- **Failure cases:** a POST without the CSRF header gives 403, an old cookie after sign-out gives 401, and with identity-service stopped the page says that DevAssess is not available.
+- **Watch out:** a refresh token works only once, so requests at the same moment must share one renewal.

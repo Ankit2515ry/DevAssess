@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { expect, test, vi } from 'vitest';
+import { createQueryClient } from './api/queryClient';
 import { App } from './App';
 
 const challenge = (slug: string, title: string) => ({
@@ -16,10 +17,20 @@ const challenge = (slug: string, title: string) => ({
 const json = (body: unknown, status = 200, type = 'application/json') =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': type } });
 
-/** Replaces the network. The function gets the query parameters of each request. */
-function answerWith(answer: (query: URLSearchParams) => Response) {
+const signedIn = () => json({ id: '1', displayName: 'Asha', email: null, roles: ['CANDIDATE'] });
+const unauthorized = () => json({ code: 'UNAUTHORIZED' }, 401, 'application/problem+json');
+
+/** Replaces the network. The first function gets the query parameters of each catalog request. */
+function answerWith(answer: (query: URLSearchParams) => Response, me: () => Response = signedIn) {
   const requests: string[] = [];
-  vi.stubGlobal('fetch', async (path: string) => {
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/me') {
+      return me();
+    }
+    if (path === '/logout') {
+      requests.push(`${init?.method} ${path} ${new Headers(init?.headers).get('X-XSRF-TOKEN')}`);
+      return new Response(null, { status: 204 });
+    }
     requests.push(path);
     return answer(new URL(path, 'http://test').searchParams);
   });
@@ -28,7 +39,7 @@ function answerWith(answer: (query: URLSearchParams) => Response) {
 
 function open(path = '/') {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient(false)}>
       <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
@@ -102,8 +113,38 @@ test('a failing "Load more" keeps the challenges already shown', async () => {
   expect(screen.getByText('First')).toBeVisible();
 });
 
-test('an unknown address shows a page with a way back', () => {
+test('an unknown address shows a page with a way back', async () => {
+  answerWith(() => json({}));
   open('/nope');
 
-  expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
+test('without a session, only the sign-in page is shown', async () => {
+  const requests = answerWith(() => json({}), unauthorized);
+  open('/?signin=failed');
+
+  const link = await screen.findByRole('link', { name: 'Sign in with GitHub' });
+  expect(link).toHaveAttribute('href', '/oauth2/authorization/rj');
+  expect(screen.getByRole('alert')).toHaveTextContent('The sign-in did not work');
+  expect(requests).toEqual([]);
+});
+
+test('signing out sends the CSRF token and returns to the sign-in page', async () => {
+  document.cookie = 'XSRF-TOKEN=token-1';
+  const requests = answerWith(() => json({ items: [challenge('a', 'First')], nextCursor: null }));
+  open();
+  expect(await screen.findByText('Asha')).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+  expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeVisible();
+  expect(requests).toContain('POST /logout token-1');
+});
+
+test('a session that ends while the page is open leads to the sign-in page', async () => {
+  answerWith(unauthorized);
+  open();
+
+  expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeVisible();
 });

@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -40,6 +42,24 @@ class ProblemDetailsHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleApiException(ApiException ex, WebRequest request) {
         ProblemDetail problem = problems.create(ex.status(), ex.code(), ex.title(), ex.getMessage());
         return handleExceptionInternal(ex, problem, new HttpHeaders(), ex.status(), request);
+    }
+
+    /** No token, or a bad one. Reaches this class through {@link ApiSecurity}. */
+    @ExceptionHandler
+    ResponseEntity<Object> handleNotSignedIn(AuthenticationException ex, WebRequest request) {
+        HttpStatus status = HttpStatus.UNAUTHORIZED;
+        ProblemDetail problem = problems.create(status, "UNAUTHORIZED", null, "Please sign in.");
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return handleExceptionInternal(ex, problem, headers, status, request);
+    }
+
+    /** Signed in, but not allowed. Also thrown by @PreAuthorize. */
+    @ExceptionHandler
+    ResponseEntity<Object> handleNotAllowed(AccessDeniedException ex, WebRequest request) {
+        HttpStatus status = HttpStatus.FORBIDDEN;
+        ProblemDetail problem = problems.create(status, "FORBIDDEN", null, "You are not allowed to do this.");
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), status, request);
     }
 
     /** Everything nobody expected. The details go to the log only, never to the caller. */

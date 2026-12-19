@@ -1,0 +1,83 @@
+spring:
+  application:
+    name: identity-service
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+  security:
+    oauth2:
+      client:                      # we are a client of GitHub
+        registration:
+          github:
+            client-id: ${GITHUB_CLIENT_ID:not-set}
+            client-secret: ${GITHUB_CLIENT_SECRET:not-set}
+            scope: read:user,user:email
+      authorizationserver:         # and edge-gateway is a client of ours
+        issuer: ${devassess.issuer}
+        client:
+          edge-gateway:
+            registration:
+              client-id: edge-gateway
+              client-secret: "{noop}${GATEWAY_CLIENT_SECRET}"
+              client-authentication-methods: client_secret_basic
+              authorization-grant-types: authorization_code,refresh_token
+              redirect-uris: ${devassess.public-url}/login/oauth2/code/rj
+              scopes: openid
+            require-proof-key: true            # PKCE
+            require-authorization-consent: false   # our own application
+            token:                 # design 06 §3.2
+              authorization-code-time-to-live: 1m
+              access-token-time-to-live: 10m
+              refresh-token-time-to-live: 8h
+              reuse-refresh-tokens: false
+server:
+  port: 9000
+  servlet:
+    session:                       # exists only while somebody is signing in
+      timeout: 10m
+      cookie:
+        name: RJAUTH
+        http-only: true
+        secure: true
+        same-site: lax
+management:
+  server:
+    port: 9001
+eureka:
+  client:
+    enabled: false
+---
+# On this computer
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://localhost:5432/identity
+    username: identity_svc
+    password: ${SERVICE_DB_PASSWORD}
+devassess:
+  issuer: http://localhost:9000
+  public-url: http://localhost:5173                       # where the browser opens the application
+  signing-key: file:./dev/.secrets/jwt-signing-key.pem    # dev/services.sh creates it
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

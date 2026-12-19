@@ -8,10 +8,12 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
+import java.security.Principal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,6 +48,16 @@ class TestApplication {
 
         @GetMapping("/limited")
         void limited(@RequestParam @Max(100) int limit) {
+        }
+
+        @GetMapping("/whoami")
+        String whoami(Principal principal) {
+            return principal.getName();
+        }
+
+        @GetMapping("/admin")
+        @PreAuthorize("hasRole('ADMIN')")
+        void admin() {
         }
 
         @PostMapping("/body")

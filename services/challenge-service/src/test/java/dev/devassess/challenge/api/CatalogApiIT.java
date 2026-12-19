@@ -2,9 +2,11 @@ package dev.devassess.challenge.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.devassess.platform.test.PostgresIntegrationTest;
+import dev.devassess.platform.test.ServiceIntegrationTest;
+import dev.devassess.platform.test.TestIdentityProvider;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -18,10 +20,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** HTTP requests against the whole service, with the example challenges and a real PostgreSQL. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.flyway.locations=classpath:db/migration,classpath:db/seed")
+        properties = {"spring.flyway.locations=classpath:db/migration,classpath:db/seed",
+                "devassess.web.public-paths=/v3/api-docs/**,/swagger-ui/**"})
 @AutoConfigureRestTestClient
-class CatalogApiIT extends PostgresIntegrationTest {
+class CatalogApiIT extends ServiceIntegrationTest {
 
+    private static final String BEARER =
+            "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE");
     private static final String PATH = "/api/v1/challenges";
     private static final List<String> NEWEST_FIRST = List.of("url-shortener", "ticket-booking-race", "rate-limiter",
             "payment-idempotency", "library-loans", "orders-n-plus-one", "todo-api-validation");
@@ -93,6 +98,11 @@ class CatalogApiIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void needsASignedInUser() {
+        client.get().uri(PATH).exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void describesTheApi() {
         assertThat(get("/v3/api-docs", 200).get("paths").propertyNames()).contains(PATH, PATH + "/{slug}");
         client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
@@ -116,7 +126,7 @@ class CatalogApiIT extends PostgresIntegrationTest {
     }
 
     private JsonNode get(String path, int status) {
-        byte[] body = client.get().uri(path).exchange()
+        byte[] body = client.get().uri(path).header("Authorization", BEARER).exchange()
                 .expectStatus().isEqualTo(status)
                 .expectHeader().contentTypeCompatibleWith(
                         status < 400 ? MediaType.APPLICATION_JSON : MediaType.APPLICATION_PROBLEM_JSON)

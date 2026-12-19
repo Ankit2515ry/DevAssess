@@ -9,7 +9,7 @@ import dev.devassess.challenge.domain.ChallengeStatus;
 import dev.devassess.challenge.domain.Difficulty;
 import dev.devassess.challenge.domain.GradingMode;
 import dev.devassess.challenge.domain.VersionStatus;
-import dev.devassess.platform.test.PostgresIntegrationTest;
+import dev.devassess.platform.test.ServiceIntegrationTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @SpringBootTest(properties = "spring.flyway.locations=classpath:db/migration,classpath:db/seed")
 @Transactional
-class ChallengePersistenceIT extends PostgresIntegrationTest {
+class ChallengePersistenceIT extends ServiceIntegrationTest {
 
     @Autowired
     private StackProfileRepository profiles;

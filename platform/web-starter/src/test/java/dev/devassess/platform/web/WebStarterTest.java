@@ -2,15 +2,25 @@ package dev.devassess.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.devassess.platform.test.TestIdentityProvider;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,8 +31,16 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(OutputCaptureExtension.class)
 class WebStarterTest {
 
+    private static final UUID USER = UUID.randomUUID();
+    private static final String BEARER = "Bearer " + TestIdentityProvider.token(USER, "CANDIDATE");
+
     @Autowired
     private RestTestClient client;
+
+    @DynamicPropertySource
+    static void identityProvider(DynamicPropertyRegistry registry) {
+        TestIdentityProvider.register(registry);
+    }
 
     private final JsonMapper json = new JsonMapper();
 
@@ -69,7 +87,7 @@ class WebStarterTest {
 
     @Test
     void invalidBodyNamesTheField() {
-        byte[] body = client.post().uri("/body").contentType(MediaType.APPLICATION_JSON).body("{\"name\":\" \"}")
+        byte[] body = client.post().uri("/body").header("Authorization", BEARER).contentType(MediaType.APPLICATION_JSON).body("{\"name\":\" \"}")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -101,8 +119,46 @@ class WebStarterTest {
     void continuesTheTraceOfTheCaller() {
         String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 
-        client.get().uri("/closed").header("traceparent", "00-" + traceId + "-00f067aa0ba902b7-01").exchange()
+        client.get().uri("/closed").header("Authorization", BEARER).header("traceparent", "00-" + traceId + "-00f067aa0ba902b7-01").exchange()
                 .expectBody().jsonPath("$.traceId").isEqualTo(traceId);
+    }
+
+    @Test
+    void tokenIdentifiesTheUser() {
+        client.get().uri("/whoami").header("Authorization", BEARER).exchange()
+                .expectStatus().isOk().expectBody(String.class).isEqualTo(USER.toString());
+    }
+
+    @Test
+    void requestWithoutTokenIs401() {
+        client.get().uri("/whoami").exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
+    }
+
+    static Stream<Arguments> badTokens() {
+        Date past = Date.from(Instant.now().minusSeconds(3600));
+        return Stream.of(
+                Arguments.of("expired", TestIdentityProvider.token(USER, c -> c.expirationTime(past))),
+                Arguments.of("for another application", TestIdentityProvider.token(USER, c -> c.audience("other"))),
+                Arguments.of("from another issuer", TestIdentityProvider.token(USER, c -> c.issuer("http://evil"))),
+                Arguments.of("not a token", "abc"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("badTokens")
+    void badTokenIs401(String why, String token) {
+        client.get().uri("/whoami").header("Authorization", "Bearer " + token).exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
+    }
+
+    @Test
+    void methodForAnotherRoleIs403() {
+        assertThat(getProblem("/admin", 403).get("code").asString()).isEqualTo("FORBIDDEN");
+        client.get().uri("/admin").header("Authorization", "Bearer " + TestIdentityProvider.token(USER, "ADMIN"))
+                .exchange().expectStatus().isOk();
     }
 
     @Test
@@ -115,7 +171,7 @@ class WebStarterTest {
     }
 
     private JsonNode getProblem(String path, int status) {
-        byte[] body = client.get().uri(path).exchange()
+        byte[] body = client.get().uri(path).header("Authorization", BEARER).exchange()
                 .expectStatus().isEqualTo(status)
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .expectBody().returnResult().getResponseBody();

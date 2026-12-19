@@ -9,10 +9,10 @@ cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids and logs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [challenge-service]=8081 [edge-gateway]=8080)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [challenge-service]=8081 [edge-gateway]=9080)
-ORDER=(discovery-server config-server challenge-service edge-gateway)
-[ "$PROFILE" = local ] && ORDER=(challenge-service edge-gateway)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [edge-gateway]=8080)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [edge-gateway]=9080)
+ORDER=(discovery-server config-server identity-service challenge-service edge-gateway)
+[ "$PROFILE" = local ] && ORDER=(identity-service challenge-service edge-gateway)
 mkdir -p "$RUN"
 
 pid_of() {   # prints the process id only if it is really this service
@@ -21,6 +21,13 @@ pid_of() {   # prints the process id only if it is really this service
   tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "services/$1/target/$1.jar" && echo "$pid"
 }
 healthy() { curl -sf -m 2 -o /dev/null "http://localhost:${HEALTH[$1]}/actuator/health"; }
+
+# identity-service signs tokens with this key. It stays the same, so a restart signs nobody out.
+KEY=dev/.secrets/jwt-signing-key.pem
+if [ "${1:-}" = start ] && [ ! -f "$KEY" ]; then
+  mkdir -p -m 700 dev/.secrets
+  (umask 077; openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$KEY") || exit 1
+fi
 
 launch() {
   local jar=services/$1/target/$1.jar
@@ -55,13 +62,13 @@ stop_one() {
 }
 
 if [ -n "${2:-}" ] && [ -z "${PORT[$2]:-}" ]; then
-  echo "Unknown service '$2'. Choose one of: discovery-server config-server challenge-service edge-gateway"; exit 1
+  echo "Unknown service '$2'. Choose one of: discovery-server config-server identity-service challenge-service edge-gateway"; exit 1
 fi
 case "${1:-}" in
   start)
     if [ -n "${2:-}" ]; then start_group "$2"
     elif [ "$PROFILE" = local ]; then start_group "${ORDER[@]}"
-    else start_group discovery-server config-server && start_group challenge-service edge-gateway
+    else start_group discovery-server config-server && start_group identity-service challenge-service edge-gateway
     fi ;;
   stop)
     if [ -n "${2:-}" ]; then stop_one "$2"

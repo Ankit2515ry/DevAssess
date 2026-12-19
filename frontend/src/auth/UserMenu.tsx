@@ -1,0 +1,23 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { USER_KEY } from '../api/queryClient';
+import { signOut, type User } from './user';
+
+export function UserMenu({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const leave = useMutation({
+    mutationFn: signOut,
+    onSuccess: () => {
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== USER_KEY[0] });
+      queryClient.setQueryData(USER_KEY, null);
+    },
+  });
+  return (
+    <div className="user-menu">
+      {leave.isError && <span role="alert">{leave.error.message}</span>}
+      <span>{user.displayName}</span>
+      <button type="button" disabled={leave.isPending} onClick={() => leave.mutate()}>
+        Sign out
+      </button>
+    </div>
+  );
+}

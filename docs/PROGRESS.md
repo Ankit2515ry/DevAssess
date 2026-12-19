@@ -6,7 +6,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
-**Current phase: Phase 0 · Foundations** ([09 §4](design/09_roadmap.md))
+**Current phase: Phase 1 · Sign-in and a live workspace** ([09 §4](design/09_roadmap.md))
 
 ---
 
@@ -126,7 +126,7 @@ Claude reads this file at the start of every session and updates it when a step 
   - start it again: it works again within about 30 s.
 - **Notes:** 503 when a service is down, 504 after 10 s. Health is on port 9080. The circuit breaker is under Later.
 
-### 0.9a Frontend skeleton: doing
+### 0.9a Frontend skeleton: done 2026-12-19
 - **Goal:** see the catalog in the browser.
 - **Design:** 02 §14; "Versions" in the design README
 - **Build:** `frontend/` with Vite, React, TypeScript, React Router and TanStack Query:
@@ -135,9 +135,9 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Manual test:**
   - `npm --prefix frontend run dev`, then open http://localhost:5173: the challenges appear;
   - in DevTools, the Network tab shows the request going to `/api/v1/challenges`.
-- **Notes:**
+- **Notes:** Vite passes `/api` to the gateway, so the browser sees one address.
 
-### 0.9b Frontend: filters, "Load more" and errors: doing
+### 0.9b Frontend: filters, "Load more" and errors: done 2026-12-19
 - **Goal:** a catalog page that is pleasant to use.
 - **Design:** 02 §14
 - **Build:** filters, "Load more" and a friendly error state.
@@ -145,9 +145,9 @@ Claude reads this file at the start of every session and updates it when a step 
   - the filters change the list;
   - "Load more" sends the cursor (check the Network tab in DevTools);
   - stop the gateway: the page shows a friendly error, not a blank screen.
-- **Notes:**
+- **Notes:** Filters live in the address bar. A page has 3 challenges, so the examples need several pages.
 
-### 0.10a Jenkins on your laptop: doing
+### 0.10a Jenkins on your laptop: done 2026-12-19
 - **Goal:** Jenkins runs locally and can read the repository.
 - **Design:** 07 §10 (simplified for local use); notes `30_jenkins.md` §7 and §12
 - **Build:**
@@ -157,9 +157,9 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Manual test:**
   - the Jenkins page opens and the pipeline is green;
   - break the `Jenkinsfile` on purpose: the pipeline turns red; revert: green again.
-- **Notes:**
+- **Notes:** Jenkins runs in Docker on port 8180 (`dev/jenkins/`) and reads commits from the local folder, because there is no GitHub remote.
 
-### 0.10b Jenkins: full build and tests: doing
+### 0.10b Jenkins: full build and tests: done 2026-12-19
 - **Goal:** every change is built and tested automatically.
 - **Design:** 07 §10 (simplified for local use); notes `30_jenkins.md` §7 and §12
 - **Build:**
@@ -169,19 +169,48 @@ Claude reads this file at the start of every session and updates it when a step 
   - the pipeline is green;
   - make one test fail on purpose: the pipeline turns red and names the test;
   - revert: green again.
-- **Notes:** Testcontainers inside a Jenkins container needs the Docker socket, so expect some debugging.
+- **Notes:** Green on commit `bef7016` with 58 tests. On a copy of the project, a broken test turned the pipeline red and was named. Testcontainers inside a Jenkins container needs the Docker socket, so expect some debugging.
 
-### 0.11 Phase 0 acceptance: doing
+### 0.11 Phase 0 acceptance: done 2026-12-19
 - **Goal:** prove Phase 0 is complete.
 - **Design:** 09 §4 (Phase 0 acceptance), 09 §8 (Definition of Done)
 - **Build:** nothing new; fix any gaps found.
 - **Manual test:** run the four acceptance points from 09 §4, then write a short Phase 0 summary in `docs/log.md`.
-- **Notes:**
+- **Notes:** All four acceptance points of 09 §4 pass.
 
 ---
 
 ## Phase 1 · Sign-in and a live workspace
-Break this phase into steps when Phase 0 is done (prompt C9 in `docs/HOW_TO_START.md`). Plan: 09 §4.
+
+Built in three batches. Plan: 09 §4.
+
+### 1A Sign-in: done 2026-12-19
+- **Goal:** sign in with GitHub; the browser holds only a session cookie, no tokens.
+- **Design:** 02 §8.1, 05 §2.1 and §9, 06 §3, ADR-011, ADR-012
+- **Build:**
+  - `services/identity-service`: Spring Authorization Server, GitHub login, users and roles, JWT signing keys;
+  - `edge-gateway` as BFF: OAuth2 login, session in Valkey, token relay, CSRF, sign-out;
+  - frontend: sign-in and sign-out, the user's name in the header.
+- **Manual test:**
+  - sign in with GitHub and see your name; in DevTools the cookie `RJSESSION` is HttpOnly and there are no tokens;
+  - `/api/v1/me` without a session gives 401; a POST without the CSRF header gives 403;
+  - sign out; the old cookie no longer works.
+- **Notes:** Tested with real GitHub. Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
+
+### 1B Workspace backend: todo
+- **Goal:** start a session and read and save files in a real container, through the API.
+- **Design:** 02 §8.2, §9.1–§9.2; 03 §2–§4, §6, §8, §16, §18; 05 §2.3–§2.4
+- **Build:** the Java stack image, `sandbox-node-agent`, `assessment-service`, `workspace-service`, the first real challenge.
+- **Decide first:** bring the outbox forward from Phase 2; run the local agent without root; plain HTTP instead of mTLS locally.
+- **Manual test:** written when the batch is planned in detail.
+- **Notes:**
+
+### 1C Browser IDE: todo
+- **Goal:** solve the challenge in the browser.
+- **Design:** 02 §8.3–§8.4, §14; 03 §9–§10; 05 §10
+- **Build:** `stream-gateway`, editor, file tree, terminals, visible tests, ticket pane.
+- **Manual test:** the five acceptance points of Phase 1 in 09 §4.
+- **Notes:**
 
 ## Phase 2 · Submit and grade (the MVP)
 Break into steps when Phase 1 is done. Plan: 09 §4.
@@ -208,6 +237,10 @@ Plan: 09 §4.
 - Circuit breaker per route in `edge-gateway` (02 §7.3). Timeouts and clean 503/504 answers are in place.
 - Lint the frontend with `typescript-eslint` when it supports TypeScript 7 (8.76 does not). The strict compiler is on.
 - Switch off springdoc and Swagger UI on AWS (Phase 3).
+- Sign-in, still missing from design 06 §3: Google; revoking the whole chain when an old refresh token is used again (today the old token is only refused); signing keys with rotation.
+- Before running several copies of a service: keep the short sign-in session of identity-service in Valkey, and share the token renewal between gateways (`SharedTokenRenewal`).
+- Rate limits at the gateway (02 §7.3).
+- Publish `UserRegistered` events when the outbox exists.
 
 ## Decisions made while building
 

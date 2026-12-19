@@ -8,6 +8,7 @@ reports/
 .env
 .env.*
 !.env.example
+dev/.secrets/
 
 # Editors and operating systems
 .idea/

@@ -3,6 +3,11 @@ spring:
     name: edge-gateway
   reactor:
     context-propagation: auto      # keeps the trace id when work moves to another thread
+  session:
+    timeout: 8h                    # signed out after 8 hours without a request
+    data:
+      redis:
+        namespace: "rj:sessions"
   cloud:
     config:
       enabled: false               # only the "dev" profile uses the Config Server
@@ -12,13 +17,28 @@ spring:
           httpclient:              # design 02 §7.3
             connect-timeout: 1000  # milliseconds
             response-timeout: 10s
+          default-filters:         # services get the user's token, never the browser's cookies
+            - RemoveRequestHeader=Cookie
+            - RemoveRequestHeader=Authorization
+            - TokenRelay=
           routes:                  # anything not listed here is a 404, including /internal/**
             - id: challenge-service
               uri: lb://challenge-service
               predicates:
                 - Path=/api/v1/challenges/**
+            - id: identity-service
+              uri: lb://identity-service
+              predicates:
+                - Path=/api/v1/me
 server:
   port: 8080
+  reactive:
+    session:
+      cookie:
+        name: RJSESSION
+        http-only: true            # JavaScript cannot read it
+        secure: true               # HTTPS only; browsers make an exception for localhost
+        same-site: lax
 eureka:
   client:
     enabled: false
@@ -43,6 +63,16 @@ logging:
   structured:
     format:
       console: logstash
+---
+# On this computer. Valkey is at localhost:6379, the default.
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"    # GATEWAY_CLIENT_SECRET
+devassess:
+  issuer: http://localhost:9000
+  public-url: http://localhost:5173
 ---
 # With Eureka and the Config Server on this computer
 spring:
@@ -73,3 +103,5 @@ spring:
           instances:
             challenge-service:
               - uri: http://localhost:8081
+            identity-service:
+              - uri: http://localhost:9000

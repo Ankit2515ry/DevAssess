@@ -17,7 +17,7 @@
 
     <modules>
         <module>platform-bom</module>
-        <module>web-starter</module>
         <module>test-support</module>
+        <module>web-starter</module>
     </modules>
 </project>
