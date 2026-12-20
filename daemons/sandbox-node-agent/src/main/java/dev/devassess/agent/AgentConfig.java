@@ -23,6 +23,9 @@ class AgentConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http, ApiSecurity apiSecurity, AgentProperties agent) throws Exception {
         apiSecurity.applySharedSecret(http, agent.secret());
+        // Answers of candidates' programs pass through here. Only their own headers belong to them;
+        // preview-proxy adds ours.
+        http.headers(headers -> headers.disable());
         return http.build();
     }
 

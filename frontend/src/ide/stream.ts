@@ -26,7 +26,8 @@ export type ServerMessage =
   | { type: 'error'; code: string; message: string }
   | { type: 'pong' };
 
-export type StreamStatus = 'connecting' | 'open' | 'reconnecting';
+/** taken: the session was opened in another tab, and that one has the connection now. */
+export type StreamStatus = 'connecting' | 'open' | 'reconnecting' | 'taken';
 
 const PING_MS = 20_000;
 const SILENCE_MS = 45_000;
@@ -67,6 +68,12 @@ export class StreamClient {
         }
       }
     }, PING_MS);
+  }
+
+  /** The user wants to work in this tab again. */
+  takeBack() {
+    this.setStatus('connecting');
+    this.start();
   }
 
   stop() {
@@ -142,6 +149,11 @@ export class StreamClient {
     };
     socket.onclose = ({ code }) => {
       if (socket === this.socket) {
+        if (code === 4409) {
+          this.stop(); // connecting again would take it away from the other tab
+          this.setStatus('taken');
+          return;
+        }
         if (code === 4410) {
           this.onProblem();
         }

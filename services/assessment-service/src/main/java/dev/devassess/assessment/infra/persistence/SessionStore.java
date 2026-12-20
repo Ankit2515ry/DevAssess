@@ -1,6 +1,8 @@
 package dev.devassess.assessment.infra.persistence;
 
 import dev.devassess.assessment.domain.Session;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +68,24 @@ public class SessionStore {
                 """).param("id", id).update() == 1;
     }
 
+    /** @param lostAt from then on, the candidate could not work */
+    public boolean stopClock(UUID id, Instant lostAt) {
+        return jdbc.sql("""
+                UPDATE sessions SET sandbox_lost_at = :lostAt, version = version + 1
+                WHERE id = :id AND status IN ('ACTIVE','SUBMITTING') AND sandbox_lost_at IS NULL
+                """).param("id", id).param("lostAt", lostAt.atOffset(ZoneOffset.UTC)).update() == 1;
+    }
+
+    /** Starts the clock again. A deadline moves by the lost time; practice sessions have none. */
+    public boolean creditTime(UUID id, long seconds) {
+        return jdbc.sql("""
+                UPDATE sessions SET sandbox_lost_at = NULL, version = version + 1,
+                       time_credit_seconds = time_credit_seconds + CASE WHEN deadline_at IS NULL THEN 0 ELSE :seconds END,
+                       deadline_at = deadline_at + :seconds * interval '1 second'
+                WHERE id = :id AND status IN ('ACTIVE','SUBMITTING')
+                """).param("id", id).param("seconds", seconds).update() == 1;
+    }
+
     /** Practice only: timed sessions end through a submission. */
     public boolean end(UUID id, UUID userId) {
         return jdbc.sql("""
@@ -108,13 +128,15 @@ public class SessionStore {
     /**
      * Takes sessions whose time is over. SKIP LOCKED: several instances can do this at the same
      * moment, and each session goes to exactly one of them. The 10 seconds cover a last save that
-     * is still on its way.
+     * is still on its way. While the workspace is moved to another host, the clock stands still, but
+     * not for longer than 15 minutes: then something is really broken.
      */
     public List<Session> expireDue(int max) {
         return jdbc.sql("""
                 UPDATE sessions SET status = 'EXPIRING', version = version + 1
                 WHERE id IN (SELECT id FROM sessions
                              WHERE status = 'ACTIVE' AND deadline_at < now() - interval '10 seconds'
+                               AND (sandbox_lost_at IS NULL OR sandbox_lost_at < now() - interval '15 minutes')
                              ORDER BY deadline_at LIMIT :max FOR UPDATE SKIP LOCKED)
                 RETURNING *
                 """).param("max", max).query(Session.class).list();

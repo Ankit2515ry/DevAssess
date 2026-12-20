@@ -228,6 +228,7 @@ CREATE TABLE sessions (
     started_at           timestamptz,                       -- set at SandboxReady
     deadline_at          timestamptz,                       -- least(start + limit, contest end) + credit
     time_credit_seconds  int NOT NULL DEFAULT 0,            -- platform downtime given back
+    sandbox_lost_at      timestamptz,                       -- the clock stands still since then (02 §8.8)
     ended_at             timestamptz,
     ai_policy            text NOT NULL,                     -- copied from the version at start
     rules_accepted_at    timestamptz,
@@ -272,8 +273,8 @@ CREATE TABLE sandboxes (
     user_id           uuid,
     stack_profile     text NOT NULL,
     image_digest      text NOT NULL,
-    starter_key       text NOT NULL,                        -- S3 key of the starter files
-    starter_sha256    char(64) NOT NULL,
+    starter_key       text,                                 -- S3 key of the starter files; null while WARM
+    starter_sha256    char(64),
     node_id           text REFERENCES nodes(id),
     container_id      text,
     state             text NOT NULL CHECK (state IN ('WARM','CREATING','HYDRATING','READY','SUSPENDING',
@@ -288,14 +289,28 @@ CREATE TABLE sandboxes (
     last_autosave_at  timestamptz,
     failure_reason    text,
     visible_test_command text,                              -- copied from the stack profile at session start
+    practice          boolean NOT NULL DEFAULT false,       -- may be suspended
+    continued         boolean NOT NULL DEFAULT false,       -- not the first sandbox of its session (ADR-033)
+    lost_at           timestamptz,                          -- its work is being moved from a lost host
+    moved_at          timestamptz,                          -- when that was done
+    moved_saved_at    timestamptz,                          -- with the autosave of this moment
     version           int  NOT NULL DEFAULT 0,
     created_at        timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX sandboxes_one_live_per_session ON sandboxes (session_id)
-    WHERE session_id IS NOT NULL AND state NOT IN ('DESTROYED','FAILED');
-CREATE INDEX sandboxes_on_node ON sandboxes (node_id) WHERE state NOT IN ('DESTROYED','FAILED');
+    WHERE session_id IS NOT NULL AND state NOT IN ('DESTROYING','DESTROYED','FAILED','LOST');
+CREATE INDEX sandboxes_on_node ON sandboxes (node_id) WHERE state NOT IN ('DESTROYED','FAILED','LOST');
 CREATE INDEX sandboxes_to_do ON sandboxes (next_attempt_at)
-    WHERE state IN ('CREATING','HYDRATING','DESTROYING');
+    WHERE state IN ('CREATING','HYDRATING','SUSPENDING','DESTROYING');
+CREATE INDEX sandboxes_warm ON sandboxes (stack_profile, created_at) WHERE session_id IS NULL AND state = 'WARM';
+
+CREATE TABLE warm_pools (                                   -- each stack profile that was used once
+    stack_profile text PRIMARY KEY,
+    image_digest  text NOT NULL,
+    reserved_mb   int  NOT NULL,
+    limit_mb      int  NOT NULL,
+    target        int  NOT NULL DEFAULT 0 CHECK (target BETWEEN 0 AND 20)
+);
 
 CREATE TABLE snapshot_requests (
     request_id   uuid PRIMARY KEY,                          -- = submissionId: makes snapshots idempotent
@@ -485,8 +500,8 @@ ElastiCache for Valkey in AWS, `valkey/valkey` locally. Valkey speaks the Redis 
 | `request_rate_limiter.{key}.*` | string | automatic | edge-gateway | token bucket of the gateway's `RedisRateLimiter` |
 | `ws:ticket:{ticket}` | string (JSON) | 30 s | workspace → stream-gateway (`GETDEL`) | one-time WebSocket ticket |
 | `route:sbx:{sandboxId}` | hash | 24 h, written again with every ticket; deleted when the sandbox is destroyed | workspace → stream-gateway, preview-proxy | node, agent URL, container id |
-| `preview:{token}` | hash | session's remaining time | workspace → preview-proxy | preview capability (sandbox, port, user) |
-| `pool:warm:{profile}` | list | none | workspace | warm sandbox ids (`RPUSH` / `LPOP`) |
+| `preview:{token}` | hash | 12 h; useless without the route of its sandbox | workspace → preview-proxy | preview capability (sandbox, port, user) |
+| `stream:owner:{sessionId}` | string | 30 s, renewed by the connection | stream-gateway | which browser tab controls the session (FR-14) |
 | `node:cap:{nodeId}` | hash | 30 s | workspace | latest heartbeat, for fast placement reads |
 | `stream:owner:{sessionId}` | string | 30 s, refreshed | stream-gateway | the connection that controls a session (FR-14) |
 | `sub:events:{submissionId}` | pub/sub channel | — | submission | fan-out to whichever instance holds the SSE connection |
@@ -540,7 +555,7 @@ Cluster defaults: replication factor 3, `min.insync.replicas=2`, producers with 
 | `challenge.events.v1` | challengeId | 6 | 30 d | challenge-service | workspace-service, grader hosts (`grader-prepull-<host>`), assessment-service | `ChallengeVersionPublished`, `ChallengeVersionRetired`, `GraderRevisionAdded`, `StackProfilePublished` |
 | `assessment.session-events.v1` | sessionId | 12 | 7 d | assessment-service | workspace, submission, activity, notification | `SessionCreated`, `SessionActivated`, `SessionExpired`, `SessionCompleted`, `SessionAbandoned`, `SessionFailed` |
 | `assessment.contest-events.v1` | contestId | 3 | 30 d | assessment-service | leaderboard, notification, workspace (pre-warm) | `ContestScheduled`, `ContestStarted`, `ContestFrozen`, `ContestEnded`, `RegistrationCreated` |
-| `workspace.sandbox-events.v1` | sessionId | 12 | 7 d | workspace-service | assessment, activity | `SandboxReady`, `SandboxLost`, `SandboxRestored`, `SandboxSuspended`, `SandboxFailed`, `AutosaveCompleted` |
+| `workspace.sandbox-events.v1` | sessionId | 12 | 7 d | workspace-service | assessment, activity | `SandboxReady`, `SandboxLost`, `SandboxRestored`, `SandboxSuspended`, `SandboxFailed`, `AutosaveCompleted` (`SandboxSuspended` and `AutosaveCompleted` come with activity-service) |
 | `grading.jobs.v1` | submissionId | 12 | 3 d | submission-service | **share group** `graders` | `GradingJobRequested` |
 | `grading.results.v1` | submissionId | 12 | 7 d | grader-worker | submission-service | `GradingStarted`, `GradingCompleted`, `GradingFailed` |
 | `submission.events.v1` | sessionId | 12 | 30 d | submission-service | assessment, leaderboard, notification, activity | `SubmissionAccepted`, `SubmissionGraded`, `SubmissionRejected`, `SubmissionFailed`, `SubmissionRegraded` |
@@ -674,7 +689,7 @@ Publishing uses internal endpoints (§13).
 |---|---|---|
 | POST | `/api/v1/sessions` | start `{challengeSlug, stackProfile, mode, contestId?}`; `Idempotency-Key` |
 | GET | `/api/v1/sessions/{id}` | status, `deadlineAt`, `serverTime` |
-| POST | `/api/v1/sessions/{id}:end` | ends the session without submitting |
+| POST | `/api/v1/sessions/{id}:end` | ends a practice session; the others end with their submission (`409`) |
 | GET | `/api/v1/me/sessions?cursor=` | my sessions |
 | GET | `/api/v1/contests`, `/api/v1/contests/{slug}` | contests |
 | POST | `/api/v1/contests/{slug}/registrations` | register |
@@ -683,7 +698,7 @@ Publishing uses internal endpoints (§13).
 ### workspace-service
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v1/sessions/{id}/workspace` | sandbox state, last autosave |
+| GET | `/api/v1/sessions/{id}/workspace` | sandbox id and state, last autosave; `moving`, `movedAt` and `movedSavedAt` after a host failure |
 | GET | `/api/v1/sessions/{id}/tree` | file tree with hashes; `change` is `NEW`, `MODIFIED` or null |
 | GET | `/api/v1/sessions/{id}/files/{path}` | returns `ETag` = content hash |
 | PUT | `/api/v1/sessions/{id}/files/{path}` | `If-Match` required for existing files |
@@ -691,10 +706,15 @@ Publishing uses internal endpoints (§13).
 | POST | `/api/v1/sessions/{id}/files:move` | `{from, to}` |
 | POST | `/api/v1/sessions/{id}/visible-tests:run` | `202 {runId}`; output over the WebSocket |
 | POST | `/api/v1/sessions/{id}/stream-tickets` | `{ticket, url, expiresIn: 30}` |
-| POST | `/api/v1/sessions/{id}/previews` | `{port}` → `{url}` |
-| POST | `/api/v1/sessions/{id}/workspace:reset` | back to the starter, with confirmation (FR-13) |
+| POST | `/api/v1/sessions/{id}/previews` | `{port}` (1024–65535) → `{url}` |
+| POST | `/api/v1/sessions/{id}/workspace:resume` | a suspended workspace comes back |
+| POST | `/api/v1/sessions/{id}/workspace:reset` | back to the starter (FR-13); the page asks first |
+| GET | `/api/v1/sessions/{id}/changes` | files that differ from the starter |
+| GET | `/api/v1/sessions/{id}/starter/{path}` | the original of one file |
 | GET | `/api/v1/admin/nodes`, `/api/v1/admin/sandboxes?state=` | ADMIN console |
-| POST | `/api/v1/admin/sandboxes/{id}:kill` | ADMIN |
+| POST | `/api/v1/admin/sandboxes/{id}:kill` | ADMIN; the session fails with `ENDED_BY_ADMIN` |
+| GET | `/api/v1/admin/warm-pools` | ADMIN |
+| PUT | `/api/v1/admin/warm-pools/{stackProfile}` | ADMIN, `{target}` (0–20) |
 
 ### submission-service
 | Method | Path | Notes |
@@ -704,6 +724,7 @@ Publishing uses internal endpoints (§13).
 | GET | `/api/v1/submissions/{id}` | status and results, filtered by visibility ([04 §10](04_grading_engine.md)) |
 | GET | `/api/v1/submissions/{id}/events` | SSE progress (§12) |
 | GET | `/api/v1/submissions/{id}/diff` | unified diff against the starter (owner, reviewer) |
+| GET | `/api/v1/admin/grading-queue` | ADMIN, numbers of waiting, running and failed jobs |
 | POST | `/api/v1/admin/submissions/{id}:regrade` | ADMIN, `{reason}` |
 
 ### leaderboard, activity, ai-assistant, notification
@@ -747,7 +768,6 @@ Why not send the cookie? The WebSocket host (`ws.`) differs from the app host, s
 | ← | `test.result` | `runId`, `outcome` (`FINISHED`, `TIMEOUT`, …), `passed`, `failed`, `tests[]` with `suite`, `name`, `status`, `message`, `durationMs` |
 | ← | `sandbox.state` | `state`, `message` (e.g. `RESTORED` after host failure) |
 | ← | `session.deadline` | `deadlineAt`, `serverTime` (sent on change, such as a time credit) |
-| ← | `session.takeover` | another tab took control; this connection closes |
 | ↔ | `ping` / `pong` | `ts` (every 20 s; ALB idle timeout is set higher) |
 | ← | `error` | `code`, `message` |
 
@@ -759,6 +779,7 @@ Why not send the cookie? The WebSocket host (`ws.`) differs from the app host, s
 |---|---|---|
 | `4401` | the ticket is unknown, used or too old | gets a new ticket and connects again |
 | `4408` | no ticket within 5 s, or no message for 60 s | connects again |
+| `4409` | another tab took control (FR-14) | stops, and offers to take control back |
 | `4410` | the sandbox does not exist any more | asks for the state of the session |
 | `4503` | the node agent cannot be reached | connects again, more slowly each time |
 

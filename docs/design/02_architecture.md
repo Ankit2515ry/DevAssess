@@ -380,6 +380,7 @@ sequenceDiagram
     participant AS as assessment-service
     participant K as Kafka
     participant WS as workspace-service
+    participant DB as workspace DB
     participant R as Redis
     participant NA as node agent
     B->>AS: POST /api/v1/sessions {challengeSlug, stackProfile, mode}
@@ -388,7 +389,7 @@ sequenceDiagram
     AS->>K: SessionCreated (outbox relay)
     K->>WS: SessionCreated
     alt warm sandbox available
-        WS->>R: LPOP pool:warm:java-spring-maven@2
+        WS->>DB: claim a WARM sandbox (FOR UPDATE SKIP LOCKED)
         WS->>NA: POST /v1/sandboxes/{id}/hydrate (starter archive, sha256)
         NA->>NA: unpack starter into the host directory, chown 10001
     else no warm sandbox
@@ -542,10 +543,10 @@ Details that make this correct:
 
 ### 8.7 Idle suspend and resume (practice only)
 
-1. The node agent reports the last activity time per sandbox (file writes, terminal input, open connections) in its heartbeat.
+1. The node agent reports in its heartbeat for how long each sandbox has been idle. An open editor counts as activity.
 2. The `workspace-service` reconciler finds practice sandboxes with no activity for 20 minutes and no open connection.
-3. Suspend: final autosave to S3 → `docker stop` → remove the container and the host directory → state `SUSPENDED`. The session itself stays `ACTIVE`; practice sessions have no deadline.
-4. Resume: the browser opens the session → `workspace-service` claims a warm sandbox → the agent restores the files from the latest manifest → `READY`. The candidate sees "Restoring your workspace…" for about 3–5 s.
+3. Suspend: freeze the container → final autosave to S3 → remove the container and the host directory → state `SUSPENDED`. If the autosave fails, nothing is deleted and the next attempt follows. The session itself stays `ACTIVE`; practice sessions have no deadline.
+4. Resume: the browser opens the session → `POST workspace:resume` → a new sandbox with a new id, warm if possible ([ADR-033](10_decisions.md)) → the agent restores the files from the latest manifest → `READY`. The candidate sees "Restoring your workspace…" for about 3–5 s.
 
 Timed sessions are **never** suspended. Their clock is running, so the sandbox stays up until the session ends.
 
@@ -566,6 +567,7 @@ sequenceDiagram
     WS->>K: SandboxLost {sessionId, lostAt}
     K->>AS: SandboxLost (timed session: pause the clock)
     loop each LOST sandbox with an active session
+        WS->>DB: new sandbox, marked as a continuation
         WS->>NA2: create + restore from the latest autosave manifest
         NA2-->>WS: ready
         WS->>K: SandboxRestored {sessionId, downtimeSeconds}
@@ -574,7 +576,9 @@ sequenceDiagram
     Note over NA: if host 7 comes back, its containers are orphans and the reconciler destroys them
 ```
 
-The candidate loses at most 30 seconds of edits (the autosave interval) and **no** time. The IDE shows a banner: "Your workspace moved to a new machine. Edits after 10:42:15 may be missing."
+The candidate loses at most 30 seconds of edits (the autosave interval) and **no** time: the clock stands still until the workspace is back, for at most 15 minutes. The IDE shows a banner: "Your workspace moved to a new machine. Edits after 10:42:15 may be missing."
+
+A heartbeat can also be missing because `workspace-service` itself was away. After its start it therefore listens for 40 seconds before it calls any node `DOWN`.
 
 ### 8.9 Contest leaderboard update
 
@@ -629,9 +633,9 @@ stateDiagram-v2
     HYDRATING --> READY : files in place
     READY --> SUSPENDING : idle (practice)
     SUSPENDING --> SUSPENDED : saved to S3, container removed
-    SUSPENDED --> HYDRATING : resume (new container)
-    READY --> LOST : node DOWN
-    LOST --> HYDRATING : restore on another node
+    SUSPENDED --> DESTROYED : resumed as a new sandbox
+    READY --> LOST : node DOWN, continued as a new sandbox
+    LOST --> [*]
     READY --> DESTROYING : session ended
     DESTROYING --> DESTROYED
     CREATING --> FAILED
@@ -786,7 +790,7 @@ A **saga reconciler** runs every 2 seconds in `submission-service`. Every unfini
 | Kafka broker dies (1 of 3) | controller | partitions fail over; `acks=all`, `min.insync.replicas=2` | nothing |
 | All graders down | consumer lag alert | jobs wait in Kafka; graders scale up again | "Grading delayed"; submissions are safe in S3 |
 | RDS failover (Multi-AZ) | RDS event | 30–120 s of failed writes; clients retry | short "Please retry" on writes; timers unaffected (they are database timestamps) |
-| Redis down | health check | gateway sessions lost (users sign in again); warm pool falls back to cold starts; leaderboard serves the last PostgreSQL snapshot | sign in again; slower starts |
+| Redis down | health check | gateway sessions lost (users sign in again); leaderboard serves the last PostgreSQL snapshot | sign in again |
 | Claude API down / budget exhausted | circuit breaker | assistant disabled | "Assistant unavailable"; IDE unaffected |
 | Config server down | startup check | running services keep their config; new instances use the last cached config | nothing |
 | Eureka down | client cache | clients keep the last known registry | nothing for minutes; then degraded |

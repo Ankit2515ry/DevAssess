@@ -3,6 +3,7 @@ package dev.devassess.agent;
 import java.lang.management.ManagementFactory;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -20,7 +21,15 @@ import org.springframework.web.client.RestClient;
 @Component
 class Heartbeat {
 
-    record Report(URI agentUrl, String zone, int capacityMb, int usedMb, List<Sandboxes.Running> sandboxes) {
+    /**
+     * @param idleSeconds how long nobody has used it
+     * @param manifestKey the newest autosave; null if there is none
+     */
+    record Sandbox(UUID id, boolean running, Instant createdAt, long idleSeconds, String manifestKey,
+            Instant savedAt) {
+    }
+
+    record Report(URI agentUrl, String zone, int capacityMb, int usedMb, List<Sandbox> sandboxes) {
     }
 
     record Answer(List<UUID> destroy) {
@@ -30,10 +39,14 @@ class Heartbeat {
 
     private final Sandboxes sandboxes;
     private final AgentProperties agent;
+    private final Autosaves autosaves;
+    private final Activity activity;
     private final RestClient http;
     private boolean failing;
 
-    Heartbeat(Sandboxes sandboxes, AgentProperties agent) {
+    Heartbeat(Sandboxes sandboxes, AgentProperties agent, Autosaves autosaves, Activity activity) {
+        this.autosaves = autosaves;
+        this.activity = activity;
         this.sandboxes = sandboxes;
         this.agent = agent;
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory();
@@ -46,7 +59,8 @@ class Heartbeat {
     void send() {
         try {
             Answer answer = http.post().uri("/internal/v1/nodes/{id}/heartbeats", agent.nodeId())
-                    .body(new Report(agent.url(), agent.zone(), agent.capacityMb(), usedMb(), sandboxes.list()))
+                    .body(new Report(agent.url(), agent.zone(), agent.capacityMb(), usedMb(),
+                            sandboxes.list().stream().map(this::describe).toList()))
                     .retrieve().body(Answer.class);
             if (failing) {
                 failing = false;
@@ -62,6 +76,12 @@ class Heartbeat {
                 log.warn("Heartbeat failed. Trying again every few seconds: {}", e.toString());
             }
         }
+    }
+
+    private Sandbox describe(Sandboxes.Running sandbox) {
+        Autosaves.Saved saved = autosaves.saved(sandbox.id());
+        return new Sandbox(sandbox.id(), sandbox.running(), sandbox.createdAt(), activity.idleSeconds(sandbox.id()),
+                saved == null ? null : saved.manifestKey(), saved == null ? null : saved.savedAt());
     }
 
     private static int usedMb() {

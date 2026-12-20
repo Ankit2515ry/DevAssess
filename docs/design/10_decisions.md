@@ -425,6 +425,8 @@ All records below have the status **Accepted (December 2026)**.
 
 ## ADR-026 · No sandbox network until live previews
 
+> Superseded by [ADR-032](#adr-032--previews-through-a-tunnel-sandboxes-stay-without-a-network): also previews need no network.
+
 **Context.** The design puts containers on an internal bridge network, because the agent forwards live previews to them ([03 §11](03_sandbox_runtime.md)). Previews arrive in Phase 4. Until then nothing needs to reach a container.
 
 **Decision.** Containers start with the network mode `none`. The bridge, with its firewall rules, comes with previews in Phase 4.
@@ -519,3 +521,42 @@ What other ADRs and documents postpone "until Phase 3" because of AWS or other u
 - ❌ Until gVisor and the escape tests are done, a sandbox is no safe border. Run only your own code.
 
 **Alternatives.** A small staging environment now (still costs money, and needs care after every use); another cloud provider (a different design for the same lesson).
+
+---
+
+## ADR-032 · Previews through a tunnel, sandboxes stay without a network
+
+**Context.** [ADR-026](#adr-026--no-sandbox-network-until-live-previews) planned an internal bridge network for Phase 4, because the node agent must reach the web server of a candidate. A bridge needs firewall rules as root on every host. On one computer it would also open a way from candidate code to the databases and services of that computer.
+
+**Decision.** Containers keep the network mode `none`. For each preview request, the agent starts a small helper in the container with `docker exec`. The helper connects to `localhost:<port>` and copies bytes between the connection and its standard input and output ([03 §11](03_sandbox_runtime.md)). The agent speaks HTTP/1.1 through it and checks the answer strictly, because hostile code may have written it.
+
+**Consequences.**
+- ✅ Candidate code still cannot open any connection to the outside, also if a firewall rule were missing.
+- ✅ It works with programs that listen only on `localhost`, which is the default of Django.
+- ✅ Nothing to set up on the host.
+- ❌ About 0.1–0.2 s more per request, because a process starts each time. Fine for previews, not for load tests.
+- ❌ The stack images must contain `bash` and `cat`.
+- ❌ At most 20 requests at a time per sandbox.
+
+**Alternatives.** The internal bridge (above); a helper that stays in the container and carries many requests over one connection (faster, but a protocol of our own; possible later).
+
+---
+
+## ADR-033 · A workspace continues in a new sandbox
+
+**Context.** The design let one sandbox row go from `SUSPENDED` or `LOST` back to `HYDRATING`. Then one id could mean two containers: the new one, and the old one on a host that comes back. The design also kept warm sandboxes in a Redis list, next to their rows in PostgreSQL.
+
+**Decision.**
+- Resume, reset and recovery each create a **new sandbox with a new id**. The old row ends (`DESTROYED` or `LOST`). An index allows one live sandbox per session.
+- A warm sandbox is claimed in PostgreSQL with `FOR UPDATE SKIP LOCKED`, in the same transaction as the rest.
+- An autosave is named after its time in milliseconds, because a counter would start again on the new host.
+- The agent compares the files with the last autosave every 30 seconds, instead of collecting file events. An event can be lost; a comparison cannot miss a change.
+
+**Consequences.**
+- ✅ A host that comes back finds only ids that have ended, so it deletes its old containers. Two containers can never work for one session.
+- ✅ Old routes, previews and connections stop by themselves, because they belong to the old id.
+- ✅ One source of truth for warm sandboxes, also after a crash.
+- ❌ The page must ask for the new id after each move.
+- ❌ Comparing reads the file list every 30 seconds, about as much as one `git status`.
+
+**Alternatives.** The same id with a counter for each container (every message and every key would need the counter); the Redis list (two places that can disagree).

@@ -8,8 +8,13 @@ import { App } from '../App';
 
 const saveAll = vi.fn(async () => {});
 vi.mock('../ide/Ide', () => ({
-  Ide: ({ onEnd, onSubmit, countdown }: Parameters<typeof import('../ide/Ide').Ide>[0]) => (
+  Ide: ({ onEnd, onSubmit, onReset, moving, workspace, countdown }: Parameters<typeof import('../ide/Ide').Ide>[0]) => (
     <>
+      <input aria-label="unsaved text" />
+      <span>{moving ? 'is moving' : `works in ${workspace.sandboxId}`}</span>
+      <button type="button" onClick={onReset}>
+        reset
+      </button>
       <button type="button" onClick={onEnd}>
         the IDE
       </button>
@@ -45,7 +50,20 @@ const session = (status: string, failureReason: string | null = null) => ({
   mode: 'PRACTICE',
   createdAt: '2026-01-01T10:00:00Z',
   deadlineAt: null as string | null,
+  timeCreditSeconds: 0,
+  clockStopped: false,
   serverTime: '2026-01-01T10:00:00Z',
+});
+
+const workspace = (state: string, more: object = {}) => ({
+  sandboxId: 'box-1',
+  state,
+  failureReason: null,
+  savedAt: null,
+  moving: false,
+  movedAt: null,
+  movedSavedAt: null,
+  ...more,
 });
 
 function open(path: string, answers: Record<string, (init?: RequestInit) => Response>) {
@@ -58,6 +76,7 @@ function open(path: string, answers: Record<string, (init?: RequestInit) => Resp
       'GET /api/v1/challenges/todo': () => json(challenge),
       'GET /api/v1/challenges/todo/versions/1/ticket': () => new Response('# The task\n\n<script>bad()</script> *now*'),
       'GET /api/v1/me/sessions?limit=50': () => json({ items: [] }),
+      'GET /api/v1/sessions/s1/workspace': () => json(workspace('READY')),
       ...answers,
     };
     return known[key]?.(init) ?? json({ detail: `unexpected ${key}` }, 500);
@@ -189,3 +208,72 @@ test('a timed session starts only after the rules are accepted', async () => {
   expect(await screen.findByText('Preparing your workspace')).toBeVisible();
   expect(modes).toEqual(['TIMED']);
 });
+
+test('a suspended workspace is resumed by itself', async () => {
+  let state = workspace('SUSPENDED', { savedAt: '2026-01-01T10:00:00Z' });
+  const requests = open('/sessions/s1', {
+    'GET /api/v1/sessions/s1': () => json(session('ACTIVE')),
+    'GET /api/v1/sessions/s1/workspace': () => json(state),
+    'POST /api/v1/sessions/s1/workspace:resume': () => {
+      state = workspace('CREATING', { sandboxId: 'box-2', savedAt: '2026-01-01T10:00:00Z' });
+      return new Response(null, { status: 202 });
+    },
+  });
+  expect(await screen.findByText(/Your saved work is being restored/)).toBeVisible();
+  await vi.waitFor(() => expect(state.state).toBe('CREATING'));
+  state = workspace('READY', { sandboxId: 'box-2' });
+  expect(await screen.findByText('works in box-2', {}, { timeout: 3000 })).toBeVisible();
+  expect(requests.filter((r) => r.includes(':resume'))).toHaveLength(1);
+});
+
+test('a workspace that cannot be restored offers a way out', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  let state = workspace('SUSPENDED', { failureReason: 'NO_CAPACITY' });
+  const requests = open('/sessions/s1', {
+    'GET /api/v1/sessions/s1': () => json(session('ACTIVE')),
+    'GET /api/v1/sessions/s1/workspace': () => json(state),
+    'POST /api/v1/sessions/s1/workspace:reset': () => {
+      state = workspace('READY', { sandboxId: 'box-3' });
+      return new Response(null, { status: 202 });
+    },
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('All workspaces are in use');
+  expect(requests.some((r) => r.includes(':resume'))).toBe(false);
+  await userEvent.click(screen.getByRole('button', { name: 'Start over with the starter files' }));
+  expect(await screen.findByText('works in box-3')).toBeVisible();
+});
+
+test('the editor stays on the page while the workspace moves, but not after a reset', async () => {
+  let state = workspace('READY');
+  let now = session('ACTIVE');
+  open('/sessions/s1', {
+    'GET /api/v1/sessions/s1': () => json(now),
+    'GET /api/v1/sessions/s1/workspace': () => json(state),
+    'POST /api/v1/sessions/s1/workspace:reset': () => {
+      state = workspace('READY', { sandboxId: 'box-9' });
+      return new Response(null, { status: 202 });
+    },
+  });
+  await userEvent.type(await screen.findByLabelText('unsaved text'), 'precious');
+  state = workspace('CREATING', { sandboxId: 'box-2', moving: true });
+  now = { ...now, clockStopped: true };
+  expect(await screen.findByText('is moving', {}, { timeout: 12_000 })).toBeVisible();
+  state = workspace('READY', { sandboxId: 'box-2', movedAt: '2026-01-01T10:05:00Z' });
+  expect(await screen.findByText('works in box-2', {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.getByLabelText('unsaved text')).toHaveValue('precious');
+
+  await userEvent.click(screen.getByRole('button', { name: 'reset' }));
+  expect(await screen.findByText('works in box-9')).toBeVisible();
+  expect(screen.getByLabelText('unsaved text')).toHaveValue('');
+}, 20_000);
+
+test('the clock stands still during a move, and a later deadline brings the editor back', async () => {
+  const at = (seconds: number) => new Date(Date.parse('2026-01-01T10:00:00Z') + seconds * 1000).toISOString();
+  let now = { ...session('ACTIVE'), mode: 'TIMED', deadlineAt: at(60) as string | null, clockStopped: true };
+  open('/sessions/s1', { 'GET /api/v1/sessions/s1': () => json(now) });
+  expect(await screen.findByText('Clock stopped')).toBeVisible();
+  now = { ...now, clockStopped: false, deadlineAt: at(0) };
+  expect(await screen.findByText('Your time is over', {}, { timeout: 5000 })).toBeVisible();
+  now = { ...now, deadlineAt: at(90) };
+  expect(await screen.findByRole('timer', {}, { timeout: 5000 })).toHaveTextContent('1:');
+}, 15_000);

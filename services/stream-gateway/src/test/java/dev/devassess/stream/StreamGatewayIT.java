@@ -125,6 +125,31 @@ class StreamGatewayIT {
     }
 
     @Test
+    void newTabTakesOver() {
+        UUID session = UUID.randomUUID();
+        Client first = connect();
+        first.send(auth(ticket(session)));
+        await().until(() -> first.seen().contains("ready"));
+        Client other = connect();
+        other.send(auth(ticket(UUID.randomUUID())));   // another session changes nothing
+        await().during(Duration.ofSeconds(4)).atMost(Duration.ofSeconds(6)).until(() -> {
+            ping(first, other);   // silent connections are closed
+            return first.closeCode == 0;
+        });
+
+        Client second = connect();
+        second.send(auth(ticket(session)));
+        await().atMost(Duration.ofSeconds(6)).until(() -> {
+            ping(second, other);
+            return first.closeCode != 0;
+        });
+        assertThat(first.closeCode).isEqualTo(4409);
+        assertThat(second.seen()).contains("ready");
+        assertThat(second.closeCode).isZero();
+        assertThat(other.closeCode).isZero();
+    }
+
+    @Test
     void otherWebsitesCannotConnect() {
         for (String origin : new String[] {"http://evil.test", null}) {
             try {
@@ -139,16 +164,33 @@ class StreamGatewayIT {
 
     // ---- helpers
 
+    private static void ping(Client... clients) {
+        for (Client client : clients) {
+            if (client.closeCode == 0) {
+                client.send("{\"type\":\"ping\",\"ts\":1}");
+            }
+        }
+    }
+
     private String ticket() {
         redis.opsForHash().putAll("route:sbx:" + sandbox, Map.of("agentUrl", "http://localhost:" + AGENT.port()));
         return ticketOnly();
     }
 
+    private String ticket(UUID session) {
+        redis.opsForHash().putAll("route:sbx:" + sandbox, Map.of("agentUrl", "http://localhost:" + AGENT.port()));
+        return ticketOnly(session);
+    }
+
     private String ticketOnly() {
+        return ticketOnly(UUID.randomUUID());
+    }
+
+    private String ticketOnly(UUID session) {
         String ticket = UUID.randomUUID().toString();
         redis.opsForValue().set("ws:ticket:" + ticket, """
                 {"userId": "%s", "sessionId": "%s", "sandboxId": "%s"}
-                """.formatted(UUID.randomUUID(), UUID.randomUUID(), sandbox), Duration.ofSeconds(30));
+                """.formatted(UUID.randomUUID(), session, sandbox), Duration.ofSeconds(30));
         return ticket;
     }
 

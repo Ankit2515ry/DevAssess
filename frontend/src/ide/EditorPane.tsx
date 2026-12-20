@@ -1,7 +1,8 @@
-import { DiffEditor, Editor } from '@monaco-editor/react';
+import { Editor } from '@monaco-editor/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Documents, OpenFile } from './documents';
 import { forget, uriOf } from './monaco';
+import { TextDiff } from './TextDiff';
 import { useDarkMode } from './useDarkMode';
 
 interface Props {
@@ -90,24 +91,7 @@ export default function EditorPane({ documents, files, active, onSelect, onClose
         {file?.state === 'binary' && <p className="hint">This file is not text, so it cannot be shown here.</p>}
         {file?.state === 'ready' &&
           (comparing && file.conflict ? (
-            <DiffEditor
-              original={file.conflict.text}
-              modified={file.text}
-              theme={theme}
-              options={{ readOnly: true, automaticLayout: true }}
-              keepCurrentOriginalModel
-              keepCurrentModifiedModel
-              onMount={(editor) => {
-                // The library would delete both texts before the editor, and Monaco then reports an error
-                const texts = editor.getModel();
-                editor.onDidDispose(() =>
-                  queueMicrotask(() => {
-                    texts?.original.dispose();
-                    texts?.modified.dispose();
-                  }),
-                );
-              }}
-            />
+            <TextDiff path={file.path} original={file.conflict.text} modified={file.text} />
           ) : (
             <Editor
               path={uriOf(file.path).toString()}

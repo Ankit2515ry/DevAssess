@@ -3,7 +3,12 @@ package dev.devassess.assessment.domain;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * @param timeCreditSeconds time that we gave back, because our computers failed; already part of deadlineAt
+ * @param sandboxLostAt set while the workspace is moved to another host; the clock stands still
+ */
 public record Session(UUID id, UUID userId, SessionMode mode, String challengeSlug, UUID challengeVersionId,
         String stackProfile, SessionStatus status, String failureReason, String aiPolicy, Instant createdAt,
-        Integer timeLimitSeconds, Instant startedAt, Instant deadlineAt, Instant endedAt) {
+        Integer timeLimitSeconds, Instant startedAt, Instant deadlineAt, Instant endedAt,
+        int timeCreditSeconds, Instant sandboxLostAt) {
 }

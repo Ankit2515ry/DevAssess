@@ -29,7 +29,15 @@ spring:
             - id: workspace-service        # before assessment-service, which takes the other session paths
               uri: lb://workspace-service
               predicates:
-                - Path=/api/v1/sessions/*/workspace,/api/v1/sessions/*/tree,/api/v1/sessions/*/files/**,/api/v1/sessions/*/files:move,/api/v1/sessions/*/visible-tests:run,/api/v1/sessions/*/stream-tickets
+                - Path=/api/v1/sessions/*/workspace,/api/v1/sessions/*/workspace:resume,/api/v1/sessions/*/workspace:reset,/api/v1/sessions/*/previews,/api/v1/sessions/*/changes,/api/v1/sessions/*/starter/**,/api/v1/sessions/*/tree,/api/v1/sessions/*/files/**,/api/v1/sessions/*/files:move,/api/v1/sessions/*/visible-tests:run,/api/v1/sessions/*/stream-tickets
+            - id: workspace-admin              # each service checks the role ADMIN
+              uri: lb://workspace-service
+              predicates:
+                - Path=/api/v1/admin/nodes,/api/v1/admin/sandboxes/**,/api/v1/admin/warm-pools/**
+            - id: submission-admin
+              uri: lb://submission-service
+              predicates:
+                - Path=/api/v1/admin/grading-queue
             - id: submission-events            # a stream that stays open as long as the page
               uri: lb://submission-service
               predicates:

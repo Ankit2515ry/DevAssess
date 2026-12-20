@@ -44,7 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Real PostgreSQL and Kafka, and a fake node agent that remembers every request. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"devassess.agent-secret=" + WorkspaceIT.SECRET, "devassess.stream-url=ws://stream.test/v1/stream"})
+        properties = {"devassess.agent-secret=" + WorkspaceIT.SECRET, "devassess.stream-url=ws://stream.test/v1/stream",
+                "devassess.preview-url=http://{token}.preview.test/", "devassess.listen-first=0s"})
 @AutoConfigureRestTestClient
 @Import(WorkspaceIT.SandboxEvents.class)
 class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
@@ -56,9 +57,12 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
         VALKEY.start();
     }
 
+    private static final String NEWEST = " ORDER BY state IN ('DESTROYING','DESTROYED','FAILED','LOST'),"
+            + " state_changed_at DESC LIMIT 1";
     static final String SECRET = "a-secret-only-for-this-test";
     private static final List<String> AGENT_REQUESTS = new CopyOnWriteArrayList<>();
     private static volatile int createStatus;
+    private static volatile int hydrateStatus;
     private static HttpServer agent;
 
     static class SandboxEvents {
@@ -96,8 +100,13 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
 
     @BeforeEach
     void oneEmptyHost() {
+        jdbc.sql("UPDATE warm_pools SET target = 0").update();
         jdbc.sql("UPDATE sandboxes SET state = 'DESTROYED'").update();
         jdbc.sql("UPDATE nodes SET reserved_mb = 0").update();
+        jdbc.sql("DELETE FROM nodes WHERE id <> 'host-1' AND id NOT IN (SELECT node_id FROM sandboxes"
+                + " WHERE node_id IS NOT NULL)").update();
+        jdbc.sql("UPDATE nodes SET state = 'DRAINING' WHERE id <> 'host-1'").update();
+        hydrateStatus = 204;
         createStatus = 200;
         heartbeat("[]").expectStatus().isOk();
     }
@@ -293,6 +302,219 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     @Test
+    void idlePracticeIsSuspendedAndResumed() {
+        UUID session = startSession();
+        UUID first = awaitReady(session);
+        String base = "/api/v1/sessions/" + session;
+        // Somebody used it 19 minutes ago, and then 21 minutes ago
+        report(first, 19 * 60, "manifest-1", Instant.now().minusSeconds(100));
+        notActiveFor(first, "19 minutes");
+        await().during(Duration.ofSeconds(12)).atMost(Duration.ofSeconds(15)).until(() -> state(session).equals("READY"));
+        notActiveFor(first, "21 minutes");
+        await().atMost(Duration.ofSeconds(40)).until(() -> state(session).equals("SUSPENDED"));
+        assertThat(reserved()).isZero();
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + first + "/autosaves")
+                && r.contains(session.toString())).anyMatch(r -> r.startsWith("DELETE /v1/sandboxes/" + first));
+        JsonNode workspace = workspace(session);
+        assertThat(workspace.get("state").asString()).isEqualTo("SUSPENDED");
+        assertThat(workspace.get("savedAt").asString()).isNotEmpty();
+
+        String stranger = "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE");
+        for (String action : List.of(":resume", ":reset")) {
+            client.post().uri(base + "/workspace" + action).header("Authorization", stranger).exchange()
+                    .expectStatus().isNotFound();
+        }
+        call(HttpMethod.POST, base + "/workspace:resume").expectStatus().isEqualTo(202);
+        call(HttpMethod.POST, base + "/workspace:resume").expectStatus().isEqualTo(202);   // clicked twice
+        UUID second = awaitReady(session);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + second + "/hydrate")
+                && r.contains("\"manifestKey\":\"final-manifest\""));
+        assertThat(reserved()).isEqualTo(1536);
+    }
+
+    @Test
+    void timedSessionsAreNeverSuspended() {
+        UUID session = startSession("TIMED");
+        notActiveFor(awaitReady(session), "3 hours");
+        await().during(Duration.ofSeconds(12)).atMost(Duration.ofSeconds(15)).until(() -> state(session).equals("READY"));
+    }
+
+    @Test
+    void damagedAutosaveDoesNotEndAPracticeSession() {
+        UUID session = startSession();
+        UUID first = awaitReady(session);
+        notActiveFor(first, "1 hour");
+        await().atMost(Duration.ofSeconds(40)).until(() -> state(session).equals("SUSPENDED"));
+
+        hydrateStatus = 422;
+        call(HttpMethod.POST, "/api/v1/sessions/" + session + "/workspace:resume").expectStatus().isEqualTo(202);
+        await().atMost(Duration.ofSeconds(40)).until(() -> state(session).equals("SUSPENDED")
+                && "AUTOSAVE_DAMAGED".equals(workspace(session).path("failureReason").asString("")));
+        assertThat(reserved()).isZero();
+        assertThat(events.messages).noneMatch(m -> m.contains("SandboxFailed") && m.contains(session.toString()));
+
+        hydrateStatus = 204;
+        call(HttpMethod.POST, "/api/v1/sessions/" + session + "/workspace:reset").expectStatus().isEqualTo(202);
+        UUID fresh = awaitReady(session);
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + fresh + "/hydrate")
+                && r.contains("\"manifestKey\":null"));
+    }
+
+    @Test
+    void resetBeginsWithTheStarterFiles() {
+        UUID session = startSession();
+        UUID first = awaitReady(session);
+        report(first, 0, "manifest-1", Instant.now());
+        assertThat(workspace(session).get("savedAt").isNull()).isFalse();
+
+        call(HttpMethod.POST, "/api/v1/sessions/" + session + "/workspace:reset").expectStatus().isEqualTo(202);
+        assertThat(workspace(session).get("sandboxId").asString()).isNotEqualTo(first.toString());
+        UUID second = awaitReady(session);
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("DELETE /v1/sandboxes/" + first))
+                .anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + second + "/hydrate")
+                        && r.contains("\"manifestKey\":null"));
+        assertThat(reserved()).isEqualTo(1536);
+    }
+
+    @Test
+    void lostHostMovesTheSessionsToAnotherHost() {
+        UUID session = startSession("TIMED");
+        UUID first = awaitReady(session);
+        Instant savedAt = Instant.now().minusSeconds(20);
+        report(first, 0, "manifest-7", savedAt);
+        // host-1 falls silent. A second host is there
+        jdbc.sql("UPDATE nodes SET last_heartbeat_at = now() - interval '50 seconds' WHERE id = 'host-1'").update();
+        heartbeat("host-2", "[]").expectStatus().isOk();
+
+        JsonNode lost = event(session, "SandboxLost").get("data");
+        assertThat(Instant.parse(lost.get("lostAt").asString())).isBefore(Instant.now().minusSeconds(45));
+        JsonNode restored = event(session, "SandboxRestored").get("data");
+        assertThat(restored.get("downtimeSeconds").asLong()).isBetween(50L, 90L);
+        UUID second = sandboxOf(session);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + second + "/hydrate")
+                && r.contains("manifest-7"));
+        assertThat(reserved()).isZero();
+        JsonNode workspace = workspace(session);
+        assertThat(workspace.get("moving").asBoolean()).isFalse();
+        assertThat(Instant.parse(workspace.get("movedSavedAt").asString()).toEpochMilli())
+                .isEqualTo(savedAt.toEpochMilli());
+
+        // The old host comes back with its old container. Its reports do not count, and it must clean up
+        String old = Instant.now().minusSeconds(600).toString();
+        heartbeat("host-1", "[{\"id\": \"" + first + "\", \"running\": true, \"createdAt\": \"" + old
+                + "\", \"idleSeconds\": 0, \"manifestKey\": \"stale\", \"savedAt\": \"" + Instant.now() + "\"}]")
+                .expectBody().json("{\"destroy\": [\"" + first + "\"]}");
+        assertThat(jdbc.sql("SELECT last_manifest_key FROM sandboxes WHERE id = :id").param("id", second)
+                .query(String.class).single()).isEqualTo("manifest-7");
+    }
+
+    @Test
+    void warmSandboxIsUsedOnceAndMakesRoom() {
+        UUID session = startSession();   // now the stack is known
+        awaitReady(session);
+        String admin = "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE", "ADMIN");
+        client.put().uri("/api/v1/admin/warm-pools/java-spring-maven@1").header("Authorization", admin)
+                .contentType(MediaType.APPLICATION_JSON).body("{\"target\": 1}").exchange().expectStatus().isNoContent();
+        send(session, "SessionCompleted", new SessionCompletedV1(session, user));
+        await().atMost(Duration.ofSeconds(40)).until(() -> warm() != null);
+        UUID warm = warm();
+        assertThat(AGENT_REQUESTS).noneMatch(r -> r.startsWith("POST /v1/sandboxes/" + warm + "/hydrate"));
+
+        long creates = AGENT_REQUESTS.stream().filter(r -> r.startsWith("POST /v1/sandboxes {")).count();
+        UUID next = startSession();
+        assertThat(awaitReady(next)).isEqualTo(warm);
+        assertThat(AGENT_REQUESTS.stream().filter(r -> r.startsWith("POST /v1/sandboxes {")).count()).isEqualTo(creates);
+        send(next, "SessionCompleted", new SessionCompletedV1(next, user));
+        await().atMost(Duration.ofSeconds(40)).until(() -> warm() != null);
+        assertThat(warm()).as("a sandbox is never used twice").isNotEqualTo(warm);
+
+        // A session with another stack needs the memory
+        UUID other = UUID.randomUUID();
+        SessionCreatedV1 c = created(other);
+        send(other, "SessionCreated", new SessionCreatedV1(other, user, "PRACTICE", c.challengeVersionId(), "other@1",
+                "sha256:other", 1536, 2048, "starter-key", "0".repeat(64), "test"));
+        awaitReady(other);
+        assertThat(reserved()).isEqualTo(1536);
+    }
+
+    @Test
+    void previewsChangesAndStarterFiles() {
+        UUID session = startSession();
+        UUID sandbox = awaitReady(session);
+        String base = "/api/v1/sessions/" + session;
+
+        String url = json.readTree(post(base + "/previews", bearer(), "{\"port\": 8000}").expectStatus().isCreated()
+                .expectBody().returnResult().getResponseBody()).get("url").asString();
+        assertThat(url).matches("http://[0-9a-f]{32}\\.preview\\.test/");
+        String key = "preview:" + url.substring(7, 39);
+        assertThat(redis.opsForHash().entries(key)).containsEntry("sandboxId", sandbox.toString())
+                .containsEntry("port", "8000").containsEntry("userId", user.toString());
+        assertThat(redis.getExpire(key)).isPositive();
+        assertThat(redis.hasKey("route:sbx:" + sandbox)).isTrue();
+        post(base + "/previews", bearer(), "{\"port\": 80}").expectStatus().isBadRequest();
+        post(base + "/previews", "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE"),
+                "{\"port\": 8000}").expectStatus().isNotFound();
+
+        call(HttpMethod.GET, base + "/changes").expectStatus().isOk().expectBody()
+                .json("[{\"path\": \"a.txt\", \"change\": \"NEW\"}]");
+        call(HttpMethod.GET, base + "/starter/src/A.java").expectStatus().isOk()
+                .expectHeader().contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .expectBody(String.class).isEqualTo("content of /v1/sandboxes/" + sandbox + "/starter/src/A.java");
+    }
+
+    @Test
+    void operationsPageIsOnlyForAdministrators() {
+        UUID session = startSession();
+        UUID sandbox = awaitReady(session);
+        String admin = "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE", "ADMIN");
+        for (String path : List.of("/nodes", "/sandboxes", "/warm-pools")) {
+            call(HttpMethod.GET, "/api/v1/admin" + path).expectStatus().isForbidden();
+            client.get().uri("/api/v1/admin" + path).header("Authorization", admin).exchange().expectStatus().isOk();
+        }
+        call(HttpMethod.POST, "/api/v1/admin/sandboxes/" + sandbox + ":kill").expectStatus().isForbidden();
+        assertThat(state(session)).isEqualTo("READY");
+        client.get().uri("/api/v1/admin/sandboxes?state=READY").header("Authorization", admin).exchange()
+                .expectBody().jsonPath("$[0].id").isEqualTo(sandbox.toString())
+                .jsonPath("$[0].userId").doesNotExist();
+
+        post("/api/v1/admin/sandboxes/" + sandbox + ":kill", admin, "").expectStatus().isEqualTo(202);
+        assertThat(event(session, "SandboxFailed").get("data").get("reason").asString()).isEqualTo("ENDED_BY_ADMIN");
+        await().atMost(Duration.ofSeconds(40)).until(() -> state(session).equals("DESTROYED"));
+        post("/api/v1/admin/sandboxes/" + sandbox + ":kill", admin, "").expectStatus().isEqualTo(409);
+    }
+
+    private RestTestClient.ResponseSpec post(String path, String authorization, String body) {
+        return client.post().uri(path).header("Authorization", authorization)
+                .contentType(MediaType.APPLICATION_JSON).body(body).exchange();
+    }
+
+    private JsonNode workspace(UUID session) {
+        return json.readTree(call(HttpMethod.GET, "/api/v1/sessions/" + session + "/workspace").expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody());
+    }
+
+    private void report(UUID sandbox, long idleSeconds, String manifest, Instant savedAt) {
+        heartbeat("[{\"id\": \"" + sandbox + "\", \"running\": true, \"createdAt\": \"" + Instant.now()
+                + "\", \"idleSeconds\": " + idleSeconds + ", \"manifestKey\": \"" + manifest + "\", \"savedAt\": \""
+                + savedAt + "\"}]").expectStatus().isOk();
+    }
+
+    private void notActiveFor(UUID sandbox, String time) {
+        heartbeat("[{\"id\": \"" + sandbox + "\", \"running\": true, \"createdAt\": \"" + Instant.now()
+                + "\", \"idleSeconds\": 99999}]").expectStatus().isOk();
+        jdbc.sql("UPDATE sandboxes SET last_activity_at = now() - cast(:time AS interval) WHERE id = :id")
+                .param("time", time).param("id", sandbox).update();
+    }
+
+    private UUID warm() {
+        return jdbc.sql("SELECT id FROM sandboxes WHERE state = 'WARM'").query(UUID.class).optional().orElse(null);
+    }
+
+    @Test
     void heartbeatNeedsTheSecret() {
         client.post().uri("/internal/v1/nodes/n/heartbeats").exchange().expectStatus().isUnauthorized();
         client.post().uri("/internal/v1/nodes/n/heartbeats").header("Authorization", bearer()).exchange()
@@ -313,6 +535,14 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
                     createStatus == 200 ? "{\"containerId\": \"c1\"}"
                             : "{\"status\": " + createStatus + ", \"title\": \"t\", \"detail\": \"d\", "
                                     + "\"code\": \"IMAGE_NOT_AVAILABLE\"}");
+        } else if (path.endsWith("/hydrate") && hydrateStatus != 204) {
+            answer(exchange, hydrateStatus, "application/problem+json", "{\"status\": " + hydrateStatus
+                    + ", \"title\": \"t\", \"detail\": \"d\", \"code\": \"AUTOSAVE_DAMAGED\"}");
+        } else if (path.endsWith("/autosaves")) {
+            answer(exchange, 200, "application/json",
+                    "{\"manifestKey\": \"final-manifest\", \"savedAt\": \"" + Instant.now() + "\"}");
+        } else if (path.endsWith("/changes")) {
+            answer(exchange, 200, "application/json", "[{\"path\": \"a.txt\", \"change\": \"NEW\"}]");
         } else if (path.endsWith("/snapshots")) {
             answer(exchange, 200, "application/json",
                     "{\"key\": \"submissions/x\", \"sha256\": \"" + "a".repeat(64) + "\", \"bytes\": 5}");
@@ -350,7 +580,11 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     private RestTestClient.ResponseSpec heartbeat(String sandboxes) {
-        return client.post().uri("/internal/v1/nodes/host-1/heartbeats").header("Authorization", "Bearer " + SECRET)
+        return heartbeat("host-1", sandboxes);
+    }
+
+    private RestTestClient.ResponseSpec heartbeat(String node, String sandboxes) {
+        return client.post().uri("/internal/v1/nodes/{node}/heartbeats", node).header("Authorization", "Bearer " + SECRET)
                 .contentType(MediaType.APPLICATION_JSON).body("""
                         {"agentUrl": "http://localhost:%d", "zone": "z", "capacityMb": 2048, "usedMb": 1,
                          "sandboxes": %s}
@@ -366,13 +600,21 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     private SessionCreatedV1 created(UUID session) {
-        return new SessionCreatedV1(session, user, "PRACTICE", UUID.randomUUID(), "java-spring-maven@1",
+        return created(session, "PRACTICE");
+    }
+
+    private SessionCreatedV1 created(UUID session, String mode) {
+        return new SessionCreatedV1(session, user, mode, UUID.randomUUID(), "java-spring-maven@1",
                 "sha256:image", 1536, 2048, "starter-key", "0".repeat(64), "mvn test");
     }
 
     private UUID startSession() {
+        return startSession("PRACTICE");
+    }
+
+    private UUID startSession(String mode) {
         UUID session = UUID.randomUUID();
-        send(session, "SessionCreated", created(session));
+        send(session, "SessionCreated", created(session, mode));
         return session;
     }
 
@@ -395,12 +637,12 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     private String state(UUID session) {
-        return jdbc.sql("SELECT state FROM sandboxes WHERE session_id = :id").param("id", session)
+        return jdbc.sql("SELECT state FROM sandboxes WHERE session_id = :id" + NEWEST).param("id", session)
                 .query(String.class).optional().orElse("");
     }
 
     private UUID sandboxOf(UUID session) {
-        return jdbc.sql("SELECT id FROM sandboxes WHERE session_id = :id").param("id", session)
+        return jdbc.sql("SELECT id FROM sandboxes WHERE session_id = :id" + NEWEST).param("id", session)
                 .query(UUID.class).optional().orElse(null);
     }
 

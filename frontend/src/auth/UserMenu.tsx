@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { USER_KEY } from '../api/queryClient';
-import { signOut, type User } from './user';
+import { isAdmin, signOut, type User } from './user';
 
 export function UserMenu({ user }: { user: User }) {
   const queryClient = useQueryClient();
@@ -14,6 +15,7 @@ export function UserMenu({ user }: { user: User }) {
   return (
     <div className="user-menu">
       {leave.isError && <span role="alert">{leave.error.message}</span>}
+      {isAdmin(user) && <Link to="/admin">Operations</Link>}
       <span>{user.displayName}</span>
       <button type="button" disabled={leave.isPending} onClick={() => leave.mutate()}>
         Sign out

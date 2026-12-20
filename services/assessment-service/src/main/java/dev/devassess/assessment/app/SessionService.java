@@ -73,7 +73,7 @@ public class SessionService {
         UUID id = UuidV7.create();
         Session session = new Session(id, userId, mode, challengeSlug, spec.challengeVersionId(),
                 spec.stackProfile(), SessionStatus.PROVISIONING, null, spec.aiPolicy(), Instant.now(),
-                mode == SessionMode.TIMED ? timeLimit(spec) : null, null, null, null);
+                mode == SessionMode.TIMED ? timeLimit(spec) : null, null, null, null, 0, null);
         try {
             transaction.executeWithoutResult(tx -> {
                 sessions.insert(session, idempotencyKey);
@@ -194,6 +194,20 @@ public class SessionService {
         if (sessions.activate(id)) {
             Session session = sessions.find(id).orElseThrow();
             publish(id, new SessionActivatedV1(id, session.userId(), session.startedAt()));
+        }
+    }
+
+    /** The host of the workspace failed. Call this inside a transaction. */
+    public void sandboxLost(UUID id, Instant lostAt) {
+        if (sessions.stopClock(id, lostAt)) {
+            log.warn("The workspace of session {} is moved. Its clock stands still since {}", id, lostAt);
+        }
+    }
+
+    /** The workspace is back, and so is the lost time. Call this inside a transaction. */
+    public void sandboxRestored(UUID id, long downtimeSeconds) {
+        if (sessions.creditTime(id, downtimeSeconds)) {
+            log.info("Session {} gets {} seconds back", id, downtimeSeconds);
         }
     }
 

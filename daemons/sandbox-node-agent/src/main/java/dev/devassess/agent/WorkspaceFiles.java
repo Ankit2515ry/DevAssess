@@ -1,5 +1,6 @@
 package dev.devassess.agent;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.github.luben.zstd.ZstdOutputStream;
 import dev.devassess.platform.web.ApiException;
 import java.io.IOException;
@@ -24,10 +25,12 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -71,11 +74,15 @@ class WorkspaceFiles {
      * @param type file, directory or other (links, pipes and so on, which cannot be opened)
      * @param change null if it is the same as in the starter
      */
-    record Entry(String path, String type, long size, String sha256, Change change) {
+    record Entry(String path, String type, long size, String sha256, Change change, @JsonIgnore boolean executable) {
 
-        Entry(String path, String type, long size, String sha256) {
-            this(path, type, size, sha256, null);
+        Entry(String path, String type, long size, String sha256, boolean executable) {
+            this(path, type, size, sha256, null, executable);
         }
+    }
+
+    /** @param change NEW, MODIFIED or DELETED */
+    record Difference(String path, String change) {
     }
 
     record Tree(List<Entry> entries, boolean truncated) {
@@ -115,6 +122,7 @@ class WorkspaceFiles {
             }
         }
         Files.deleteIfExists(starterHashes(sandbox));
+        Files.deleteIfExists(starterArchive(sandbox));
         Files.deleteIfExists(frozen(sandbox));
         starters.remove(sandbox);
         locks.remove(sandbox);
@@ -214,6 +222,36 @@ class WorkspaceFiles {
         }
     }
 
+    /** All sandboxes that have a folder here. */
+    List<UUID> all() throws IOException {
+        List<UUID> found = new ArrayList<>();
+        try (var children = Files.newDirectoryStream(workspaces, Files::isDirectory)) {
+            for (Path child : children) {
+                found.add(UUID.fromString(child.getFileName().toString()));
+            }
+        }
+        return found;
+    }
+
+    /** What the candidate changed, compared with the starter files. */
+    List<Difference> changes(UUID sandbox) throws IOException {
+        Tree tree = tree(sandbox);
+        Map<String, String> starter = starter(sandbox);
+        Map<String, String> found = new TreeMap<>();
+        Set<String> present = new HashSet<>();
+        for (Entry entry : tree.entries()) {
+            present.add(entry.path());
+            if (entry.change() != null) {
+                found.put(entry.path(), entry.change().name());
+            }
+        }
+        if (starter != null && !tree.truncated()) {
+            starter.keySet().stream().filter(path -> !present.contains(path))
+                    .forEach(path -> found.put(path, "DELETED"));
+        }
+        return found.entrySet().stream().map(e -> new Difference(e.getKey(), e.getValue())).toList();
+    }
+
     Tree tree(UUID sandbox) throws IOException {
         List<Entry> entries = new ArrayList<>();
         try (var root = openFolder(sandbox, List.of(), false)) {
@@ -239,6 +277,15 @@ class WorkspaceFiles {
         starters.remove(sandbox);
     }
 
+    boolean knowsStarter(UUID sandbox) {
+        return Files.exists(starterHashes(sandbox));
+    }
+
+    /** The packed starter files, kept to show later what the candidate changed. */
+    Path starterArchive(UUID sandbox) {
+        return workspaces.resolve(sandbox + ".starter.tar.zst");
+    }
+
     private Path starterHashes(UUID sandbox) {
         return workspaces.resolve(sandbox + ".starter");
     }
@@ -262,7 +309,7 @@ class WorkspaceFiles {
         String original = starter.get(entry.path());
         Change change = original == null ? Change.NEW
                 : original.equals(entry.sha256()) || entry.sha256() == null ? null : Change.MODIFIED;
-        return new Entry(entry.path(), entry.type(), entry.size(), entry.sha256(), change);
+        return new Entry(entry.path(), entry.type(), entry.size(), entry.sha256(), change, entry.executable());
     }
 
     /**
@@ -528,7 +575,7 @@ class WorkspaceFiles {
                     if (HIDDEN_FOLDERS.contains(name)) {
                         continue;
                     }
-                    entries.add(new Entry(path, "directory", 0, null));
+                    entries.add(new Entry(path, "directory", 0, null, false));
                     if (depth == MAX_DEPTH) {
                         complete = false;
                         continue;
@@ -543,9 +590,10 @@ class WorkspaceFiles {
                         hashed[0] += size;
                         hash = sha256(readFile(folder, name, MAX_FILE_BYTES));
                     }
-                    entries.add(new Entry(path, "file", size, hash));
+                    entries.add(new Entry(path, "file", size, hash,
+                            permissions(folder, name).contains(PosixFilePermission.OWNER_EXECUTE)));
                 } else {
-                    entries.add(new Entry(path, "other", 0, null));
+                    entries.add(new Entry(path, "other", 0, null, false));
                 }
             } catch (FileSystemException | ApiException e) {
                 complete = false;   // deleted or changed while we were looking, or not readable

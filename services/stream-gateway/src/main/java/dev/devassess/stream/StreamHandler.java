@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
@@ -41,6 +42,7 @@ class StreamHandler implements WebSocketHandler {
 
     static final CloseStatus BAD_TICKET = new CloseStatus(4401, "The ticket is not valid");
     static final CloseStatus TOO_SLOW = new CloseStatus(4408, "No message for too long");
+    static final CloseStatus TAKEN_OVER = new CloseStatus(4409, "The session was opened in another tab");
     static final CloseStatus UNAVAILABLE = new CloseStatus(4503, "The sandbox cannot be reached");
 
     /** A copy of a message. The original memory belongs to the connection and is used again. */
@@ -59,11 +61,14 @@ class StreamHandler implements WebSocketHandler {
     }
 
     private final Tickets tickets;
+    private final Owners owners;
     private final WebSocketClient agents;
     private final StreamProperties properties;
     private final JsonMapper json;
 
-    StreamHandler(Tickets tickets, WebSocketClient agents, StreamProperties properties, JsonMapper json) {
+    StreamHandler(Tickets tickets, Owners owners, WebSocketClient agents, StreamProperties properties,
+            JsonMapper json) {
+        this.owners = owners;
         this.tickets = tickets;
         this.agents = agents;
         this.properties = properties;
@@ -94,7 +99,12 @@ class StreamHandler implements WebSocketHandler {
                             return browser.close(BAD_TICKET);
                         }
                         signedIn.set(true);
-                        return connect(browser, all.skip(1), target.get());
+                        UUID session = target.get().ticket().sessionId();
+                        String connection = UUID.randomUUID().toString();
+                        Mono<Void> takenOver = owners.lost(session, connection)
+                                .then(Mono.defer(() -> browser.close(TAKEN_OVER)));
+                        return owners.claim(session, connection).then(Mono.firstWithSignal(
+                                connect(browser, all.skip(1), target.get()), takenOver));
                     })
                     .onErrorResume(e -> {
                         log.warn("Stream ended with an error: {}", e.toString());

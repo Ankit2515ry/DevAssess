@@ -43,6 +43,7 @@ import software.amazon.awssdk.services.s3.S3Client;
         properties = {"devassess.agent.secret=" + SandboxAgentIT.SECRET, "devassess.agent.node-id=agent-it",
                 "devassess.agent.url=http://localhost:1", "devassess.agent.runtime=runc",
                 "devassess.agent.capacity-mb=1024", "devassess.agent.heartbeat-interval=1s",
+                "devassess.agent.autosave-interval=1s",
                 "devassess.agent.s3.content-bucket=content",
                 "devassess.agent.s3.workspaces-bucket=content", "devassess.agent.s3.access-key=a",
                 "devassess.agent.s3.secret-key=b", "management.server.port=0"})
@@ -61,6 +62,7 @@ class SandboxAgentIT {
     private static HttpServer workspaceService;
 
     private final UUID id = UUID.randomUUID();
+    private final UUID session = UUID.randomUUID();
 
     @Autowired
     private RestTestClient client;
@@ -72,6 +74,8 @@ class SandboxAgentIT {
     private WorkspaceFiles files;
     @Autowired
     private Sandboxes sandboxes;
+    @Autowired
+    private Autosaves autosaves;
 
     static boolean insideAContainer() {
         return Files.exists(Path.of("/.dockerenv"));
@@ -260,6 +264,75 @@ class SandboxAgentIT {
     }
 
     @Test
+    void autosavedWorkComesBackInANewSandbox() throws Exception {
+        byte[] starter = Archives.archive(tar -> {
+            Archives.file(tar, "README.md", "hello", 0644);
+            Archives.file(tar, "old.txt", "delete me", 0644);
+            Archives.file(tar, "run.sh", "echo hi", 0644);
+            Archives.file(tar, "same/kept.txt", "kept", 0644);
+            Archives.file(tar, "folder/inside.txt", "x", 0644);
+        });
+        upload();
+        s3.putObject(b -> b.bucket("content").key("big-starter.tar.zst"), RequestBody.fromBytes(starter));
+        String sha256 = WorkspaceFiles.sha256(starter);
+        create(IMAGE).expectStatus().isOk();
+        hydrate(id, "big-starter.tar.zst", sha256, null).expectStatus().isNoContent();
+        Thread.sleep(2500);
+        assertThat(autosaves.saved(id).manifestKey()).as("nothing changed yet").isNull();
+
+        inContainer("echo mine > README.md && rm old.txt && chmod +x run.sh && mkdir -p src/ä && echo code > src/ä/A.java"
+                + " && rm -r folder && echo now-a-file > folder && ln -s /etc/passwd link && head -c 6000000 /dev/zero > big");
+        await().atMost(Duration.ofSeconds(20)).until(() -> autosaves.saved(id).manifestKey() != null);
+        call("GET", "/changes").expectStatus().isOk().expectBody().json("""
+                [{"path": "README.md", "change": "MODIFIED"}, {"path": "big", "change": "NEW"},
+                 {"path": "folder", "change": "NEW"}, {"path": "folder/inside.txt", "change": "DELETED"},
+                 {"path": "old.txt", "change": "DELETED"}, {"path": "src/ä/A.java", "change": "NEW"}]""");
+        call("GET", "/starter/README.md").expectStatus().isOk().expectBody(String.class).isEqualTo("hello");
+        call("GET", "/starter/src/new").expectStatus().isNotFound();
+
+        // The last copy before a suspend. It also finds a change of this moment.
+        inContainer("echo at-the-end > last.txt");
+        String saved = client.post().uri("/v1/sandboxes/{id}/autosaves", id).header("Authorization", "Bearer " + SECRET)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("sessionId", session)).exchange()
+                .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        assertThat(docker.inspectContainerCmd("rj-" + id).exec().getState().getPaused()).isTrue();
+        String manifest = autosaves.saved(id).manifestKey();
+        assertThat(saved).contains(manifest);
+        await().atMost(Duration.ofSeconds(10)).until(() -> HEARTBEATS.toString().contains(manifest));
+        destroy().expectStatus().isNoContent();
+        assertThat(files.all()).doesNotContain(id);
+
+        UUID second = UUID.randomUUID();
+        try {
+            sandboxes.create(second, IMAGE, 256);
+            hydrate(second, "big-starter.tar.zst", sha256, manifest).expectStatus().isNoContent();
+            assertThat(files.tree(second).entries().stream().filter(e -> e.type().equals("file"))
+                    .map(WorkspaceFiles.Entry::path))
+                    .containsExactly("README.md", "folder", "last.txt", "run.sh", "same/kept.txt", "src/ä/A.java");
+            assertThat(new String(files.read(second, "README.md").bytes(), StandardCharsets.UTF_8)).isEqualTo("mine\n");
+            assertThat(files.tree(second).entries()).anyMatch(e -> e.path().equals("run.sh") && e.executable());
+            // It still knows what the starter was
+            assertThat(files.changes(second)).contains(new WorkspaceFiles.Difference("README.md", "MODIFIED"),
+                    new WorkspaceFiles.Difference("old.txt", "DELETED"));
+            assertThat(autosaves.save(second, session).manifestKey()).isEqualTo(manifest);
+        } finally {
+            sandboxes.destroy(second);
+        }
+    }
+
+    @Test
+    void manifestOfAnotherSessionIsRefused() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+        files.write(id, "a.txt", "a".getBytes(StandardCharsets.UTF_8), null);
+        String manifest = autosaves.save(id, UUID.randomUUID()).manifestKey();
+        destroy();
+        create(IMAGE).expectStatus().isOk();
+        hydrate(id, "starter.tar.zst", WorkspaceFiles.sha256(upload()), manifest).expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.code").isEqualTo("AUTOSAVE_DAMAGED");
+    }
+
+    @Test
     void needsTheSecret() {
         client.get().uri("/v1/sandboxes/{id}/tree", id).exchange().expectStatus().isUnauthorized();
         client.get().uri("/v1/sandboxes/{id}/tree", id).header("Authorization", "Bearer wrong").exchange()
@@ -299,9 +372,15 @@ class SandboxAgentIT {
     }
 
     private RestTestClient.ResponseSpec hydrate(String key, String sha256) {
-        return client.post().uri("/v1/sandboxes/{id}/hydrate", id).header("Authorization", "Bearer " + SECRET)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("starterKey", key, "sha256", sha256)).exchange();
+        return hydrate(id, key, sha256, null);
+    }
+
+    private RestTestClient.ResponseSpec hydrate(UUID sandbox, String key, String sha256, String manifest) {
+        Map<String, Object> body = new java.util.HashMap<>(Map.of("starterKey", key, "sha256", sha256,
+                "sessionId", session));
+        body.put("manifestKey", manifest);
+        return client.post().uri("/v1/sandboxes/{id}/hydrate", sandbox).header("Authorization", "Bearer " + SECRET)
+                .contentType(MediaType.APPLICATION_JSON).body(body).exchange();
     }
 
     private RestTestClient.ResponseSpec snapshot(UUID request, boolean freeze, boolean strict) {

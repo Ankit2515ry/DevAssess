@@ -54,9 +54,13 @@ class Sandboxes {
     private final AgentProperties agent;
     private final String user;
     private final StreamHub hub;
+    private final Autosaves autosaves;
+    private final Activity activity;
 
-    Sandboxes(DockerClient docker, S3Client s3, WorkspaceFiles files, AgentProperties agent, StreamHub hub)
-            throws IOException {
+    Sandboxes(DockerClient docker, S3Client s3, WorkspaceFiles files, AgentProperties agent, StreamHub hub,
+            Autosaves autosaves, Activity activity) throws IOException {
+        this.autosaves = autosaves;
+        this.activity = activity;
         this.hub = hub;
         this.docker = docker;
         this.s3 = s3;
@@ -109,8 +113,13 @@ class Sandboxes {
         return docker.inspectContainerCmd(container).exec().getId();
     }
 
-    /** Puts the starter files into the workspace, once. */
-    void hydrate(UUID id, String starterKey, String sha256) throws IOException {
+    /**
+     * Puts the files into the workspace, once: the starter files, and then the saved work on top.
+     *
+     * @param manifestKey the autosave to continue with, or null for a fresh start
+     */
+    void hydrate(UUID id, String starterKey, String sha256, UUID sessionId, String manifestKey, Instant savedAt)
+            throws IOException {
         if (!Files.isDirectory(files.root(id))) {
             throw new ApiException(HttpStatus.NOT_FOUND, "SANDBOX_NOT_FOUND", "Sandbox not found",
                     "Create the sandbox first.");
@@ -125,7 +134,15 @@ class Sandboxes {
                     "The starter files do not match their checksum.");
         }
         StarterArchive.unpack(archive, id, files);
-        files.rememberStarter(id);
+        if (!files.knowsStarter(id)) {   // a second try after a crash would already see restored files
+            files.rememberStarter(id);
+        }
+        Files.write(files.starterArchive(id), archive);
+        if (manifestKey != null) {
+            autosaves.restore(id, sessionId, manifestKey);
+        }
+        autosaves.begin(id, new Autosaves.Saved(sessionId, manifestKey, savedAt));
+        activity.touch(id);
         Files.createFile(done);
     }
 
@@ -138,6 +155,8 @@ class Sandboxes {
         }
         files.deleteRoot(id);
         Files.deleteIfExists(marker(id));
+        autosaves.forget(id);
+        activity.forget(id);
     }
 
     List<Running> list() {

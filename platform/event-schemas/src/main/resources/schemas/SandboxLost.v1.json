@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event SandboxLost, version 1",
+  "type": "object",
+  "properties": {
+    "sessionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sandboxId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "lostAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "sessionId",
+    "sandboxId",
+    "lostAt"
+  ]
+}

@@ -25,3 +25,4 @@ dev/.run/
 
 # Archives and validation results of dev/challenge.sh
 dev/.build/
+*.tsbuildinfo

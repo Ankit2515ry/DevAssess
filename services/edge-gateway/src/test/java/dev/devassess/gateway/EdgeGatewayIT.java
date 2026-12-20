@@ -228,12 +228,16 @@ class EdgeGatewayIT {
         }
         for (String path : List.of("/api/v1/sessions/1/workspace", "/api/v1/sessions/1/tree",
                 "/api/v1/sessions/1/stream-tickets", "/api/v1/sessions/1/visible-tests:run",
-                "/api/v1/sessions/1/files/src/main/A%20b.java", "/api/v1/sessions/1/files:move")) {
+                "/api/v1/sessions/1/files/src/main/A%20b.java", "/api/v1/sessions/1/files:move",
+                "/api/v1/sessions/1/workspace:resume", "/api/v1/sessions/1/workspace:reset",
+                "/api/v1/sessions/1/previews", "/api/v1/sessions/1/changes", "/api/v1/sessions/1/starter/src/A.java",
+                "/api/v1/admin/nodes", "/api/v1/admin/sandboxes", "/api/v1/admin/sandboxes/1:kill",
+                "/api/v1/admin/warm-pools/java@1")) {
             browser.get().uri(path.replace("%20", " ")).exchange()
                     .expectBody(String.class).isEqualTo("workspace-service " + path);
         }
         for (String path : List.of("/api/v1/sessions/1/submissions", "/api/v1/submissions/1",
-                "/api/v1/submissions/1/events")) {
+                "/api/v1/submissions/1/events", "/api/v1/admin/grading-queue")) {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("submission-service " + path);
         }
     }

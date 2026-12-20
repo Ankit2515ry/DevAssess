@@ -3,6 +3,7 @@
 #   dev/services.sh start [service]    all services, or one
 #   dev/services.sh stop  [service]
 #   dev/services.sh status
+#   dev/services.sh start second-node  a second computer for sandboxes, simulated on this one
 #   dev/services.sh secrets            adds missing random passwords to dev/.env (start does it too)
 # With PROFILE=local in front, it runs without Eureka and the Config Server.
 set -uo pipefail
@@ -10,16 +11,17 @@ cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids, logs and the running JARs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [edge-gateway]=8080)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [edge-gateway]=9080)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073)
 BASE=(discovery-server config-server)
-APPS=(identity-service challenge-service assessment-service workspace-service submission-service sandbox-node-agent grader-worker stream-gateway edge-gateway)
+APPS=(identity-service challenge-service assessment-service workspace-service submission-service sandbox-node-agent grader-worker stream-gateway preview-proxy edge-gateway)
 ORDER=("${BASE[@]}" "${APPS[@]}")
 [ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
 
 jar_of() {
   case "$1" in
+    second-node) echo "daemons/sandbox-node-agent/target/sandbox-node-agent.jar" ;;
     sandbox-node-agent|grader-worker) echo "daemons/$1/target/$1.jar" ;;
     *) echo "services/$1/target/$1.jar" ;;
   esac
@@ -57,7 +59,12 @@ launch() {
   if [ ! -f "$jar" ]; then echo "$jar is missing. Build first: ./mvnw verify"; return 1; fi
   if ss -ltnH "sport = :${PORT[$1]}" | grep -q .; then echo "Port ${PORT[$1]} is already in use"; return 1; fi
   cp "$jar" "$RUN/$1.jar" || return 1   # a build can then replace the original while the service runs
-  nohup java -Xmx256m -jar "$RUN/$1.jar" --spring.profiles.active="$PROFILE" > "$RUN/$1.log" 2>&1 < /dev/null &
+  local args=()
+  if [ "$1" = second-node ]; then
+    args=(--server.port=7072 --management.server.port=7073 --devassess.agent.node-id=second
+          --devassess.agent.url=http://127.0.0.1:7072 --devassess.agent.data-dir=./dev/.run/second-node)
+  fi
+  nohup java -Xmx256m -jar "$RUN/$1.jar" --spring.profiles.active="$PROFILE" "${args[@]}" > "$RUN/$1.log" 2>&1 < /dev/null &
   echo $! > "$RUN/$1.pid"
 }
 wait_until_healthy() {
@@ -85,7 +92,7 @@ stop_one() {
 }
 
 if [ -n "${2:-}" ] && [ -z "${PORT[$2]:-}" ]; then
-  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]}"; exit 1
+  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]} second-node"; exit 1
 fi
 case "${1:-}" in
   start)
@@ -95,9 +102,11 @@ case "${1:-}" in
     fi ;;
   stop)
     if [ -n "${2:-}" ]; then stop_one "$2"
-    else failed=0; for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do stop_one "${ORDER[i]}" || failed=1; done; exit $failed
+    else failed=0; if pid_of second-node > /dev/null; then stop_one second-node || failed=1; fi
+          for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do stop_one "${ORDER[i]}" || failed=1; done; exit $failed
     fi ;;
   status)
+    if pid_of second-node > /dev/null; then ORDER+=(second-node); fi
     for s in "${ORDER[@]}"; do
       if ! pid_of "$s" > /dev/null; then state=stopped; elif healthy "$s"; then state=healthy; else state="running, not healthy"; fi
       printf '%-18s %-5s %s\n' "$s" "${PORT[$s]}" "$state"

@@ -664,7 +664,7 @@ volumes:
 
 ### 13.4 Running services locally without Eureka and Config Server
 
-`dev/services.sh` starts the services. The default `dev` profile uses Eureka and the Config Server on localhost; the Config Server reads the folder `dev/config-repo/`. `PROFILE=local` uses the lighter setup below.
+`dev/services.sh` starts the services. The default `dev` profile uses Eureka and the Config Server on localhost; the Config Server reads the folder `dev/config-repo/`. `PROFILE=local` uses the lighter setup below. `dev/services.sh start second-node` adds a second node agent, to try the loss of a host on one computer.
 
 A `local` profile replaces discovery with static instances, so `lb://` URIs and HTTP service groups still work:
 
@@ -694,10 +694,10 @@ eureka:
 | Item | RAM |
 |---|---|
 | Infrastructure containers (PostgreSQL, Valkey, Kafka, MongoDB, S3, Mailpit) | ≈ 2.5 GB |
-| 11 Java programs with `-Xmx256m` (9 with `PROFILE=local`) | ≈ 3 GB |
+| 12 Java programs with `-Xmx256m` (10 with `PROFILE=local`) | ≈ 3.3 GB |
 | 1 Java sandbox, at most | 2 GB |
 | 1 grading job, at most ([ADR-029](10_decisions.md)) | 2 GB |
-| **Total** | ≈ 9.5 GB, if everything is busy at the same time |
+| **Total** | ≈ 9.8 GB, if everything is busy at the same time |
 
 Run only the services you are working on; the rest can stay off.
 

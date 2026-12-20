@@ -7,6 +7,7 @@ import dev.devassess.workspace.infra.clients.AgentClient;
 import dev.devassess.workspace.infra.persistence.NodeStore;
 import dev.devassess.workspace.infra.persistence.SandboxStore;
 import dev.devassess.workspace.infra.redis.StreamTickets;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,9 +34,26 @@ public class WorkspaceService {
                 .orElseThrow(WorkspaceService::notFound);
     }
 
-    private static ApiException notFound() {
+    static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "WORKSPACE_NOT_FOUND", "Workspace not found",
                 "You have no workspace for this session.");
+    }
+
+    /** What the candidate changed, compared with the starter files. */
+    public List<AgentClient.Difference> changes(UUID sessionId, UUID userId) {
+        Sandbox sandbox = ready(sessionId, userId);
+        return agent.changes(url(sandbox), sandbox.id());
+    }
+
+    public byte[] starterFile(UUID sessionId, UUID userId, String path) {
+        Sandbox sandbox = ready(sessionId, userId);
+        return agent.starterFile(url(sandbox), sandbox.id(), path);
+    }
+
+    /** @return the token for the address */
+    public String createPreview(UUID sessionId, UUID userId, int port) {
+        Sandbox sandbox = ready(sessionId, userId);
+        return tickets.createPreview(sandbox, url(sandbox), port);
     }
 
     public AgentClient.Tree tree(UUID sessionId, UUID userId) {

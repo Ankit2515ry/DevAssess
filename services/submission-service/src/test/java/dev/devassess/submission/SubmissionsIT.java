@@ -296,6 +296,16 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
     }
 
     @Test
+    void administratorsSeeTheGradingQueue() {
+        client.get().uri("/api/v1/admin/grading-queue").header("Authorization", bearer(UUID.randomUUID())).exchange()
+                .expectStatus().isForbidden();
+        String admin = "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE", "ADMIN");
+        client.get().uri("/api/v1/admin/grading-queue").header("Authorization", admin).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.queued").isNumber()
+                .jsonPath("$.running").isNumber().jsonPath("$.gradedLastHour").isNumber();
+    }
+
+    @Test
     void strangersSeeNothing() throws Exception {
         UUID id = submit("MANUAL", UUID.randomUUID());
         UUID stranger = UUID.randomUUID();

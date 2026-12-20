@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: preview-proxy
+  reactor:
+    context-propagation: auto
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+server:
+  port: 8091
+  shutdown: immediate            # WebSockets and endless answers never end by themselves
+  max-http-request-header-size: 64KB
+eureka:
+  client:
+    enabled: false
+management:
+  server:
+    port: 9191                     # health is not on the public port (design 02 §4)
+  tracing:
+    export:
+      otlp:
+        enabled: false             # nothing collects telemetry until Phase 3
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+logging:
+  structured:
+    format:
+      console: logstash
+---
+# On this computer. Valkey is at localhost:6379, the default.
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"    # AGENT_SECRET
+devassess:
+  preview:
+    domain: preview.localhost                          # {token}.preview.localhost; browsers find it on this computer
+    app-origin: http://localhost:5173                  # only our own page may show previews in a frame
+    agent-secret: ${AGENT_SECRET}
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

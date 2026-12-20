@@ -4,6 +4,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  mvc:
+    formcontent:
+      filter:
+        enabled: false              # it would read the forms that belong to a program in a sandbox
 server:
   port: 7070
 management:
@@ -14,8 +18,9 @@ devassess:
     node-id: local
     zone: local
     runtime: runsc                  # gVisor: the security boundary for other people's code
-    network: none                   # ADR-026: no network until live previews need one
+    network: none                   # previews use a tunnel instead (ADR-032)
     heartbeat-interval: 5s
+    autosave-interval: 30s
     s3:
       region: us-east-1
       content-bucket: devassess-dev-content

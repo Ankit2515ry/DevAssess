@@ -24,10 +24,10 @@ Every layer below exists because one of these assumptions can turn into an attac
 | Attack | Defense (layer) |
 |---|---|
 | Kernel exploit to escape the container | **gVisor** (`runsc`): candidate syscalls hit a user-space kernel, not the host kernel |
-| Read the cloud metadata service (169.254.169.254) to steal the host's IAM role | No network route (internal Docker network), iptables, IMDSv2 with hop limit 1 |
-| Attack the VPC or download tools | `--internal` network: no default route, no NAT |
-| Attack other sandboxes on the same host | inter-container communication (ICC) disabled; separate host directories; no shared volumes |
-| Attack the node agent's API | the agent listens with mTLS; iptables drops packets from the sandbox bridge to the host |
+| Read the cloud metadata service (169.254.169.254) to steal the host's IAM role | No network in the container ([ADR-032](10_decisions.md)), IMDSv2 with hop limit 1 |
+| Attack the VPC or download tools | network mode `none`: only the container's own `localhost` |
+| Attack other sandboxes on the same host | no shared network; separate host directories; no shared volumes |
+| Attack the node agent's API | the agent listens with mTLS; a container has no way to send packets to the host |
 | Trick the root-owned agent with symbolic links | race-free path walking with `SecureDirectoryStream`, no symlink following (§8) |
 | Fork bomb, memory bomb, disk filling | pids, memory and CPU limits; XFS project quota; tmpfs sizes |
 | Crypto-mining | CPU limits, compute quotas, detection of sustained high CPU ([06 §5](06_security.md)) |
@@ -153,7 +153,7 @@ Crashes happen between any two steps: the agent created a container, but the res
 
 | Desired (database) | Actual (agent heartbeat) | Action |
 |---|---|---|
-| sandbox `READY` on node N | container missing on N | mark `LOST` → restore elsewhere (§12) |
+| sandbox `READY` on node N | container missing on N | mark `LOST` → continue in a new sandbox (§12) |
 | sandbox `DESTROYED` / unknown | container running on N, older than 2 min | destroy (orphan) |
 | sandbox `CREATING` for > 3 min | anything | destroy, then retry or mark `FAILED` |
 | sandbox `SUSPENDED` | container running | stop and remove |
@@ -223,15 +223,15 @@ A warm sandbox is a **started, empty container** of a stack profile with an empt
 ```mermaid
 sequenceDiagram
     participant PM as pool manager (reconciler)
-    participant R as Redis
+    participant DB as workspace DB
     participant WS as workspace-service
     participant NA as node agent
     PM->>NA: create WARM sandbox (profile java-spring-maven@2)
     NA-->>PM: ready
-    PM->>R: RPUSH pool:warm:java-spring-maven@2 {sandboxId}
+    PM->>DB: state WARM
     Note over WS: later, a session starts
-    WS->>R: LPOP pool:warm:java-spring-maven@2
-    R-->>WS: sandboxId (atomic, so no two sessions get the same one)
+    WS->>DB: claim the oldest (FOR UPDATE SKIP LOCKED)
+    DB-->>WS: sandboxId (no two sessions get the same one)
     WS->>NA: hydrate {starter key, sha256}
     NA-->>WS: READY
 ```
@@ -248,7 +248,9 @@ Example: 10 Java starts per minute and a 0.5-minute cold start give 10 × 0.5 ×
 - A warm sandbox is used by **one** session and then destroyed. Sandboxes are never reused across users.
 - Warm sandboxes count against host capacity. Too large a pool wastes money; the formula above keeps it proportional to demand.
 - Pools are per **stack profile**, never per challenge. Per-challenge pools would multiply (challenges × stacks) and mostly sit idle.
-- If the Redis list is empty, the request falls back to a cold start. Slower, but it still works.
+- If no warm sandbox is free, the request falls back to a cold start. Slower, but it still works.
+- If a session waits for memory, warm sandboxes of other profiles give way.
+- The pool lives in PostgreSQL, not in Redis ([ADR-033](10_decisions.md)). Until Phase 5, an administrator sets the target by hand on the operations page. The default is 0, because the laptop has room for only one sandbox.
 
 ---
 
@@ -395,16 +397,20 @@ docker.execStartCmd(exec.getId())
 
 ## 11. Live preview forwarding
 
-The candidate's app listens inside the container (for example `0.0.0.0:8080`). Nothing outside the host can reach that address: the container sits on an internal bridge. The path is:
+The candidate's app listens inside the container (for example `localhost:8080`). The container has no network at all ([ADR-032](10_decisions.md)), so nothing can reach that address from outside. The path is:
 
 ```
-browser ──HTTPS──► ALB ──► preview-proxy ──mTLS──► node agent ──HTTP──► container IP:8080
+browser ──HTTPS──► ALB ──► preview-proxy ──mTLS──► node agent ──docker exec──► localhost:8080
       https://k3x9…f2.preview.devassess-usercontent.example/api/accounts
 ```
 
-1. The IDE asks `workspace-service` for a preview on port 8080, which returns a URL with a 128-bit random token as the subdomain. Redis key: `preview:{token} → {sandboxId, port, userId}`; the TTL is the session's remaining time.
+1. The IDE asks `workspace-service` for a preview on port 8080, which returns a URL with a 128-bit random token as the subdomain. Redis key: `preview:{token} → {sandboxId, port, userId}`; the TTL is 12 hours, and the token is useless as soon as the sandbox is gone, because its route is deleted.
 2. `preview-proxy` resolves the token, finds the sandbox route, and forwards the request (including WebSocket upgrades for hot reload) to the agent.
-3. The agent forwards to the container's IP on the sandbox bridge. The agent runs on the host network, so it can reach bridge IPs; containers cannot reach the agent ([§15](#15-host-hardening)).
+3. The agent starts a small helper program in the container with `docker exec`. The helper connects to the port on `127.0.0.1` (then `::1`), and the agent speaks HTTP through its standard input and output, like `ssh -W`. Each request has its own helper, at most 20 at a time per sandbox.
+
+The caller sends the original request line in headers, so that no proxy on the way changes the path: `Rj-Target` (path and query), `Rj-Host`, and `Rj-Authorization` (the `Authorization` header of the app; the normal one carries our own secret). If the agent itself has a problem, the answer has the header `Rj-Error`, for example `NOTHING_LISTENS`. So an error of our own is never confused with a 502 that the app sends.
+
+Addresses on one computer: `http://<token>.preview.localhost:8091`. Browsers send every `*.localhost` name to the own computer, and treat it as another website than `localhost:5173`.
 
 The separate registrable domain and the response headers are explained in [06 §6](06_security.md).
 
@@ -424,16 +430,16 @@ The separate registrable domain and the response headers are explained in [06 §
 
 ```mermaid
 flowchart LR
-    W[workspace changes<br/>inotify dirty set] --> H[sha256 changed files]
+    W[compare the files<br/>with the last autosave] --> H[sha256 changed files]
     H --> Q{hash already uploaded<br/>for this session?}
     Q -->|no| UP[PUT sessions/sid/blobs/sha256]
     Q -->|yes| SKIP[skip]
     H --> ST{same hash as the starter file?}
     ST -->|yes| REF["manifest entry src: starter"]
-    UP --> MAN[PUT sessions/sid/manifests/seq.json]
+    UP --> MAN[PUT sessions/sid/manifests/time.json]
     SKIP --> MAN
     REF --> MAN
-    MAN --> REP[report seq + key to workspace-service]
+    MAN --> REP[report key + time in the heartbeat]
 ```
 
 A manifest looks like this:
@@ -441,8 +447,9 @@ A manifest looks like this:
 ```json
 {
   "sessionId": "01938a6e-...",
-  "seq": 42,
+  "seq": 1805020935000,
   "createdAt": "2027-03-14T10:42:15Z",
+  "complete": true,
   "files": [
     { "path": "pom.xml", "src": "starter", "sha256": "9f2c...", "mode": 420 },
     { "path": "src/main/java/com/acme/wallet/TransferService.java", "src": "blob", "sha256": "1ab4...", "size": 4211, "mode": 420 }
@@ -451,6 +458,9 @@ A manifest looks like this:
 }
 ```
 
+- `seq` is the time in milliseconds. A workspace can continue on another host, which does not know a counter of the first one.
+- `complete: false` means that the list of files was cut off (§8.3). A restore then keeps starter files that are missing in the list, instead of deleting them.
+- Folders that are excluded in §8.3, such as `target/` and `node_modules/`, hidden folders such as `.git/`, and files over 5 MB are not saved. After a resume or a move they are gone.
 - Unchanged starter files are never uploaded; the manifest points at the starter archive. A typical autosave therefore uploads one or two small files.
 - Blobs live under the session's own prefix (`sessions/{sid}/blobs/`). A lifecycle rule deletes the whole prefix 60 days after the session ends. No global garbage collection is needed.
 - The latest manifest key is recorded in `sandboxes.last_manifest_key`. This is what host-failure recovery and auto-submit fall back to.
@@ -497,7 +507,9 @@ Every file is written with the safe writer (§8.2) and owned by 10001. A typical
 | Sandbox of a `COMPLETED` session | destroyed by the reconciler within 1 minute |
 | Grader clean-room container | destroyed when the job ends, even on crash: the worker removes leftovers by label at startup |
 
-"Activity" means file writes, terminal input, test runs, preview requests or an open stream connection.
+"Activity" means file requests, test runs, preview requests or an open stream connection. An open editor is always an open stream connection, so a running page is never suspended; a closed laptop is.
+
+**Reset** ([FR-13](01_requirements.md)) uses the same path: a new sandbox with the starter files replaces the old one. Files, terminals and autosaves of the old one no longer count.
 
 ---
 
@@ -506,7 +518,7 @@ Every file is written with the safe writer (§8.2) and owned by 10001. A typical
 ```java
 HostConfig host = HostConfig.newHostConfig()
         .withRuntime("runsc")                                   // gVisor
-        .withNetworkMode("rj-sandbox")                          // internal bridge, ICC off (§15); "none" until Phase 4 (ADR-026)
+        .withNetworkMode("rj-sandbox")                          // now "none" (ADR-032)
         .withNanoCPUs(2_000_000_000L)                           // at most 2 CPUs
         .withCpuShares(512)                                     // fair share when the host is busy
         .withMemory(3L << 30)                                   // 3 GiB limit
@@ -551,9 +563,9 @@ docker.createContainerCmd(imageDigest)
 | Control | How |
 |---|---|
 | gVisor installed and default for sandboxes | `runsc install` registers the runtime with Docker; `docker run --runtime=runsc --rm hello-world` must pass in the Ansible role's verification step ([gVisor install guide](https://gvisor.dev/docs/user_guide/install)) |
-| Sandbox network | `docker network create --internal -o com.docker.network.bridge.enable_icc=false -o com.docker.network.bridge.name=rj-sbx0 rj-sandbox` |
-| Containers cannot reach the host | `iptables -I INPUT -i rj-sbx0 -j DROP` (persisted); the agent listens only on the VPC interface |
-| No metadata access | IMDSv2 required, hop limit 1; the internal network has no route anyway |
+| Sandbox network | none: containers start with `--network none` ([ADR-032](10_decisions.md)) |
+| Containers cannot reach the host | they have no network; the agent listens only on the VPC interface |
+| No metadata access | IMDSv2 required, hop limit 1; sandboxes have no network anyway |
 | Docker daemon | `live-restore: true` (containers survive daemon restarts), `no-new-privileges: true` default, `icc: false`, log rotation (`max-size 10m`, `max-file 3`) |
 | No SSH | port 22 closed; administration through AWS Systems Manager Session Manager |
 | Separate data volume | `/srv/rj` and `/var/lib/docker` on an XFS EBS volume with `prjquota` |
@@ -571,6 +583,9 @@ All endpoints on port 7070 require mTLS. The client certificate's common name is
 |---|---|---|---|
 | POST | `/v1/sandboxes` | workspace | create a container (idempotent by `sandboxId`) |
 | POST | `/v1/sandboxes/{id}/hydrate` | workspace | unpack starter or restore from a manifest |
+| POST | `/v1/sandboxes/{id}/autosaves` | workspace | freeze and save now, before a suspend |
+| GET | `/v1/sandboxes/{id}/changes` | workspace | files that differ from the starter |
+| GET | `/v1/sandboxes/{id}/starter/{path}` | workspace | the original of one file |
 | DELETE | `/v1/sandboxes/{id}` | workspace | destroy (idempotent) |
 | POST | `/v1/sandboxes/{id}/pause` · `/unpause` | workspace | freeze / unfreeze |
 | POST | `/v1/sandboxes/{id}/snapshots` | workspace | submission archive → S3 (idempotent by `requestId`) |
@@ -579,7 +594,7 @@ All endpoints on port 7070 require mTLS. The client certificate's common name is
 | POST | `/v1/sandboxes/{id}/files:move` | workspace | rename / move |
 | POST | `/v1/sandboxes/{id}/visible-tests:run` | workspace | start a visible test run |
 | GET (WebSocket) | `/v1/sandboxes/{id}/stream` | stream-gateway | terminals, test output, file events |
-| ANY | `/v1/sandboxes/{id}/ports/{port}/**` | preview-proxy | HTTP and WebSocket forwarding to the container |
+| ANY | `/v1/sandboxes/{id}/ports/{port}` | preview-proxy | HTTP and WebSocket forwarding to the app; path and host in headers (§11) |
 | POST | `/v1/images/pull` | workspace | pre-pull an image digest |
 | GET | `/actuator/health`, `/actuator/prometheus` on management port **7071** (plain HTTP, reachable only from the observability host) | Prometheus | health and metrics |
 

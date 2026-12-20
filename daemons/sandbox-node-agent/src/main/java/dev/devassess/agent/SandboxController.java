@@ -7,6 +7,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -34,7 +37,12 @@ class SandboxController {
     record Created(String containerId) {
     }
 
-    record Hydrate(@NotBlank String starterKey, @NotBlank String sha256) {
+    /** @param manifestKey the autosave to continue with, or null. @param savedAt when it was made */
+    record Hydrate(@NotBlank String starterKey, @NotBlank String sha256, @NotNull UUID sessionId,
+            String manifestKey, Instant savedAt) {
+    }
+
+    record Autosave(@NotNull UUID sessionId) {
     }
 
     record Move(@NotBlank String from, @NotBlank String to) {
@@ -51,8 +59,13 @@ class SandboxController {
     private final Snapshots snapshots;
     private final Sandboxes sandboxes;
     private final WorkspaceFiles files;
+    private final Autosaves autosaves;
+    private final Activity activity;
 
-    SandboxController(Sandboxes sandboxes, WorkspaceFiles files, VisibleTests tests, Snapshots snapshots) {
+    SandboxController(Sandboxes sandboxes, WorkspaceFiles files, VisibleTests tests, Snapshots snapshots,
+            Autosaves autosaves, Activity activity) {
+        this.autosaves = autosaves;
+        this.activity = activity;
         this.snapshots = snapshots;
         this.tests = tests;
         this.sandboxes = sandboxes;
@@ -67,7 +80,8 @@ class SandboxController {
     @PostMapping("/{id}/hydrate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void hydrate(@PathVariable UUID id, @Valid @RequestBody Hydrate request) throws IOException {
-        sandboxes.hydrate(id, request.starterKey(), request.sha256());
+        sandboxes.hydrate(id, request.starterKey(), request.sha256(), request.sessionId(), request.manifestKey(),
+                request.savedAt());
     }
 
     @DeleteMapping("/{id}")
@@ -75,6 +89,38 @@ class SandboxController {
     void destroy(@PathVariable UUID id) throws IOException {
         sandboxes.destroy(id);
         snapshots.forget(id);
+    }
+
+    /**
+     * The last copy before a sandbox is suspended. Nothing runs any more while we copy, so the
+     * copy is complete. The caller removes the sandbox afterwards.
+     */
+    @PostMapping("/{id}/autosaves")
+    Autosaves.Saved autosave(@PathVariable UUID id, @Valid @RequestBody Autosave request) throws IOException {
+        sandboxes.pause(id);
+        try {
+            return autosaves.save(id, request.sessionId());
+        } catch (IOException | RuntimeException e) {
+            sandboxes.resume(id);
+            throw e;
+        }
+    }
+
+    @GetMapping("/{id}/changes")
+    List<WorkspaceFiles.Difference> changes(@PathVariable UUID id) throws IOException {
+        return files.changes(id);
+    }
+
+    /** A file as it was in the beginning. */
+    @GetMapping("/{id}/starter/{*path}")
+    ResponseEntity<byte[]> starter(@PathVariable UUID id, @PathVariable String path) throws IOException {
+        byte[] bytes = Files.exists(files.starterArchive(id))
+                ? StarterArchive.read(Files.readAllBytes(files.starterArchive(id)), path.substring(1)) : null;
+        if (bytes == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "File not found",
+                    "The starter files have no file at this path.");
+        }
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).body(bytes);
     }
 
     @GetMapping("/{id}/tree")
@@ -98,6 +144,7 @@ class SandboxController {
             throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", "File too large",
                     "The editor saves files up to 5 MB.");
         }
+        activity.touch(id);
         WorkspaceFiles.Written written = files.write(id, path.substring(1), bytes, hash(ifMatch));
         return ResponseEntity.status(written.created() ? HttpStatus.CREATED : HttpStatus.NO_CONTENT)
                 .eTag(written.sha256()).build();
@@ -107,12 +154,14 @@ class SandboxController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable UUID id, @PathVariable String path,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) throws IOException {
+        activity.touch(id);
         files.delete(id, path.substring(1), hash(ifMatch));
     }
 
     @PostMapping("/{id}/files:move")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void move(@PathVariable UUID id, @Valid @RequestBody Move request) throws IOException {
+        activity.touch(id);
         files.move(id, request.from(), request.to());
     }
 
@@ -125,6 +174,7 @@ class SandboxController {
     @PostMapping("/{id}/visible-tests:run")
     @ResponseStatus(HttpStatus.ACCEPTED)
     void runTests(@PathVariable UUID id, @Valid @RequestBody RunTests request) {
+        activity.touch(id);
         tests.run(id, request.runId(), request.command());
     }
 

@@ -54,6 +54,7 @@ Two profiles:
 | Public API (gateway) | <http://localhost:8080/api/v1/challenges> (401 until you sign in on the web page) |
 | Sign-in (identity-service) | <http://localhost:9000/.well-known/openid-configuration> |
 | Browser connection of the editor (stream-gateway) | `ws://localhost:8090/v1/stream`, health: <http://localhost:9190/actuator/health> |
+| Live previews (preview-proxy) | `http://<token>.preview.localhost:8091`, health: <http://localhost:9191/actuator/health> |
 | Gateway health | <http://localhost:9080/actuator/health> |
 | API documentation (Swagger UI) | <http://localhost:8081/swagger-ui.html> |
 | Eureka dashboard | <http://localhost:8761> |
@@ -79,6 +80,11 @@ First publish the challenges (see "Challenges" below). Then start the web page, 
 - **Run tests** in the tab **Tests** starts the visible tests next to your terminals and lists what passed and failed.
 - If a file changes in the terminal while you have unsaved changes, choose **Keep mine** or **Take disk version**.
 - **Submit** stores your files and grades them with hidden tests. The tab **Results** shows the progress and the points. In practice you can submit as often as you like, with at most 3 submissions waiting.
+- **Preview** shows your running program next to the editor. Start it in a terminal first; the tab names the command. **API tester** in the same tab sends single requests.
+- **Changes** compares your files with the starter files.
+- **Start over** brings back the starter files. Your current files are lost.
+- Every 30 seconds, changed files are backed up. The time of the last backup is above the editor. Not included: `target`, `node_modules`, hidden folders such as `.git`, and files over 5 MB.
+- Only one tab controls a session. The other one offers **Use this tab**.
 - **End session** deletes the container and its files.
 
 The files are in `dev/.run/sandboxes/workspaces/`, and `docker ps --filter label=rj.sandbox` shows the containers. Only one sandbox runs at a time; the next one waits up to 3 minutes for memory. Sandboxes survive a restart of the services.
@@ -95,6 +101,27 @@ DEVASSESS_TIMED_LIMIT=3m dev/services.sh start assessment-service
 ```
 
 Stop and start it without the variable to get the normal times back.
+
+### Idle workspaces
+
+A practice workspace without an open page is suspended after 20 minutes: its files are backed up and its container is deleted. When you open the session again, it comes back. To try it without waiting:
+
+```bash
+dev/services.sh stop workspace-service
+DEVASSESS_IDLE_LIMIT=1m dev/services.sh start workspace-service
+```
+
+Stop and start it without the variable to get 20 minutes back.
+
+## The operations page
+
+Administrators see the computers, sandboxes, warm sandboxes and the grading queue under **Operations** in the menu of their name. `dev/make-admin.sh` lists the users; `dev/make-admin.sh USER_ID` makes one an administrator, and `dev/make-admin.sh USER_ID remove` takes the role away. Sign out and in again afterwards.
+
+**Warm sandboxes** wait, already started, for the next session. Each one needs 0.75 to 1.5 GB, so the target is 0 on this computer. With target 1, the next session starts from it.
+
+### Try the loss of a host
+
+`dev/services.sh start second-node` starts a second node agent (ports 7072 and 7073) that plays a second computer. Stop the first one with `dev/services.sh stop sandbox-node-agent`: after about 30 seconds, its session moves to the second. Afterwards start the first one again, end the session, and run `dev/services.sh stop second-node`.
 
 ### The same through the API
 

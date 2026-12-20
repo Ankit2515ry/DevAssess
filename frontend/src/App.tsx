@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Link, Route, Routes, useMatch } from 'react-router';
 import { SignInPage } from './auth/SignInPage';
-import { useUser } from './auth/user';
+import { isAdmin, useUser } from './auth/user';
 import { UserMenu } from './auth/UserMenu';
 import { CatalogPage } from './catalog/CatalogPage';
 import { ChallengePage } from './catalog/ChallengePage';
@@ -9,6 +9,7 @@ import { ErrorBox } from './components/ErrorBox';
 
 // The editor is large. The browser loads it only when a session is opened.
 const SessionPage = lazy(() => import('./session/SessionPage'));
+const AdminPage = lazy(() => import('./admin/AdminPage'));
 
 export function App() {
   const user = useUser();
@@ -44,6 +45,16 @@ export function App() {
                 </Suspense>
               }
             />
+            {isAdmin(user.data) && (
+              <Route
+                path="/admin"
+                element={
+                  <Suspense fallback={<p role="status">Loading…</p>}>
+                    <AdminPage />
+                  </Suspense>
+                }
+              />
+            )}
             <Route path="*" element={<NotFound />} />
           </Routes>
         )}

@@ -408,7 +408,7 @@ Runbooks live in `docs/runbooks/<name>.md`. Each one has the same shape: **Sympt
 
 - **Automatic:** workspace-service marks the node `DOWN` after 30 s without heartbeats, and its sandboxes `LOST`. Each lost sandbox with an active session is restored on another host from its latest autosave (≤ 30 s of edits lost), and the candidate receives a time credit ([02 §8.8](02_architecture.md)). The Auto Scaling group replaces the instance.
 - **Diagnose:** EC2 status checks; whether it was a Spot interruption (sandbox hosts should never be Spot); the agent's journal in Loki (`{unit="rj-node-agent.service", host="..."}`).
-- **Fix:** usually nothing. If restores are failing, list them with `GET /api/v1/admin/sandboxes?state=LOST`, fix the cause (often no free capacity, or S3 access), and the reconciler retries them.
+- **Fix:** usually nothing. Restores that still wait are new sandboxes in `CREATING` or `HYDRATING` on the operations page. Fix the cause (often no free capacity, or S3 access), and they are tried again.
 - **Afterwards:** if hosts die repeatedly, look for kernel OOMs or disk-full events (§4 DiskFilling).
 
 ### grading-backlog: submissions are waiting

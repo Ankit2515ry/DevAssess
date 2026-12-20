@@ -146,3 +146,27 @@ test('while the files are copied for a submission, a change waits without an err
   await vi.advanceTimersByTimeAsync(1100);
   expect(disk.files['a.txt']).toBe('two');
 });
+
+test('after a move to another computer, the newer text of open files is saved again', async () => {
+  documents.edit('a.txt', 'two');
+  await vi.advanceTimersByTimeAsync(1000);
+  disk.files['b.txt'] = 'same';
+  await documents.open('b.txt');
+  disk.failure = new ApiError(409, 'WORKSPACE_NOT_READY', 'The workspace is moving.');
+  documents.edit('a.txt', 'three'); // typed while nothing could be saved
+  await vi.advanceTimersByTimeAsync(1000);
+  disk.failure = null;
+  disk.writes = [];
+  disk.files['a.txt'] = 'one'; // the backup is older than both
+
+  await documents.saveAgain([
+    { path: 'a.txt', sha256: 'vone' },
+    { path: 'b.txt', sha256: 'vsame' },
+  ]);
+  expect(disk.writes).toEqual(['three']);
+  expect(file()).toMatchObject({ text: 'three', dirty: false, conflict: null, error: null });
+
+  delete disk.files['a.txt']; // it was created after the backup
+  await documents.saveAgain([{ path: 'b.txt', sha256: 'vsame' }]);
+  expect(disk.files['a.txt']).toBe('three');
+});

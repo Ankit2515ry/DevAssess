@@ -6,7 +6,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
-**Current phase: Phase 4 · Multi-stack and resilience** ([09 §4](design/09_roadmap.md)). Order since 2026-12-20: Phase 4, Phase 5, the local parts of 3 and 6, then AWS ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
+**Current phase: Phase 5 · Contests, AI and review** ([09 §4](design/09_roadmap.md)). Phase 4 is finished. Order since 2026-12-20: Phase 4, Phase 5, the local parts of 3 and 6, then AWS ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
 
 ---
 
@@ -263,7 +263,7 @@ Plan: 09 §4. All three steps are built together and tested by hand once, at the
 ## Phase 4 · Multi-stack and resilience
 Plan: 09 §4.
 
-### 4A Python and Node: doing
+### 4A Python and Node: done 2026-12-20
 - **Goal:** solve and submit a challenge in Python Django and in Node Express.
 - **Design:** 03 §6; 04 §2–§7; ADR-031
 - **Build:**
@@ -271,9 +271,28 @@ Plan: 09 §4.
   - test reports of pytest and Node in the node agent and the grading engine;
   - `library-loans` (Django, tests inside the project) and `rate-limiter` (Express, black-box).
 - **Manual test:** solve both in the browser: 20 points for the starter, 100 for a full solution, 0 for code with a syntax error.
+- **Notes:** Passed in the automated tests (images, visible tests in a sandbox, grading) and published in Claude's test copy. **Not yet run by hand or in a browser:** the services on the laptop still had the code of Phase 2, and the two challenges were not published there. Repeat it together with the rest of Phase 4.
 
-### 4B and later: todo
-Live previews; autosave, suspend and resume; warm pools; reset and diff; the operations page. Break into steps after 4A.
+### 4B Live preview: done 2026-12-20
+- **Goal:** see the running program next to the editor, and send single requests to it.
+- **Design:** 03 §11; 06 §6; ADR-032
+- **Build:** tunnel in the node agent; new service `preview-proxy` (8091); the tabs Preview and API tester.
+- **Manual test:** the app of each stack in the preview; a clear message when nothing is running.
+- **Notes:** Tested by hand with Python and Node. This also covers opening both stacks of 4A in the browser.
+
+### 4C Never lose work: done 2026-12-20
+- **Goal:** closing the page, a forgotten tab or a mistake costs no work.
+- **Design:** 03 §12–§13; 02 §8.7; FR-12, FR-13, FR-14; ADR-033
+- **Build:** autosave every 30 s; suspend after 20 idle minutes and resume; start over; one tab controls a session; changes against the starter.
+- **Manual test:** suspend with a limit of one minute, resume, start over, two tabs.
+- **Notes:** Backup, changes, two tabs, submit and start over were tested by hand. Suspend and resume passed in Claude's browser run; the laptop shows no trace of a run by hand (workspace-service was never restarted with the short limit).
+
+### 4D Resilience: done 2026-12-20
+- **Goal:** fast starts, and a session survives the loss of its host.
+- **Design:** 03 §5, §7; 02 §8.8; FR-18, FR-27 (part)
+- **Build:** warm sandboxes; recovery on another node with time credit; the operations page.
+- **Manual test:** one warm sandbox; stop the node agent during a timed session, with a second node on the same computer.
+- **Notes:** Passed in Claude's browser run in a separate copy: warm start 1.9 s, move after 32 s with the work kept and the time credited. **Not yet run by hand:** the laptop has no administrator, and no second node ever reported. The steps are in `dev/README.md` ("The operations page").
 
 ## Phase 5 · Contests, AI and review
 Plan: 09 §4.
@@ -299,7 +318,11 @@ Plan: 09 §4.
 - Grading: keep hidden tests on the grader for 24 hours instead of loading them for each job (04 §12); `challenge.events.v1` with images pulled before the first job; the alert after 3 failed attempts (Phase 3, with monitoring).
 - Phase 3: challenges move to a private repository with new hidden tests (ADR-027); `runsc` and 4 slots for the graders (ADR-029).
 - Phase 3: node agent as root with `chown` and disk quotas (ADR-024); mTLS and port 8483 (ADR-025).
-- Phase 4: live previews in the editor; one tab controls a session (FR-14, `session.takeover`); reset a workspace to the starter files (FR-13); sandbox network for previews (ADR-026); `LOST` and restore after a host fails; suspend idle sandboxes.
+- Practice sessions untouched for 7 days become `ABANDONED` (03 §13).
+- Autosave: include `.git`, so commits of a candidate survive a suspend; submit from the last autosave when a host is lost for good (02 §11).
+- Previews: keep a helper open for several requests (ADR-032).
+- Warm pools: calculate the target from the number of starts (03 §7), with the metrics of Phase 6.
+- Admin actions such as ending a sandbox: ask for a recent sign-in, and write an audit log (06 §3, §13).
 - The Docker tests of the node agent (`SandboxAgentIT`, `StreamIT`) are skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host. The same is true for `GradingEngineIT` and `GraderWorkerIT`.
 - Phase 5: record terminal commands and test runs for the timeline (with `activity-service`).
 
@@ -314,3 +337,5 @@ Plan: 09 §4.
 - [ADR-029](design/10_decisions.md#adr-029--one-grading-job-at-a-time-on-the-laptop): one grading job at a time on the laptop
 - [ADR-030](design/10_decisions.md#adr-030--idempotency-keys-in-postgresql-only): idempotency keys in PostgreSQL only
 - [ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last): everything on the laptop first, AWS last
+- [ADR-032](design/10_decisions.md#adr-032--previews-through-a-tunnel-sandboxes-stay-without-a-network): previews through a tunnel, sandboxes stay without a network
+- [ADR-033](design/10_decisions.md#adr-033--a-workspace-continues-in-a-new-sandbox): a workspace continues in a new sandbox

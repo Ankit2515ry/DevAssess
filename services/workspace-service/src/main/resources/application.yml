@@ -34,6 +34,7 @@ spring:
 devassess:
   agent-secret: ${AGENT_SECRET}
   stream-url: ws://localhost:8090/v1/stream    # stream-gateway, as the browser reaches it
+  preview-url: "http://{token}.preview.localhost:8091/"    # preview-proxy; browsers send *.localhost to this computer
 ---
 # With Eureka and the Config Server on this computer
 spring:

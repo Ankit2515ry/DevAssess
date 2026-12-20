@@ -34,14 +34,19 @@ class SessionController {
             @NotBlank @Pattern(regexp = "[a-z0-9-]{1,60}@[0-9]{1,4}") String stackProfile, SessionMode mode) {
     }
 
-    /** @param serverTime lets the page show the right remaining time, even if its clock is wrong */
+    /**
+     * @param timeCreditSeconds already part of deadlineAt
+     * @param clockStopped the workspace is moved to another host, and this time does not count
+     * @param serverTime lets the page show the right remaining time, even if its clock is wrong
+     */
     record SessionResponse(UUID id, SessionStatus status, String failureReason, SessionMode mode,
             String challengeSlug, String stackProfile, Instant createdAt, Instant startedAt, Instant deadlineAt,
-            Instant endedAt, Instant serverTime) {
+            Instant endedAt, int timeCreditSeconds, boolean clockStopped, Instant serverTime) {
 
         static SessionResponse of(Session s) {
             return new SessionResponse(s.id(), s.status(), s.failureReason(), s.mode(), s.challengeSlug(),
-                    s.stackProfile(), s.createdAt(), s.startedAt(), s.deadlineAt(), s.endedAt(), Instant.now());
+                    s.stackProfile(), s.createdAt(), s.startedAt(), s.deadlineAt(), s.endedAt(),
+                    s.timeCreditSeconds(), s.sandboxLostAt() != null, Instant.now());
         }
     }
 

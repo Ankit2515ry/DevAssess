@@ -2,7 +2,9 @@ package dev.devassess.assessment.infra.messaging;
 
 import dev.devassess.assessment.app.SessionService;
 import dev.devassess.platform.events.SandboxFailedV1;
+import dev.devassess.platform.events.SandboxLostV1;
 import dev.devassess.platform.events.SandboxReadyV1;
+import dev.devassess.platform.events.SandboxRestoredV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.kafka.EventReader;
 import dev.devassess.platform.outbox.ProcessedEvents;
@@ -32,6 +34,14 @@ class SandboxEventsListener {
         }
         switch (event.type()) {
             case "SandboxReady" -> sessions.sandboxReady(reader.data(event, SandboxReadyV1.class).sessionId());
+            case "SandboxLost" -> {
+                SandboxLostV1 lost = reader.data(event, SandboxLostV1.class);
+                sessions.sandboxLost(lost.sessionId(), lost.lostAt());
+            }
+            case "SandboxRestored" -> {
+                SandboxRestoredV1 restored = reader.data(event, SandboxRestoredV1.class);
+                sessions.sandboxRestored(restored.sessionId(), restored.downtimeSeconds());
+            }
             case "SandboxFailed" -> {
                 SandboxFailedV1 failed = reader.data(event, SandboxFailedV1.class);
                 sessions.fail(failed.sessionId(), failed.reason());

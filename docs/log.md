@@ -55,3 +55,18 @@
 - **What broke:** two snapshots of one workspace at the same moment disturbed each other. A lock per workspace fixed it. Only the live run showed it.
 - **Also done:** sign-in with real GitHub, open since batch 1A.
 - **Still open by hand:** the timer, the same key twice, and Kafka stopped during a submit. They passed in the automated tests and in Claude's live run.
+
+## 2026-12-20 · Batch 4A: Python and Node
+- **Built:** sandbox images for Django and Express, support for their test reports, and the challenges `library-loans` and `rate-limiter`.
+- **Learned:** the clean room doesn't care about the language; a stack is an image plus a few commands. HTTP tests grade any language. "Read, then write" loses updates when requests overlap, like `x = x + 1` in two threads. One atomic step (`increment`) is needed.
+- **Failure cases (automated tests):** a syntax error gives a build error, a changed `pytest.ini` or `conftest.py` is ignored, and a faked pytest report is noticed by the canary.
+- **What broke:** Node names the class `test` for almost every test. Ids now use the file name.
+- **Changed plan:** everything on the laptop first, AWS last (ADR-031).
+- **Still open by hand:** both challenges in the browser.
+
+## 2026-12-20 · Batches 4B–4D: preview, backups, resilience, end of Phase 4
+- **Built:** live previews and an API tester (new service `preview-proxy`), a backup of changed files every 30 seconds, suspend and resume, start over, one tab per session, a view of all changes, warm sandboxes, recovery from a lost host, and the operations page.
+- **Learned:** a container without any network can still show a web page: the agent starts a helper inside it and talks through its input and output, like `ssh -W`. The preview has its own address, so for the browser it is another website and cannot read our cookies.
+- **Failure cases:** with nothing running, the preview says so. A request without its header gives 400. A second tab takes over, and the first one offers to take control back.
+- **What broke:** the health check of `preview-proxy` answered 404, because its own "every path" rule came first. Timed sessions had an "End session" button that the server always refused.
+- **Still open:** suspend, the operations page and the loss of a host were tested only by Claude in a separate copy.

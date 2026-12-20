@@ -116,3 +116,18 @@ test('nothing happens after stop', async () => {
   expect(messages).toEqual([]);
   expect(tickets).toBe(1);
 });
+
+test('a tab that lost the session waits until the user wants it back', async () => {
+  socket().receive({ type: 'ready' });
+  socket().onclose?.({ code: 4409 });
+  expect(client.status).toBe('taken');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(FakeSocket.all).toHaveLength(1);
+
+  client.takeBack();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(FakeSocket.all).toHaveLength(2);
+  socket().onopen?.();
+  socket().receive({ type: 'ready' });
+  expect(client.status).toBe('open');
+});

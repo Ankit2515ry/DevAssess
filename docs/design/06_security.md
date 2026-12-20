@@ -117,7 +117,7 @@ An attacker must break **every** layer to reach something valuable:
 
 1. **gVisor**: their system calls hit a user-space kernel. Linux kernel exploits mostly don't apply.
 2. **Container hardening**: non-root, no capabilities, `no-new-privileges`, read-only root filesystem, resource limits ([03 §14](03_sandbox_runtime.md)).
-3. **No network**: internal bridge, no route, no DNS to the outside, inter-container traffic off, host input dropped ([03 §15](03_sandbox_runtime.md)).
+3. **No network**: containers have only their own `localhost`. Previews use a tunnel through `docker exec` ([ADR-032](10_decisions.md)).
 4. **A host with nothing on it**: single-purpose sandbox host, no SSH, IAM role limited to one bucket prefix family, no database credentials, no hidden tests.
 5. **Detection**: unusual system call patterns in gVisor logs, unexpected outbound connection attempts (VPC flow logs), CPU anomalies, and the regression suite proving the layers still hold.
 
@@ -155,7 +155,7 @@ On a different registrable domain, all of that is cross-site and blocked by defa
 
 **Rule 2: capability URLs, not cookies.** Each preview gets a random 128-bit token as its subdomain: `k3x9…f2.preview.devassess-usercontent.example`.
 
-- The token *is* the permission. It expires with the session and can be revoked by deleting `preview:{token}` in Redis.
+- The token *is* the permission. It stops working when its sandbox ends, after 12 hours at the latest, and can be revoked by deleting `preview:{token}` in Redis.
 - No cookie is needed, so previews work in Safari and Firefox, which block third-party cookies inside iframes. The research's cookie-based design would break there.
 
 **Rule 3: tight headers and a tight proxy.**
@@ -163,7 +163,8 @@ On a different registrable domain, all of that is cross-site and blocked by defa
 | Header / rule | Value | Why |
 |---|---|---|
 | `Content-Security-Policy` | `frame-ancestors https://app.devassess.example` | only our IDE may frame a preview |
-| `Referrer-Policy` | `no-referrer` | the capability URL does not leak to sites the app links to |
+| `Referrer-Policy` | `same-origin` | the capability URL does not leak to sites the app links to. With `no-referrer`, browsers send `Origin: null` with forms, and Django refuses them |
+| `Set-Cookie` of the app | without `Domain` | a cookie stays with one preview |
 | `X-Robots-Tag` | `noindex, nofollow` | previews never appear in search engines |
 | Port check | only the port registered for the token | no scanning of other ports in the container |
 | Hop-by-hop headers | stripped | standard proxy hygiene |

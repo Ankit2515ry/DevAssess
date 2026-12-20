@@ -4,10 +4,12 @@ import dev.devassess.platform.web.ApiException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -59,15 +61,44 @@ public class AgentClient {
                 .retrieve().body(Created.class)).containerId();
     }
 
-    public void hydrate(String agentUrl, UUID sandbox, String starterKey, String sha256) {
+    /** @param manifestKey the autosave to continue with, or null */
+    public record Hydrate(String starterKey, String sha256, UUID sessionId, String manifestKey, Instant savedAt) {
+    }
+
+    /** @param manifestKey null if the candidate has not changed anything */
+    public record Saved(String manifestKey, Instant savedAt) {
+    }
+
+    /** @param change NEW, MODIFIED or DELETED */
+    public record Difference(String path, String change) {
+    }
+
+    public void hydrate(String agentUrl, UUID sandbox, Hydrate files) {
         call(() -> http.post().uri(uri(agentUrl, sandbox.toString(), "hydrate"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("starterKey", starterKey, "sha256", sha256))
+                .body(files)
                 .retrieve().toBodilessEntity());
     }
 
     public void destroy(String agentUrl, UUID sandbox) {
         call(() -> http.delete().uri(uri(agentUrl, sandbox.toString())).retrieve().toBodilessEntity());
+    }
+
+    /** Stops all programs of the sandbox and stores its files. Remove the sandbox afterwards. */
+    public Saved autosave(String agentUrl, UUID sandbox, UUID sessionId) {
+        return call(() -> http.post().uri(uri(agentUrl, sandbox.toString(), "autosaves"))
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("sessionId", sessionId))
+                .retrieve().body(Saved.class));
+    }
+
+    public List<Difference> changes(String agentUrl, UUID sandbox) {
+        return call(() -> http.get().uri(uri(agentUrl, sandbox.toString(), "changes")).retrieve()
+                .body(new ParameterizedTypeReference<List<Difference>>() { }));
+    }
+
+    /** A file as it was in the beginning. */
+    public byte[] starterFile(String agentUrl, UUID sandbox, String path) {
+        return call(() -> http.get().uri(file(agentUrl, sandbox, "starter", path)).retrieve().body(byte[].class));
     }
 
     public Tree tree(String agentUrl, UUID sandbox) {
@@ -116,7 +147,11 @@ public class AgentClient {
     }
 
     private static URI file(String agentUrl, UUID sandbox, String path) {
-        return UriComponentsBuilder.fromUriString(agentUrl).pathSegment("v1", "sandboxes", sandbox.toString(), "files")
+        return file(agentUrl, sandbox, "files", path);
+    }
+
+    private static URI file(String agentUrl, UUID sandbox, String kind, String path) {
+        return UriComponentsBuilder.fromUriString(agentUrl).pathSegment("v1", "sandboxes", sandbox.toString(), kind)
                 .pathSegment(path.split("/")).encode().build().toUri();
     }
 

@@ -25,5 +25,6 @@
         <module>submission-service</module>
         <module>edge-gateway</module>
         <module>stream-gateway</module>
+        <module>preview-proxy</module>
     </modules>
 </project>

@@ -1,5 +1,6 @@
 package dev.devassess.workspace.infra.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -65,6 +66,19 @@ public class NodeStore {
     public void release(String id, int mb) {
         jdbc.sql("UPDATE nodes SET reserved_mb = greatest(reserved_mb - :mb, 0) WHERE id = :id")
                 .param("id", id).param("mb", mb).update();
+    }
+
+    /** @param state ACTIVE, DRAINING or DOWN */
+    public record Node(String id, String az, String state, int capacityMb, int reservedMb, Integer usedMb,
+            Instant lastHeartbeatAt) {
+    }
+
+    public List<Node> list() {
+        return jdbc.sql("SELECT * FROM nodes ORDER BY id").query(Node.class).list();
+    }
+
+    public Optional<Node> find(String id) {
+        return jdbc.sql("SELECT * FROM nodes WHERE id = :id").param("id", id).query(Node.class).optional();
     }
 
     public Optional<String> agentUrl(String id) {

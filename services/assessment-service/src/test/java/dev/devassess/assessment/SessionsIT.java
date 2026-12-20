@@ -8,7 +8,9 @@ import com.sun.net.httpserver.HttpServer;
 import dev.devassess.assessment.app.SessionService;
 import dev.devassess.platform.events.EventEnvelope;
 import dev.devassess.platform.events.SandboxFailedV1;
+import dev.devassess.platform.events.SandboxLostV1;
 import dev.devassess.platform.events.SandboxReadyV1;
+import dev.devassess.platform.events.SandboxRestoredV1;
 import dev.devassess.platform.events.SubmissionAcceptedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.test.KafkaTestContainer;
@@ -205,6 +207,38 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
         event(id, "SessionCompleted");
         assertThat(count(id, "SessionExpired")).isEqualTo(1);
         assertThat(count(id, "SessionCompleted")).isEqualTo(1);
+    }
+
+    @Test
+    void lostWorkspaceStopsTheClockAndGivesTheTimeBack() {
+        UUID id = startTimed();
+        Instant deadline = Instant.parse(get(id).get("deadlineAt").asString());
+        send(id, sandboxEvent("SandboxLost", id, new SandboxLostV1(id, UUID.randomUUID(), Instant.now().minusSeconds(30))));
+        await().atMost(Duration.ofSeconds(20)).until(() -> get(id).get("clockStopped").asBoolean());
+
+        // The old deadline passes while nobody can work
+        jdbc.sql("UPDATE sessions SET deadline_at = now() - interval '20 seconds' WHERE id = :id").param("id", id).update();
+        service.expireSessions();
+        assertThat(get(id).get("status").asString()).isEqualTo("ACTIVE");
+        jdbc.sql("UPDATE sessions SET deadline_at = :d WHERE id = :id").param("id", id)
+                .param("d", deadline.atOffset(java.time.ZoneOffset.UTC)).update();
+
+        EventEnvelope<?> restored = sandboxEvent("SandboxRestored", id,
+                new SandboxRestoredV1(id, UUID.randomUUID(), 75));
+        send(id, restored);
+        send(id, restored);   // the same event twice gives the time only once
+        await().atMost(Duration.ofSeconds(20)).until(() -> !get(id).get("clockStopped").asBoolean());
+        await().during(Duration.ofSeconds(2)).until(() -> get(id).get("timeCreditSeconds").asInt() == 75);
+        assertThat(Instant.parse(get(id).get("deadlineAt").asString())).isEqualTo(deadline.plusSeconds(75));
+    }
+
+    @Test
+    void sessionThatCannotBeMovedStillEnds() {
+        UUID id = startTimed();
+        jdbc.sql("UPDATE sessions SET deadline_at = now() - interval '1 minute',"
+                + " sandbox_lost_at = now() - interval '16 minutes' WHERE id = :id").param("id", id).update();
+        service.expireSessions();
+        awaitStatus(id, "EXPIRING");
     }
 
     @Test

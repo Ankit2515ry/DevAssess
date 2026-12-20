@@ -9,6 +9,9 @@ export interface User {
   roles: string[];
 }
 
+/** Only decides what we show. The server checks the role again for every request. */
+export const isAdmin = (user: User) => user.roles.includes('ADMIN');
+
 /** The gateway answers this with a redirect, so it needs a normal link, not a router link. */
 export const SIGN_IN_URL = '/oauth2/authorization/rj';
 

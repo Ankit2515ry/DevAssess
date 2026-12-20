@@ -73,6 +73,30 @@ public class SubmissionStore {
                 """).param("session", sessionId).param("user", userId).query(ROWS).list();
     }
 
+    /**
+     * @param snapshotting their files are being packed
+     * @param oldestSeconds how long the oldest unfinished submission has waited; null if there is none
+     * @param gradedLastHour including rejected ones
+     * @param failedLastDay not graded because of a problem on our side
+     */
+    public record Queue(int snapshotting, int queued, int running, Long oldestSeconds, int gradedLastHour,
+            int failedLastDay) {
+    }
+
+    public Queue queue() {
+        return jdbc.sql("""
+                SELECT count(*) FILTER (WHERE status = 'SNAPSHOTTING') AS snapshotting,
+                       count(*) FILTER (WHERE status = 'QUEUED') AS queued,
+                       count(*) FILTER (WHERE status = 'RUNNING') AS running,
+                       cast(extract(epoch FROM now() - min(submitted_at)
+                            FILTER (WHERE status IN ('SNAPSHOTTING','QUEUED','RUNNING'))) AS bigint) AS oldest_seconds,
+                       count(*) FILTER (WHERE graded_at > now() - interval '1 hour') AS graded_last_hour,
+                       count(*) FILTER (WHERE status = 'FAILED' AND submitted_at > now() - interval '1 day')
+                            AS failed_last_day
+                FROM submissions
+                """).query(Queue.class).single();
+    }
+
     public int countUnfinished(UUID sessionId) {
         return jdbc.sql("""
                 SELECT count(*) FROM submissions

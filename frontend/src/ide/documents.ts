@@ -133,6 +133,29 @@ export class Documents {
     return this.changedOnDisk([...this.files.keys()], hashes);
   }
 
+  /**
+   * The workspace was moved to another computer, with files that can be 30 seconds old. What is
+   * open here is newer, so we save it again instead of asking about every file.
+   */
+  async saveAgain(tree: { path: string; sha256: string | null }[]) {
+    const hashes = new Map(tree.map((entry) => [entry.path, entry.sha256]));
+    await Promise.all(
+      [...this.files.values()].map(async (file) => {
+        if (file.view.state !== 'ready') {
+          return;
+        }
+        clearTimeout(file.timer);
+        await file.save;
+        const onDisk = hashes.get(file.view.path) ?? null;
+        if (onDisk !== file.version || file.view.dirty) {
+          file.version = onDisk;
+          this.update(file, { dirty: true, conflict: null, error: null });
+          await this.flush(file.view.path);
+        }
+      }),
+    );
+  }
+
   async keepMine(path: string) {
     const file = this.files.get(path);
     if (file?.view.conflict) {

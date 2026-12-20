@@ -1,5 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { ApiError } from '../api/http';
 import { USER_KEY } from '../api/queryClient';
@@ -7,20 +17,26 @@ import { fetchChallenge, fetchTicket } from '../catalog/api';
 import { ErrorBox } from '../components/ErrorBox';
 import { Markdown } from '../components/Markdown';
 import { Results } from '../results/Results';
-import { createStreamTicket, type Session } from '../session/api';
+import { createStreamTicket, fetchWorkspace, type Session, type Workspace } from '../session/api';
 import { Documents } from './documents';
-import { fileApi, matches } from './files';
+import { fileApi, matches, type FileApi } from './files';
 import { FileTree } from './FileTree';
+import { PreviewPanel } from './PreviewPanel';
 import { StreamClient } from './stream';
 import { TestPanel } from './TestPanel';
 import { useTests } from './tests';
 
+const ChangesPanel = lazy(() => import('./ChangesPanel'));
 const EditorPane = lazy(() => import('./EditorPane'));
 const TerminalView = lazy(() => import('./TerminalView'));
 const MAX_TERMINALS = 4;
 
 interface Props {
   session: Session;
+  workspace: Workspace;
+  /** The workspace is not usable for a moment, but it comes back, and this page stays. */
+  moving: boolean;
+  onReset: () => void;
   ending: boolean;
   onEnd: () => void;
   submitting: boolean;
@@ -30,7 +46,7 @@ interface Props {
   countdown?: (saveAll: () => Promise<void>) => ReactNode;
 }
 
-export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }: Props) {
+export function Ide({ session, workspace, moving, onReset, ending, onEnd, submitting, onSubmit, countdown }: Props) {
   const { id } = session;
   const queryClient = useQueryClient();
   const treeKey = useMemo(() => ['tree', id], [id]);
@@ -49,10 +65,13 @@ export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }:
             queryClient.setQueryData(USER_KEY, null);
           } else {
             void queryClient.invalidateQueries({ queryKey: ['session', id] });
+            void queryClient.invalidateQueries({ queryKey: ['workspace', id] });
           }
         },
       ),
   );
+  const sandbox = useRef(workspace.sandboxId); // where the open files were loaded from
+  const [seenMove, setSeenMove] = useState<string | null>(null);
   const files = useSyncExternalStore(documents.subscribe, documents.getSnapshot);
   const status = useSyncExternalStore(stream.onStatus, () => stream.status);
   const [active, setActive] = useState<string | null>(null);
@@ -97,10 +116,13 @@ export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }:
         void documents.changedOnDisk(message.paths, message.hashes);
       } else if (message.type === 'ready') {
         // Messages may have been lost while we were not connected
-        void api.tree().then(
-          (found) => {
+        void Promise.all([fetchWorkspace(id), api.tree()]).then(
+          ([now, found]) => {
+            queryClient.setQueryData(['workspace', id], now);
             queryClient.setQueryData(treeKey, found);
-            return documents.recheck(found.entries);
+            const moved = now.sandboxId !== sandbox.current;
+            sandbox.current = now.sandboxId;
+            return moved ? documents.saveAgain(found.entries) : documents.recheck(found.entries);
           },
           () => {},
         );
@@ -111,7 +133,7 @@ export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }:
       unsubscribe();
       stream.stop();
     };
-  }, [stream, documents, api, queryClient, treeKey, refreshTree]);
+  }, [stream, documents, api, queryClient, treeKey, refreshTree, id]);
 
   useEffect(() => {
     const saveNow = () => void documents.flushAll();
@@ -147,8 +169,9 @@ export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }:
         <h1>{challenge.data?.title ?? session.challengeSlug}</h1>
         <span role="status" className="saved">
           {saveState(files)}
+          {workspace.savedAt && <small title="Every 30 seconds, your work is also copied to a safe place"> · backup {time(workspace.savedAt)}</small>}
         </span>
-        {status !== 'open' && (
+        {(status === 'connecting' || status === 'reconnecting') && (
           <span role="status" className="offline">
             {status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
           </span>
@@ -159,19 +182,61 @@ export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }:
         </button>
         <button
           type="button"
-          disabled={ending || submitting}
+          disabled={ending || submitting || moving}
           onClick={() => {
-            const question = timed
-              ? 'End this session WITHOUT submitting? You get no score, and all your changes will be deleted.'
-              : 'End this session? The workspace and all your changes will be deleted. Your results stay.';
-            if (window.confirm(question)) {
-              onEnd();
+            if (window.confirm('Go back to the starter files? ALL your changes in this session will be deleted.')) {
+              onReset();
             }
           }}
         >
-          {ending ? 'Ending…' : 'End session'}
+          Start over
         </button>
+        {!timed && ( // a timed session ends with its one submission
+          <button
+            type="button"
+            disabled={ending || submitting}
+            onClick={() => {
+              if (window.confirm('End this session? The workspace and all your changes will be deleted. Your results stay.')) {
+                onEnd();
+              }
+            }}
+          >
+            {ending ? 'Ending…' : 'End session'}
+          </button>
+        )}
       </div>
+      {workspace.movedAt && workspace.movedAt !== seenMove && !moving && (
+        <p role="status" className="conflict">
+          <span>
+            Your workspace moved to another computer, because the old one failed.{' '}
+            {workspace.movedSavedAt
+              ? `Files that were not open here are from ${time(workspace.movedSavedAt)}.`
+              : 'Files that were not open here are the starter files.'}
+            {timed && ' You got the lost time back.'} Programs in the terminals have to be started again.
+          </span>
+          <button type="button" onClick={() => setSeenMove(workspace.movedAt)}>
+            OK
+          </button>
+        </p>
+      )}
+      {moving && (
+        <Cover>
+          <h2>Moving your workspace</h2>
+          <p>
+            The computer that ran it has a problem. Your work is saved and comes back in a moment.
+            {timed && ' The clock stands still.'}
+          </p>
+        </Cover>
+      )}
+      {!moving && status === 'taken' && (
+        <Cover>
+          <h2>This session is open in another tab</h2>
+          <p>Only one tab at a time can work on it.</p>
+          <button type="button" className="primary" onClick={() => stream.takeBack()}>
+            Use this tab
+          </button>
+        </Cover>
+      )}
       <Group orientation="vertical" className="panels" {...rows}>
         <Panel id="top" defaultSize="65%" minSize="20%">
           <Group orientation="horizontal" {...columns}>
@@ -230,28 +295,54 @@ export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }:
         </Panel>
         <Separator className="separator" />
         <Panel id="bottom" defaultSize="35%" minSize="10%">
-          <BottomPanel stream={stream} sessionId={id} tests={tests} submitted={submitted} />
+          <BottomPanel
+            stream={stream}
+            session={session}
+            sandboxId={workspace.sandboxId}
+            api={api}
+            saveAll={saveAll}
+            tests={tests}
+            submitted={submitted}
+          />
         </Panel>
       </Group>
     </div>
   );
 }
 
+/** Covers the editor while it cannot be used. */
+function Cover({ children }: { children: ReactNode }) {
+  return (
+    <div className="cover">
+      <div role="alert">{children}</div>
+    </div>
+  );
+}
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString();
+
 function BottomPanel({
   stream,
-  sessionId,
+  session,
+  sandboxId,
+  api,
+  saveAll,
   tests,
   submitted,
 }: {
   stream: StreamClient;
-  sessionId: string;
+  session: Session;
+  sandboxId: string;
+  api: FileApi;
+  saveAll: () => Promise<void>;
   tests: ReturnType<typeof useTests>;
   /** Changes with every click on "Submit": then the results are shown. */
   submitted: number;
 }) {
+  const sessionId = session.id;
   const key = `terminals-${sessionId}`;
   const [terminals, setTerminals] = useState<number[]>(() => readTerminals(key));
-  const [shown, setShown] = useState<number | 'tests' | 'results'>(terminals[0] ?? 'tests');
+  const [shown, setShown] = useState<number | 'tests' | 'results' | 'preview' | 'changes'>(terminals[0] ?? 'tests');
   useEffect(() => {
     if (submitted > 0) {
       setShown('results');
@@ -289,6 +380,16 @@ function BottomPanel({
             Results
           </button>
         </span>
+        <span className={shown === 'changes' ? 'tab selected' : 'tab'}>
+          <button type="button" role="tab" aria-selected={shown === 'changes'} onClick={() => setShown('changes')}>
+            Changes
+          </button>
+        </span>
+        <span className={shown === 'preview' ? 'tab selected' : 'tab'}>
+          <button type="button" role="tab" aria-selected={shown === 'preview'} onClick={() => setShown('preview')}>
+            Preview
+          </button>
+        </span>
         {terminals.map((number) => (
           <span key={number} className={shown === number ? 'tab selected' : 'tab'}>
             <button type="button" role="tab" aria-selected={shown === number} onClick={() => setShown(number)}>
@@ -312,6 +413,17 @@ function BottomPanel({
             <Results sessionId={sessionId} />
           </div>
         )}
+        {shown === 'changes' && (
+          <Suspense fallback={<p className="hint">Comparing…</p>}>
+            <ChangesPanel sessionId={sessionId} api={api} saveAll={saveAll} />
+          </Suspense>
+        )}
+        <PreviewPanel
+          sessionId={sessionId}
+          sandboxId={sandboxId}
+          stackProfile={session.stackProfile}
+          visible={shown === 'preview'}
+        />
         <Suspense fallback={null}>
           {terminals.map((number) => (
             <TerminalView key={number} stream={stream} termId={number} visible={shown === number} />

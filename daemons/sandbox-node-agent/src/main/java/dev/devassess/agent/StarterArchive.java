@@ -16,6 +16,19 @@ final class StarterArchive {
     private StarterArchive() {
     }
 
+    /** @return one file of the archive, or null */
+    static byte[] read(byte[] archive, String path) throws IOException {
+        try (var tar = new TarArchiveInputStream(new ZstdInputStream(new ByteArrayInputStream(archive)))) {
+            TarArchiveEntry entry;
+            while ((entry = tar.getNextEntry()) != null) {
+                if (entry.isFile() && entry.getName().replaceFirst("^\\./", "").equals(path)) {
+                    return tar.readNBytes(WorkspaceFiles.MAX_FILE_BYTES);
+                }
+            }
+        }
+        return null;
+    }
+
     static void unpack(byte[] archive, UUID sandbox, WorkspaceFiles files) throws IOException {
         try (var tar = new TarArchiveInputStream(new ZstdInputStream(new ByteArrayInputStream(archive)))) {
             long total = 0;

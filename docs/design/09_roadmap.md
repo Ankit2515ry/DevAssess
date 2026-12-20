@@ -206,12 +206,12 @@ With a start on Monday 4 January 2027, the MVP demo falls in early March and the
 
 **Build:**
 - [x] `python-django@1` and `node-express@1` stack profiles, with one challenge each ([03 §6](03_sandbox_runtime.md)).
-- [ ] `preview-proxy` on the separate preview domain ([03 §11](03_sandbox_runtime.md), [06 §6](06_security.md)).
-- [ ] Warm pools per profile, single-use ([03 §7](03_sandbox_runtime.md)).
-- [ ] Autosave every 30 s, content-addressed; restore on another host; idle suspend and resume ([03 §12–§13](03_sandbox_runtime.md)).
-- [ ] Host-failure recovery with time credits ([02 §8.8](02_architecture.md)); reconciliation of orphans ([03 §5](03_sandbox_runtime.md)).
-- [ ] Reset to starter, single controlling tab, diff against starter.
-- [ ] A first operations console page: nodes, sandboxes, warm pools, grading queue.
+- [x] `preview-proxy` on separate preview addresses, with the tunnel of [ADR-032](10_decisions.md) ([03 §11](03_sandbox_runtime.md), [06 §6](06_security.md)).
+- [x] Warm pools per profile, single-use ([03 §7](03_sandbox_runtime.md)).
+- [x] Autosave every 30 s, content-addressed; restore on another host; idle suspend and resume ([03 §12–§13](03_sandbox_runtime.md)).
+- [x] Host-failure recovery with time credits ([02 §8.8](02_architecture.md)); reconciliation of orphans ([03 §5](03_sandbox_runtime.md)).
+- [x] Reset to starter, single controlling tab, diff against starter.
+- [x] A first operations console page: nodes, sandboxes, warm pools, grading queue.
 
 **Notes to re-read:** [Docker](../NOTES/leacture/22_docker.md) §6, §11, §19 · [Microservices](../NOTES/leacture/26_microservices.md) §13 · [Linux](../NOTES/leacture/28_linux.md) §14, §15, §20 · [Core Java](../NOTES/leacture/01_core_java.md) §56 (`equals` and `hashCode`), §83–§84 (streams).
 
