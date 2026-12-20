@@ -132,6 +132,18 @@ They are `leaderboard-service` (8085) and `notification-service` (8088), and nee
 
 `docker compose down` empties Kafka. A contest that was created while the two services were stopped is then unknown to them, so create a new one.
 
+## Reviews
+
+Timed sessions and contests can be recorded, so that an administrator can replay them. This needs one more service (8086, about 250 MB), which stores the recordings in MongoDB:
+
+```bash
+dev/services.sh start review
+```
+
+- Start it **before** the session. Without it, sessions work as usual. The page keeps some minutes of events, and after that the recording has a gap.
+- **Administration > Reviews** lists the recorded sessions. **Grade again** repeats the grading after a correction of hidden tests. **Audit log** shows who looked at what.
+- `dev/services.sh stop review` stops it.
+
 ## The operations page
 
 Administrators see the computers, sandboxes, warm sandboxes and the grading queue under **Operations** in the menu of their name. `dev/make-admin.sh` lists the users; `dev/make-admin.sh USER_ID` makes one an administrator, and `dev/make-admin.sh USER_ID remove` takes the role away. Sign out and in again afterwards.

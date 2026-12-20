@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { ErrorBox } from '../components/ErrorBox';
+import { AdminNav } from '../review/AdminNav';
 import {
   fetchNodes,
   fetchPools,
@@ -36,6 +37,7 @@ export default function AdminPage() {
 
   return (
     <div className="admin">
+      <AdminNav />
       <h1>Operations</h1>
       {error && (
         <p role="alert" className="error">

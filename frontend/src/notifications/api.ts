@@ -49,6 +49,18 @@ export function describe({ type, data }: Pick<Notification, 'type' | 'data'>): {
         text: `Your submission is graded: ${data.score} of ${data.maxScore} points.`,
         to: `/sessions/${data.sessionId}`,
       };
+    case 'RESULT_CHANGED':
+      return {
+        text: `Your submission was graded again: ${data.score} instead of ${data.scoreBefore} of ${data.maxScore} points.`,
+        to: `/sessions/${data.sessionId}`,
+      };
+    case 'CONTEST_RESULT_CHANGED':
+      return {
+        text:
+          `${data.contestTitle}: submissions were graded again. You are now in place ${data.rank} of ` +
+          `${data.participants} with ${data.points} points. Before, it was place ${data.rankBefore}.`,
+        to: contest,
+      };
     case 'CONTEST_STARTING':
       return { text: `${data.contestTitle} starts at ${clockTime(data.startsAt!)}.`, to: contest };
     case 'CONTEST_CANCELLED':

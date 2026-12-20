@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event SubmissionRegraded, version 1",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sessionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "challengeVersionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "enum": [
+        "MANUAL",
+        "FINAL"
+      ]
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "scoreBefore": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "score": {
+      "type": "number"
+    },
+    "maxScore": {
+      "type": "number"
+    },
+    "integrityReview": {
+      "type": "boolean"
+    },
+    "gradedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "contestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "submissionId",
+    "sessionId",
+    "userId",
+    "challengeVersionId",
+    "kind",
+    "attempt",
+    "score",
+    "maxScore",
+    "integrityReview",
+    "gradedAt"
+  ]
+}

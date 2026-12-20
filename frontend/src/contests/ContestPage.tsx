@@ -5,11 +5,15 @@ import { ApiError } from '../api/http';
 import { isAdmin, useUser } from '../auth/user';
 import { STACKS } from '../catalog/api';
 import { ErrorBox } from '../components/ErrorBox';
+import { RulesDialog } from '../components/RulesDialog';
 import { startSession } from '../session/api';
 import { cancelContest, contestKey, fetchContest, register, type Contest, type ContestProblem } from './api';
 import { people } from './ContestsPage';
 import { Ranking } from './Ranking';
 import { minutesBetween, phaseOf, remaining, useServerNow, when } from './time';
+
+/** Who agreed to the rules of which contest, until the page is loaded again. */
+const accepted = new Set<string>();
 
 export function ContestPage() {
   const slug = useParams().slug!;
@@ -92,7 +96,13 @@ export function ContestPage() {
             Ends in <Clock ms={Date.parse(contest.endsAt) - now} label="Remaining time" />
           </span>
           {!contest.registered && <span>You can only watch: registration was open until the start.</span>}
+          {admin && <Link to={`/admin/reviews?contest=${contest.slug}`}>Review the sessions</Link>}
         </div>
+      )}
+      {phase === 'OVER' && admin && (
+        <p>
+          <Link to={`/admin/reviews?contest=${contest.slug}`}>Review the sessions</Link>
+        </p>
       )}
       {error && (
         <p role="alert" className="error">
@@ -110,6 +120,7 @@ export function ContestPage() {
                 problem={problem}
                 contest={contest}
                 canWork={phase === 'RUNNING' && contest.registered}
+                agreement={`${user?.id} ${contest.id}`}
               />
             ))}
           </ul>
@@ -145,16 +156,31 @@ function Rules({ contest }: { contest: Contest }) {
             see your own results.
           </li>
         )}
+        <li>
+          Your work in the editor and in the terminals is recorded, so that a person can review it. You see the details
+          before you open your first problem.
+        </li>
         <li>At the end, the files in your open workspaces are submitted automatically.</li>
       </ul>
     </section>
   );
 }
 
-function Problem({ problem, contest, canWork }: { problem: ContestProblem; contest: Contest; canWork: boolean }) {
+function Problem({
+  problem,
+  contest,
+  canWork,
+  agreement,
+}: {
+  problem: ContestProblem;
+  contest: Contest;
+  canWork: boolean;
+  agreement: string;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [stack, setStack] = useState(problem.stacks[0]!);
+  const [rules, setRules] = useState(false);
   // After a lost answer, the same click must not start a second session
   const keys = useRef(new Map<string, string>());
   const start = useMutation({
@@ -197,12 +223,32 @@ function Problem({ problem, contest, canWork }: { problem: ContestProblem; conte
                   ))}
                 </select>
               </label>
-              <button type="button" className="primary" disabled={start.isPending} onClick={() => start.mutate()}>
+              <button
+                type="button"
+                className="primary"
+                disabled={start.isPending}
+                onClick={() => (accepted.has(agreement) ? start.mutate() : setRules(true))}
+              >
                 {start.isPending ? 'Opening…' : 'Open'}
               </button>
             </>
           )}
         </div>
+      )}
+      {rules && (
+        <RulesDialog
+          title="Rules of the contest"
+          accept="I agree, open the problem"
+          onCancel={() => setRules(false)}
+          onAccept={() => {
+            accepted.add(agreement);
+            setRules(false);
+            start.mutate();
+          }}
+        >
+          <li>You can submit as often as you want. For each problem, your best result counts.</li>
+          <li>At the end of the contest, the files in your open workspaces are submitted automatically.</li>
+        </RulesDialog>
       )}
       {start.isError && (
         <p role="alert" className="error">

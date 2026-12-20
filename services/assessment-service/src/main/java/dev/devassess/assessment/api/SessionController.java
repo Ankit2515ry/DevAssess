@@ -32,22 +32,23 @@ class SessionController {
 
     record StartSession(@NotBlank @Pattern(regexp = "[a-z0-9-]{1,100}") String challengeSlug,
             @NotBlank @Pattern(regexp = "[a-z0-9-]{1,60}@[0-9]{1,4}") String stackProfile, SessionMode mode,
-            UUID contestId) {
+            UUID contestId, Boolean rulesAccepted) {
     }
 
     /**
      * @param timeCreditSeconds already part of deadlineAt
      * @param clockStopped the workspace is moved to another host, and this time does not count
+     * @param recorded the page sends what happens in the editor to activity-service
      * @param serverTime lets the page show the right remaining time, even if its clock is wrong
      */
     record SessionResponse(UUID id, SessionStatus status, String failureReason, SessionMode mode,
             String challengeSlug, String stackProfile, Instant createdAt, Instant startedAt, Instant deadlineAt,
-            Instant endedAt, int timeCreditSeconds, boolean clockStopped, String contestSlug, Instant serverTime) {
+            Instant endedAt, int timeCreditSeconds, boolean clockStopped, String contestSlug, boolean recorded, Instant serverTime) {
 
         static SessionResponse of(Session s) {
             return new SessionResponse(s.id(), s.status(), s.failureReason(), s.mode(), s.challengeSlug(),
                     s.stackProfile(), s.createdAt(), s.startedAt(), s.deadlineAt(), s.endedAt(),
-                    s.timeCreditSeconds(), s.sandboxLostAt() != null, s.contestSlug(), Instant.now());
+                    s.timeCreditSeconds(), s.sandboxLostAt() != null, s.contestSlug(), s.recorded(), Instant.now());
         }
     }
 
@@ -66,7 +67,7 @@ class SessionController {
             @AuthenticationPrincipal Jwt user) {
         SessionMode mode = request.mode() == null ? SessionMode.PRACTICE : request.mode();
         Session session = sessions.start(id(user), request.challengeSlug(), request.stackProfile(), mode,
-                request.contestId(), key);
+                request.contestId(), Boolean.TRUE.equals(request.rulesAccepted()), key);
         return ResponseEntity.created(URI.create("/api/v1/sessions/" + session.id()))
                 .body(SessionResponse.of(session));
     }

@@ -4,6 +4,7 @@
 #   dev/services.sh stop  [service]
 #   dev/services.sh status
 #   dev/services.sh start contests     rankings and notifications; needed only for contests
+#   dev/services.sh start review       recordings of timed sessions and contests, for reviews
 #   dev/services.sh start second-node  a second computer for sandboxes, simulated on this one
 #   dev/services.sh secrets            adds missing random passwords to dev/.env (start does it too)
 # With PROFILE=local in front, it runs without Eureka and the Config Server.
@@ -12,12 +13,12 @@ cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids, logs and the running JARs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072 [leaderboard-service]=8085 [notification-service]=8088)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073 [leaderboard-service]=8085 [notification-service]=8088)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072 [leaderboard-service]=8085 [notification-service]=8088 [activity-service]=8086)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073 [leaderboard-service]=8085 [notification-service]=8088 [activity-service]=8086)
 BASE=(discovery-server config-server)
 APPS=(identity-service challenge-service assessment-service workspace-service submission-service sandbox-node-agent grader-worker stream-gateway preview-proxy edge-gateway)
-OPTIONAL=(second-node leaderboard-service notification-service)   # they start only when asked for
-CONTESTS=(leaderboard-service notification-service)
+OPTIONAL=(second-node leaderboard-service notification-service activity-service)   # they start only when asked for
+declare -A GROUP=([contests]="leaderboard-service notification-service" [review]="activity-service")
 ORDER=("${BASE[@]}" "${APPS[@]}")
 [ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
@@ -95,20 +96,18 @@ stop_one() {
   echo "$1 (process $pid) is still running after 40 seconds"; return 1
 }
 
-if [ -n "${2:-}" ] && [ "$2" != contests ] && [ -z "${PORT[$2]:-}" ]; then
-  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]} ${OPTIONAL[*]} contests"; exit 1
+if [ -n "${2:-}" ] && [ -z "${GROUP[$2]:-}${PORT[$2]:-}" ]; then
+  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]} ${OPTIONAL[*]} ${!GROUP[*]}"; exit 1
 fi
 case "${1:-}" in
   start)
-    if [ "${2:-}" = contests ]; then start_group "${CONTESTS[@]}"
-    elif [ -n "${2:-}" ]; then start_group "$2"
+    if [ -n "${2:-}" ]; then start_group ${GROUP[$2]:-$2}
     elif [ "$PROFILE" = local ]; then start_group "${ORDER[@]}"
     else start_group "${BASE[@]}" && start_group "${APPS[@]}"
     fi ;;
   stop)
     failed=0
-    if [ "${2:-}" = contests ]; then for s in "${CONTESTS[@]}"; do stop_one "$s" || failed=1; done; exit $failed
-    elif [ -n "${2:-}" ]; then stop_one "$2"
+    if [ -n "${2:-}" ]; then for s in ${GROUP[$2]:-$2}; do stop_one "$s" || failed=1; done; exit $failed
     else for s in "${OPTIONAL[@]}"; do if pid_of "$s" > /dev/null; then stop_one "$s" || failed=1; fi; done
           for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do stop_one "${ORDER[i]}" || failed=1; done; exit $failed
     fi ;;

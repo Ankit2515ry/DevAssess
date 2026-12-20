@@ -12,7 +12,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class Tickets {
 
-    record Ticket(UUID userId, UUID sessionId, UUID sandboxId) {
+    /** @param recorded commands and test results are recorded; null means no */
+    record Ticket(UUID userId, UUID sessionId, UUID sandboxId, Boolean recorded) {
     }
 
     record Target(Ticket ticket, URI agent) {

@@ -287,11 +287,22 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
                 .expectBody().jsonPath("$.code").isEqualTo("IDEMPOTENCY_KEY_REUSED");
     }
 
+    @Test
+    void timedSessionsNeedTheRules() {
+        client.post().uri("/api/v1/sessions").header("Authorization", bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"challengeSlug\": \"todo\", \"stackProfile\": \"java-spring-maven@1\", \"mode\": \"TIMED\"}")
+                .exchange().expectStatus().isEqualTo(422).expectBody().jsonPath("$.code").isEqualTo("RULES_NOT_ACCEPTED");
+        startWithKey(UUID.randomUUID(), "TIMED").expectStatus().isCreated().expectBody()
+                .jsonPath("$.recorded").isEqualTo(true);
+        startWithKey(UUID.randomUUID(), "PRACTICE").expectStatus().isEqualTo(409);   // one open session per challenge
+    }
+
     private RestTestClient.ResponseSpec startWithKey(UUID key, String mode) {
         return client.post().uri("/api/v1/sessions").header("Authorization", bearer())
                 .header("Idempotency-Key", key.toString()).contentType(MediaType.APPLICATION_JSON)
                 .body("{\"challengeSlug\": \"todo\", \"stackProfile\": \"java-spring-maven@1\", \"mode\": \""
-                        + mode + "\"}").exchange();
+                        + mode + "\", \"rulesAccepted\": " + !mode.equals("PRACTICE") + "}").exchange();
     }
 
     private UUID startTimed() {

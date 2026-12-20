@@ -36,7 +36,7 @@ public class StreamTickets {
         random.nextBytes(bytes);
         String ticket = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         redis.opsForValue().set("ws:ticket:" + ticket, json.writeValueAsString(Map.of("userId", sandbox.userId(),
-                "sessionId", sandbox.sessionId(), "sandboxId", sandbox.id())), LIFETIME);
+                "sessionId", sandbox.sessionId(), "sandboxId", sandbox.id(), "recorded", sandbox.recorded())), LIFETIME);
         return ticket;
     }
 

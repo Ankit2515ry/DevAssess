@@ -24,6 +24,7 @@ import { Documents } from './documents';
 import { fileApi, matches, type FileApi } from './files';
 import { FileTree } from './FileTree';
 import { PreviewPanel } from './PreviewPanel';
+import { Recorder, sendTo } from './recorder';
 import { StreamClient } from './stream';
 import { TestPanel } from './TestPanel';
 import { useTests } from './tests';
@@ -57,7 +58,16 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
     [queryClient, treeKey],
   );
   const api = useMemo(() => fileApi(id), [id]);
-  const [documents] = useState(() => new Documents(api, () => void refreshTree()));
+  const [recorder] = useState(() => {
+    if (!session.recorded) {
+      return undefined;
+    }
+    // Calculated once from the answer that brought the session: the difference between the clocks
+    const receivedAt = queryClient.getQueryState(['session', id])?.dataUpdatedAt ?? Date.now();
+    const difference = Date.parse(session.serverTime) - receivedAt;
+    return new Recorder(sendTo(id), () => Date.now() + difference);
+  });
+  const [documents] = useState(() => new Documents(api, () => void refreshTree(), recorder));
   const [stream] = useState(
     () =>
       new StreamClient(
@@ -155,6 +165,22 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
     };
   }, [documents]);
 
+  useEffect(() => {
+    if (!recorder) {
+      return;
+    }
+    const seen = () => {
+      recorder.visible(document.visibilityState === 'visible');
+      void recorder.flush(document.visibilityState === 'hidden'); // perhaps the page is being closed
+    };
+    recorder.start();
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      recorder.stop();
+    };
+  }, [recorder]);
+
   // A file can disappear, for example when it is deleted in the terminal
   const shown = files.some((file) => file.path === active) ? active : (files.at(-1)?.path ?? null);
 
@@ -177,6 +203,11 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
         {(status === 'connecting' || status === 'reconnecting') && (
           <span role="status" className="offline">
             {status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          </span>
+        )}
+        {session.recorded && (
+          <span className="recorded" title="Your work in the editor and in the terminals is recorded for a review, as the rules say.">
+            Recorded
           </span>
         )}
         {countdown?.(saveAll)}

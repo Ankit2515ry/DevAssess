@@ -1,7 +1,10 @@
 package dev.devassess.submission.infra.persistence;
 
 import dev.devassess.grading.model.ExpectedTest;
+import dev.devassess.grading.model.Score;
 import dev.devassess.platform.events.GradingCompletedV1;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -69,14 +72,15 @@ public class AttemptStore {
                 """).param("id", submission).param("attempt", attempt).update();
     }
 
-    public void finished(GradingCompletedV1 result, List<ExpectedTest> expected) {
+    public void finished(GradingCompletedV1 result, List<ExpectedTest> expected, Score score) {
         jdbc.sql("""
                 UPDATE grading_attempts SET outcome = :outcome, build_log = :buildLog, grader_host = :host,
-                       image_digest = :image, worker_version = :version, log_key = :logKey, finished_at = now()
+                       image_digest = :image, worker_version = :version, log_key = :logKey, finished_at = now(), score = :score, max_score = :max
                 WHERE submission_id = :id AND attempt = :attempt
                 """).param("outcome", result.outcome()).param("buildLog", text(result.buildLog()))
                 .param("host", result.graderHost()).param("image", result.imageDigest())
                 .param("version", result.workerVersion()).param("logKey", result.logKey())
+                .param("score", score.total()).param("max", score.max())
                 .param("id", result.submissionId()).param("attempt", result.attempt()).update();
         for (ExpectedTest test : expected) {
             var found = result.tests().stream().filter(t -> t.id().equals(test.id())).findFirst();
@@ -103,6 +107,28 @@ public class AttemptStore {
         return jdbc.sql("""
                 SELECT outcome, build_log FROM grading_attempts WHERE submission_id = :id AND attempt = :attempt
                 """).param("id", submission).param("attempt", attempt).query(Result.class).optional();
+    }
+
+    /** @param outcome null while it runs */
+    public record Attempt(int attempt, int graderRevision, String outcome, BigDecimal score, BigDecimal maxScore,
+            String workerVersion, Instant startedAt, Instant finishedAt) {
+    }
+
+    /** Newest first. */
+    public List<Attempt> history(UUID submission) {
+        return jdbc.sql("""
+                SELECT attempt, grader_revision, outcome, score, max_score, worker_version, started_at, finished_at
+                FROM grading_attempts WHERE submission_id = :id ORDER BY attempt DESC
+                """).param("id", submission).query(Attempt.class).list();
+    }
+
+    /** For reviewers, with the canaries. */
+    public List<TestRow> allTests(UUID submission, int attempt) {
+        return jdbc.sql("""
+                SELECT test_id, display_name, visibility, category, status, duration_ms, message
+                FROM submission_test_results WHERE submission_id = :id AND attempt = :attempt
+                ORDER BY visibility, category, test_id
+                """).param("id", submission).param("attempt", attempt).query(TestRow.class).list();
     }
 
     /** Without the canaries: nobody outside should know that they exist. */

@@ -1,5 +1,6 @@
 import { ApiError } from '../api/http';
 import type { FileApi, LoadedFile } from './files';
+import type { Op, Recorder } from './recorder';
 
 export interface OpenFile {
   readonly path: string;
@@ -36,6 +37,7 @@ export class Documents {
   constructor(
     private readonly api: FileApi,
     private readonly onSaved: () => void = () => {},
+    private readonly recorder?: Pick<Recorder, 'loaded' | 'edited' | 'pasted' | 'closed'>,
   ) {}
 
   subscribe = (listener: () => void) => {
@@ -67,13 +69,20 @@ export class Documents {
     }
   }
 
-  edit(path: string, newText: string) {
+  /** @param ops the same change as a difference, for the recording */
+  edit(path: string, newText: string, ops: Op[] = []) {
     const file = this.files.get(path);
     if (!file || file.view.state !== 'ready' || file.view.text === newText) {
       return;
     }
     this.update(file, { text: newText, dirty: newText !== file.saved });
+    this.recorder?.edited(path, newText, ops);
     this.saveSoon(file);
+  }
+
+  /** The last change came from the clipboard. */
+  pasted(path: string) {
+    this.recorder?.pasted(path);
   }
 
   /** Saves now, for example when the editor loses the focus. */
@@ -105,6 +114,7 @@ export class Documents {
     }
     clearTimeout(this.files.get(path)?.timer);
     this.files.delete(path);
+    this.recorder?.closed(path);
     this.changed();
     return true;
   }
@@ -188,6 +198,9 @@ export class Documents {
       error: null,
       conflict: null,
     });
+    if (content.text !== null) {
+      this.recorder?.loaded(file.view.path, content.text);
+    }
   }
 
   private saveSoon(file: Internal) {

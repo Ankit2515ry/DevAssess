@@ -177,6 +177,7 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
         JsonNode stored = json.readTree(redis.opsForValue().get(key));
         assertThat(stored.get("sandboxId").asString()).isEqualTo(sandbox.toString());
         assertThat(stored.get("userId").asString()).isEqualTo(user.toString());
+        assertThat(stored.get("recorded").asBoolean()).isFalse();   // practice
         assertThat(redis.getExpire(key)).isBetween(1L, 30L);
         assertThat(redis.opsForHash().get("route:sbx:" + sandbox, "agentUrl"))
                 .isEqualTo("http://localhost:" + agent.getAddress().getPort());
@@ -436,7 +437,8 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
         UUID other = UUID.randomUUID();
         SessionCreatedV1 c = created(other);
         send(other, "SessionCreated", new SessionCreatedV1(other, user, "PRACTICE", c.challengeVersionId(), "other@1",
-                "sha256:other", 1536, 2048, "starter-key", "0".repeat(64), "test"));
+                "sha256:other", 1536, 2048, "starter-key", "0".repeat(64), "test",
+                "todo", null, false));
         awaitReady(other);
         assertThat(reserved()).isEqualTo(1536);
     }
@@ -605,7 +607,8 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
 
     private SessionCreatedV1 created(UUID session, String mode) {
         return new SessionCreatedV1(session, user, mode, UUID.randomUUID(), "java-spring-maven@1",
-                "sha256:image", 1536, 2048, "starter-key", "0".repeat(64), "mvn test");
+                "sha256:image", 1536, 2048, "starter-key", "0".repeat(64), "mvn test",
+                "todo", null, !mode.equals("PRACTICE"));
     }
 
     private UUID startSession() {

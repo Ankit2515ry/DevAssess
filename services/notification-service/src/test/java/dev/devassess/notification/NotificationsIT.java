@@ -11,6 +11,7 @@ import dev.devassess.platform.events.EventEnvelope;
 import dev.devassess.platform.events.RegistrationCreatedV1;
 import dev.devassess.platform.events.SendNotificationV1;
 import dev.devassess.platform.events.SubmissionGradedV1;
+import dev.devassess.platform.events.SubmissionRegradedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.test.KafkaTestContainer;
@@ -122,6 +123,24 @@ class NotificationsIT extends ServiceIntegrationTest implements KafkaTestContain
         await().atMost(Duration.ofSeconds(20)).until(() -> states(seen).getLast().equals("0 " + id));
         assertThat(emails()).hasSize(1);
         stream.body().close();
+    }
+
+    @Test
+    void anotherScoreAfterGradingAgainIsNewsAndTheSameScoreIsNot() {
+        register(address);
+        regraded(80, 80);
+        regraded(80, 100);
+        await().atMost(Duration.ofSeconds(40)).until(() -> types().size() == 1);
+        assertThat(types()).containsExactly("RESULT_CHANGED");
+        assertThat(email("Your result has changed").get("Text").asString())
+                .contains("graded your submission again: 100 of 100 points (before: 80).");
+    }
+
+    private void regraded(int before, int score) {
+        UUID id = UUID.randomUUID();
+        send(Topics.SUBMISSION_EVENTS, event("SubmissionRegraded", id, new SubmissionRegradedV1(id, user, user,
+                UUID.randomUUID(), "FINAL", 2, BigDecimal.valueOf(before), BigDecimal.valueOf(score),
+                BigDecimal.valueOf(100), false, Instant.now(), null)));
     }
 
     @Test

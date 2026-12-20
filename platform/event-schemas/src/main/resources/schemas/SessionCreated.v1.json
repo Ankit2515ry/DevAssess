@@ -47,6 +47,24 @@
         "string",
         "null"
       ]
+    },
+    "challengeSlug": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contestSlug": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recorded": {
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   },
   "required": [

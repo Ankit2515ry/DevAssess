@@ -25,6 +25,7 @@
         <module>submission-service</module>
         <module>leaderboard-service</module>
         <module>notification-service</module>
+        <module>activity-service</module>
         <module>edge-gateway</module>
         <module>stream-gateway</module>
         <module>preview-proxy</module>

@@ -8,6 +8,7 @@ import dev.devassess.platform.events.ContestScheduledV1;
 import dev.devassess.platform.events.SubmissionAcceptedV1;
 import dev.devassess.platform.events.SubmissionFailedV1;
 import dev.devassess.platform.events.SubmissionGradedV1;
+import dev.devassess.platform.events.SubmissionRegradedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.events.UserUpdatedV1;
@@ -57,7 +58,16 @@ class EventsListener {
             case "SubmissionGraded" -> {
                 SubmissionGradedV1 graded = reader.data(event, SubmissionGradedV1.class);
                 if (graded.contestId() != null) {
-                    ranking.graded(graded);
+                    ranking.graded(graded.contestId(), graded.userId(), graded.submissionId(), graded.score(),
+                            graded.maxScore());
+                }
+            }
+            case "SubmissionRegraded" -> {
+                SubmissionRegradedV1 graded = reader.data(event, SubmissionRegradedV1.class);
+                if (graded.contestId() != null) {
+                    ranking.graded(graded.contestId(), graded.userId(), graded.submissionId(), graded.score(),
+                            graded.maxScore());
+                    standings.recalculateSoon(graded.contestId());
                 }
             }
             case "SubmissionFailed" -> standings.failed(reader.data(event, SubmissionFailedV1.class).submissionId());

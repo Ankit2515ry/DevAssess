@@ -228,11 +228,11 @@ With a start on Monday 4 January 2027, the MVP demo falls in early March and the
 **Build:**
 - [x] Contests, registrations, problem sets, freeze; `assessment.contest-events.v1` ([05 §6](05_data_and_apis.md)).
 - [x] `leaderboard-service`: Redis sorted sets with the composite score, standings in PostgreSQL ([02 §8.9](02_architecture.md), [05 §4](05_data_and_apis.md)).
-- [ ] `activity-service`: MongoDB buckets, playback timeline, integrity signals ([05 §3](05_data_and_apis.md), [06 §12](06_security.md)).
+- [x] `activity-service`: MongoDB buckets, playback timeline, integrity signals ([05 §3](05_data_and_apis.md), [06 §12](06_security.md)).
 - [ ] `ai-assistant-service`: Spring AI with policies, workspace-only tools, budgets, transcripts ([02 §16](02_architecture.md), [06 §9](06_security.md)). Ollama locally.
 - [x] `notification-service`: email (locally Mailpit, SES with AWS) and in-app notifications over SSE.
-- [ ] The challenge validation pipeline in Jenkins; grader revisions and re-grading ([04 §3](04_grading_engine.md), [04 §14](04_grading_engine.md)).
-- [ ] Reviewer screens: playback, diff, test details, AI transcript, signals.
+- [ ] The challenge validation pipeline in Jenkins (later); grader revisions and re-grading (done in 5B) ([04 §3](04_grading_engine.md), [04 §14](04_grading_engine.md)).
+- [ ] Reviewer screens: playback, diff, test details, signals (done in 5B); AI transcript (5C).
 
 **Notes to re-read:** [MongoDB project](../NOTES/leacture/21_spring_boot_mongodb_project.md) §2, §8, §9, §16 · [Spring AI](../NOTES/leacture/24_spring_ai.md) §6, §9, §11, §12, §15, §17 · [DeepSeek with Ollama](../NOTES/leacture/25_deepseek_ollama_spring_ai.md) §4, §8 · [Kafka](../NOTES/leacture/27_spring_boot_kafka.md) §15–§17 · [REST APIs](../NOTES/leacture/09_rest_api_web_services.md).
 

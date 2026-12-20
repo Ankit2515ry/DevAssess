@@ -79,5 +79,5 @@ test('an administrator sees the state and can change it', async () => {
 test('others do not see the page', async () => {
   open(['CANDIDATE']);
   expect(await screen.findByText('Page not found')).toBeVisible();
-  expect(screen.queryByRole('link', { name: 'Operations' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Administration' })).toBeNull();
 });

@@ -24,6 +24,12 @@ class MessagingConfig {
         return TopicBuilder.name(Topics.SUBMISSION_EVENTS).partitions(12).build();
     }
 
+    /** identity-service stores these. Several services write them, and each of them may be the first. */
+    @Bean
+    NewTopic auditEvents() {
+        return TopicBuilder.name(Topics.AUDIT_EVENTS).partitions(3).build();
+    }
+
     /** Any instance can process a result, and any instance can hold the connection of the browser. */
     @Bean
     RedisMessageListenerContainer submissionChanges(RedisConnectionFactory connections, SubmissionStreams streams) {

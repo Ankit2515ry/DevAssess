@@ -26,9 +26,10 @@ public class SessionStore {
     public void insert(Session session, UUID idempotencyKey) {
         jdbc.sql("""
                 INSERT INTO sessions (id, user_id, mode, challenge_slug, challenge_version_id, stack_profile,
-                                      status, ai_policy, time_limit_seconds, idempotency_key, contest_id, contest_slug)
+                                      status, ai_policy, time_limit_seconds, idempotency_key, contest_id, contest_slug,
+                                      rules_accepted_at)
                 VALUES (:id, :userId, :mode, :slug, :versionId, :stack, 'PROVISIONING', :aiPolicy, :limit, :key,
-                        :contestId, :contestSlug)
+                        :contestId, :contestSlug, CASE WHEN :recorded THEN now() END)
                 """)
                 .param("id", session.id()).param("userId", session.userId()).param("mode", session.mode().name())
                 .param("slug", session.challengeSlug()).param("versionId", session.challengeVersionId())
@@ -37,6 +38,7 @@ public class SessionStore {
                 .param("key", idempotencyKey, java.sql.Types.OTHER)
                 .param("contestId", session.contestId(), java.sql.Types.OTHER)
                 .param("contestSlug", session.contestSlug(), java.sql.Types.VARCHAR)
+                .param("recorded", session.recorded())
                 .update();
     }
 

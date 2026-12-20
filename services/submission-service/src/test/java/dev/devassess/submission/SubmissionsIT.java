@@ -60,7 +60,12 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
     @ServiceConnection(name = "redis")
     static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:9.2.2").withExposedPorts(6379);
 
+    private static final GenericContainer<?> S3 = new GenericContainer<>("adobe/s3mock:5.2.3")
+            .withExposedPorts(9090)
+            .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forHttp("/").forPort(9090));
+
     static {
+        S3.start();
         VALKEY.start();
     }
 
@@ -70,12 +75,14 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
     private static final List<String> REQUESTS = new CopyOnWriteArrayList<>();
     /** Answer of workspace-service: 200, 422 or 503. */
     private static volatile int snapshotStatus = 200;
+    /** Of the hidden tests in challenge-service. */
+    private static volatile int revision = 2;
 
     static class Events {
 
         final List<String> messages = new CopyOnWriteArrayList<>();
 
-        @KafkaListener(topics = {Topics.SUBMISSION_EVENTS, Topics.GRADING_JOBS}, groupId = "test")
+        @KafkaListener(topics = {Topics.SUBMISSION_EVENTS, Topics.GRADING_JOBS, Topics.AUDIT_EVENTS}, groupId = "test")
         void on(String message) {
             messages.add(message);
         }
@@ -94,12 +101,17 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
     private JdbcClient jdbc;
     @Autowired
     private JsonMapper json;
+    @Autowired
+    private software.amazon.awssdk.services.s3.S3Client s3;
     @LocalServerPort
     private int port;
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) throws IOException {
         registry.add("devassess.issuer", TestIdentityProvider::issuer);
+        registry.add("devassess.storage.endpoint", () -> "http://localhost:" + S3.getMappedPort(9090));
+        registry.add("devassess.storage.access-key", () -> "a");
+        registry.add("devassess.storage.secret-key", () -> "b");
         TestIdentityProvider.handle("/oauth2/token", exchange -> answer(exchange, 200,
                 "{\"access_token\": \"service-token\", \"token_type\": \"Bearer\", \"expires_in\": 600}"));
         HttpServer others = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -130,7 +142,7 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
         } else {
             answer(exchange, 200, """
                     {"slug": "todo", "stackProfile": "java@1", "imageDigest": "sha256:1", "starterKey": "s",
-                     "starterSha256": "%1$s", "editable": ["src/main/**"], "deny": [], "graderRevision": 2,
+                     "starterSha256": "%1$s", "editable": ["src/main/**"], "deny": [], "graderRevision": %2$d,
                      "grading": {"mode": "IN_PROCESS", "buildCommand": "b", "testCommand": "t", "reports": "target/r",
                        "timeoutSeconds": 60}, "hiddenTestsKey": "h", "hiddenTestsSha256": "%1$s",
                      "canaries": ["Canary#*"], "categories": {"validation": 80, "regression": 20},
@@ -139,15 +151,19 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
                        {"id": "BTest#secretName", "visibility": "HIDDEN", "category": "validation", "weight": 3, "displayName": "Friendly name"},
                        {"id": "BTest#other", "visibility": "HIDDEN", "category": "validation", "weight": 1, "displayName": "Other"},
                        {"id": "Canary#fails", "visibility": "CANARY", "category": null, "weight": 0, "displayName": "Canary"}]}
-                    """.formatted(SHA));
+                    """.formatted(SHA, revision));
         }
     }
 
     @AfterEach
     void finishEverything() {
         snapshotStatus = 200;
+        revision = 2;
         jdbc.sql("UPDATE submissions SET status = 'FAILED' WHERE session_id = ? "
                 + "AND status IN ('SNAPSHOTTING','QUEUED','RUNNING')").param(session).update();
+        // Nobody answers the jobs that a test leaves behind, and they would keep the places of the next one
+        jdbc.sql("UPDATE regrade_items SET status = 'FAILED' WHERE status IN ('WAITING','RUNNING')").update();
+        jdbc.sql("UPDATE submissions SET archive_key = NULL WHERE status = 'FAILED'").update();
     }
 
     @Test
@@ -326,7 +342,205 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
                 .expectStatus().isBadRequest();   // no Idempotency-Key
     }
 
+    @Test
+    void aCorrectedTestChangesTheScoreAndKeepsTheHistory() {
+        UUID id = graded(session, user, "FAILED");
+        assertThat(score(id)).isEqualByComparingTo("80");
+        regrade(id, "   ", UUID.randomUUID()).expectStatus().isBadRequest();   // without a reason
+        client.post().uri("/api/v1/admin/submissions/" + id + ":regrade").header("Authorization", bearer(user))
+                .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"reason\": \"please\"}").exchange().expectStatus().isForbidden();
+
+        revision = 3;
+        UUID key = UUID.randomUUID();
+        regrade(id, "BTest#other was wrong", key).expectStatus().isEqualTo(202);
+        regrade(id, "BTest#other was wrong", key).expectStatus().isEqualTo(202);   // a second click
+        JsonNode job = event(id, "GradingJobRequested", 2).get("data");
+        assertThat(job.get("graderRevision").asInt()).isEqualTo(3);
+        assertThat(job.at("/archive/key").asString()).isEqualTo("submissions/x.tar.zst");
+        regrade(id, "again", UUID.randomUUID()).expectStatus().isEqualTo(409);
+        assertThat(state(id)).isEqualTo("QUEUED");
+        assertThat(score(id)).as("the old result until there is a new one").isEqualByComparingTo("80");
+
+        result("GradingCompleted", id, completed(id, 2, tests("PASSED"), List.of()));
+        JsonNode event = event(id, "SubmissionRegraded", 0).get("data");
+        assertThat(event.get("scoreBefore").decimalValue()).isEqualByComparingTo("80");
+        assertThat(event.get("score").decimalValue()).isEqualByComparingTo("100");
+        assertThat(event.get("contestId").asString()).isEqualTo(CONTEST.toString());
+        assertThat(count(id, "SubmissionGraded")).isEqualTo(1);
+        assertThat(score(id)).isEqualByComparingTo("100");
+
+        JsonNode details = review("/api/v1/review/submissions/" + id);
+        assertThat(details.at("/attempts/0/score").decimalValue()).isEqualByComparingTo("100");
+        assertThat(details.at("/attempts/0/graderRevision").asInt()).isEqualTo(3);
+        assertThat(details.at("/attempts/1/score").decimalValue()).isEqualByComparingTo("80");
+        assertThat(details.at("/attempts/1/graderRevision").asInt()).isEqualTo(2);
+        assertThat(details.at("/regrades/0/reason").asString()).isEqualTo("BTest#other was wrong");
+        assertThat(details.at("/regrades/0/status").asString()).isEqualTo("DONE");
+        assertThat(details.get("tests").toString()).contains("BTest#secretName", "Canary#fails");
+        for (String action : List.of("SUBMISSION_REGRADE_REQUESTED", "SUBMISSION_REGRADED", "SUBMISSION_VIEWED")) {
+            await().atMost(Duration.ofSeconds(30)).until(() -> count(id, action) == 1);
+        }
+    }
+
+    @Test
+    void ifGradingAgainFailsTheOldResultStays() {
+        UUID id = graded(session, user, "FAILED");
+        regrade(id, "check", UUID.randomUUID()).expectStatus().isEqualTo(202);
+        for (int attempt = 2; attempt <= 4; attempt++) {   // three tries, like the first time
+            event(id, "GradingJobRequested", attempt);
+            result("GradingFailed", id, new GradingFailedV1(id, attempt, "Docker is down", "host"));
+            int next = attempt + 1;
+            await().atMost(Duration.ofSeconds(30)).until(() -> attempt(id) == next || state(id).equals("GRADED"));
+            due(id);
+        }
+        assertThat(state(id)).isEqualTo("GRADED");
+        assertThat(score(id)).isEqualByComparingTo("80");
+        assertThat(count(id, "SubmissionFailed")).isZero();
+        assertThat(json.readTree(get("/api/v1/submissions/" + id)).get("tests").size()).isEqualTo(3);
+        assertThat(review("/api/v1/review/submissions/" + id).at("/regrades/0/status").asString()).isEqualTo("FAILED");
+        regrade(id, "once more", UUID.randomUUID()).expectStatus().isEqualTo(202);   // nothing blocks it
+    }
+
+    @Test
+    void allOlderResultsOfAVersionAreGradedAgainAFewAtATime() {
+        List<UUID> ids = IntStream.range(0, 4).mapToObj(i -> graded(UUID.randomUUID(), UUID.randomUUID(), "FAILED"))
+                .toList();
+        bulk(UUID.randomUUID()).expectStatus().isEqualTo(409).expectBody().jsonPath("$.code")
+                .isEqualTo("NOTHING_TO_REGRADE");
+        revision = 4;
+        assertThat(review("/api/v1/admin/graded-versions").at("/0/outdated").asBoolean()).isTrue();
+        UUID key = UUID.randomUUID();
+        bulk(key).expectStatus().isEqualTo(202);
+        for (int left = 60; left > 0 && regraded(key, "done") < regraded(key, "total"); left--) {
+            assertThat(jdbc.sql("SELECT count(*) FROM regrade_items WHERE status = 'RUNNING'").query(Integer.class)
+                    .single()).isLessThanOrEqualTo(2);
+            for (JsonNode item : review("/api/v1/admin/regrades/" + key)) {
+                if (item.get("status").asString().equals("RUNNING")) {
+                    UUID id = UUID.fromString(item.get("submissionId").asString());
+                    result("GradingCompleted", id, completed(id, attempt(id), tests("PASSED"), List.of()));
+                }
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        assertThat(regraded(key, "total")).isGreaterThanOrEqualTo(4).isEqualTo(regraded(key, "done"));
+        ids.forEach(id -> assertThat(jdbc.sql("SELECT score || ' ' || grader_revision FROM submissions WHERE id = ?")
+                .param(id).query(String.class).single()).isEqualTo("100.00 4"));
+        assertThat(review("/api/v1/admin/graded-versions").at("/0/outdated").asBoolean()).isFalse();
+    }
+
+    @Test
+    void reviewersSeeTheCodeAndWhoHasSimilarCode() throws Exception {
+        if (s3.listBuckets().buckets().isEmpty()) {
+            s3.createBucket(b -> b.bucket("devassess-dev-content"));
+            s3.createBucket(b -> b.bucket("devassess-dev-workspaces"));
+        }
+        String starter = "class A {\n}\n";
+        String solution = "class A {\n" + IntStream.range(0, 12).mapToObj(i -> i % 2 == 0
+                ? "  int f%d(int a) { if (a > %d) { return a * 2; } return 1; }\n".formatted(i, i)
+                : "  void g%d(List<String> all) { for (String s : all) { System.out.println(s + %d); } }\n"
+                        .formatted(i, i)).collect(java.util.stream.Collectors.joining()) + "}\n";
+        store("devassess-dev-content", "s", Map.of("src/A.java", starter, "old.txt", "x", "same.txt", "y"));
+        store("devassess-dev-workspaces", "submissions/x.tar.zst",
+                Map.of("src/A.java", solution, "new.bin", "a\0b", "same.txt", "y"));
+        UUID mine = graded(session, user, "PASSED");
+        UUID otherUser = UUID.randomUUID();
+        UUID theirs = graded(UUID.randomUUID(), otherUser, "PASSED");
+
+        JsonNode changes = review("/api/v1/review/submissions/" + mine + "/changes");
+        assertThat(changes.size()).isEqualTo(3);
+        assertThat(changes.at("/0/path").asString()).isEqualTo("new.bin");
+        assertThat(changes.at("/0/binary").asBoolean()).isTrue();
+        assertThat(changes.at("/1/change").asString()).isEqualTo("DELETED");
+        assertThat(changes.at("/2/before").asString()).isEqualTo(starter);
+        assertThat(changes.at("/2/after").asString()).isEqualTo(solution);
+        await().atMost(Duration.ofSeconds(40)).until(() -> review("/api/v1/review/sessions/" + session
+                + "/submissions").at("/0/similar").toString().contains(theirs.toString()));
+        JsonNode result = review("/api/v1/review/results?session=" + session + "&session=" + UUID.randomUUID());
+        assertThat(result.size()).isEqualTo(1);
+        assertThat(result.at("/0/score").decimalValue()).isEqualByComparingTo("100");
+        await().atMost(Duration.ofSeconds(30)).until(() -> count(mine, "CODE_VIEWED") == 1);
+
+        for (String path : List.of("/api/v1/review/submissions/" + mine, "/api/v1/review/sessions/" + session
+                + "/submissions", "/api/v1/review/submissions/" + mine + "/changes", "/api/v1/admin/regrades",
+                "/api/v1/admin/graded-versions", "/api/v1/review/results?session=" + session)) {
+            client.get().uri(path).header("Authorization", bearer(user)).exchange().expectStatus().isForbidden();
+        }
+    }
+
     // ---- helpers
+
+    private UUID graded(UUID session, UUID user, String lastTest) {
+        UUID id = UUID.fromString(json.readTree(client.post().uri("/api/v1/sessions/" + session + "/submissions")
+                .header("Authorization", bearer(user)).header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).body("{\"kind\": \"MANUAL\"}").exchange().expectStatus()
+                .isEqualTo(202).expectBody(String.class).returnResult().getResponseBody()).get("id").asString());
+        result("GradingCompleted", id, completed(id, 1, tests(lastTest), List.of()));
+        await().atMost(Duration.ofSeconds(30)).until(() -> jdbc.sql("SELECT status FROM submissions WHERE id = ?")
+                .param(id).query(String.class).single().equals("GRADED"));
+        event(id, "SubmissionGraded", 0);
+        return id;
+    }
+
+    private static List<GradingCompletedV1.Test> tests(String last) {
+        return List.of(new GradingCompletedV1.Test("ATest#visible", "PASSED", 5, null),
+                new GradingCompletedV1.Test("BTest#secretName", "PASSED", 5, null),
+                new GradingCompletedV1.Test("BTest#other", last, 5, null),
+                new GradingCompletedV1.Test("Canary#fails", "FAILED", 5, "must fail"));
+    }
+
+    private java.math.BigDecimal score(UUID id) {
+        return json.readTree(get("/api/v1/submissions/" + id)).at("/submission/score").decimalValue();
+    }
+
+    private final String admin = "Bearer " + TestIdentityProvider.token(UUID.randomUUID(), "CANDIDATE", "ADMIN");
+
+    private JsonNode review(String path) {
+        return json.readTree(client.get().uri(path).header("Authorization", admin).exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody());
+    }
+
+    private RestTestClient.ResponseSpec regrade(UUID id, String reason, UUID key) {
+        return client.post().uri("/api/v1/admin/submissions/" + id + ":regrade").header("Authorization", admin)
+                .header("Idempotency-Key", key.toString()).contentType(MediaType.APPLICATION_JSON)
+                .body(json.writeValueAsString(Map.of("reason", reason))).exchange();
+    }
+
+    private RestTestClient.ResponseSpec bulk(UUID key) {
+        return client.post().uri("/api/v1/admin/regrades").header("Authorization", admin)
+                .header("Idempotency-Key", key.toString()).contentType(MediaType.APPLICATION_JSON)
+                .body(json.writeValueAsString(Map.of("reason", "fixed", "challengeVersionId", VERSION))).exchange();
+    }
+
+    private int regraded(UUID regrade, String field) {
+        for (JsonNode r : review("/api/v1/admin/regrades")) {
+            if (r.get("id").asString().equals(regrade.toString())) {
+                return r.get(field).asInt();
+            }
+        }
+        throw new IllegalStateException("not in the list");
+    }
+
+    private void store(String bucket, String key, Map<String, String> files) throws IOException {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var tar = new org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(
+                new com.github.luben.zstd.ZstdOutputStream(bytes))) {
+            for (var file : files.entrySet()) {
+                byte[] content = file.getValue().getBytes(StandardCharsets.UTF_8);
+                var entry = new org.apache.commons.compress.archivers.tar.TarArchiveEntry(file.getKey());
+                entry.setSize(content.length);
+                tar.putArchiveEntry(entry);
+                tar.write(content);
+                tar.closeArchiveEntry();
+            }
+        }
+        s3.putObject(b -> b.bucket(bucket).key(key),
+                software.amazon.awssdk.core.sync.RequestBody.fromBytes(bytes.toByteArray()));
+    }
 
     private RestTestClient.ResponseSpec post(String kind, UUID key) {
         return client.post().uri("/api/v1/sessions/" + session + "/submissions").header("Authorization", bearer(user))

@@ -148,6 +148,30 @@ public class StandingStore {
                 """).param("id", contestId).update() == 1;
     }
 
+    /** Waits until no other result has come for some seconds. Only for contests that are final already. */
+    public void recalculateSoon(UUID contestId) {
+        jdbc.sql("""
+                UPDATE contest_results SET recalculate_at = now() + interval '20 seconds'
+                WHERE contest_id = :id AND finalized_at IS NOT NULL
+                """).param("id", contestId).update();
+    }
+
+    public List<UUID> toRecalculate() {
+        return jdbc.sql("SELECT contest_id FROM contest_results WHERE recalculate_at <= now()")
+                .query(UUID.class).list();
+    }
+
+    /** @return false if somebody else was faster */
+    public boolean markRecalculated(UUID contestId) {
+        return jdbc.sql("""
+                UPDATE contest_results SET recalculate_at = NULL WHERE contest_id = :id AND recalculate_at <= now()
+                """).param("id", contestId).update() == 1;
+    }
+
+    public void removeFinal(UUID contestId) {
+        jdbc.sql("DELETE FROM final_standings WHERE contest_id = :id").param("id", contestId).update();
+    }
+
     public void saveFinal(UUID contestId, List<Standing> ranking) {
         for (Standing s : ranking) {
             jdbc.sql("INSERT INTO final_standings VALUES (:contest, :user, :rank, :points, :penalty)")

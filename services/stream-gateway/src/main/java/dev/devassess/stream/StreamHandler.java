@@ -65,9 +65,11 @@ class StreamHandler implements WebSocketHandler {
     private final WebSocketClient agents;
     private final StreamProperties properties;
     private final JsonMapper json;
+    private final ActivityRecorder recorder;
 
     StreamHandler(Tickets tickets, Owners owners, WebSocketClient agents, StreamProperties properties,
-            JsonMapper json) {
+            JsonMapper json, ActivityRecorder recorder) {
+        this.recorder = recorder;
         this.owners = owners;
         this.tickets = tickets;
         this.agents = agents;
@@ -124,6 +126,8 @@ class StreamHandler implements WebSocketHandler {
     private Mono<Void> connect(WebSocketSession browser, Flux<Message> fromBrowser, Tickets.Target target) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(properties.agentSecret());
+        UUID recorded = Boolean.TRUE.equals(target.ticket().recorded()) ? target.ticket().sessionId() : null;
+        CommandLines commands = new CommandLines();
         Sinks.Many<Message> answers = Sinks.many().unicast().onBackpressureBuffer();
 
         return agents.execute(target.agent(), headers, agent -> {
@@ -136,6 +140,10 @@ class StreamHandler implements WebSocketHandler {
                     .onBackpressureBuffer(Queues.<Message>get(QUEUE_SIZE).get());
             Mono<Void> browserLeft = fromBrowser.filter(message -> forAgent(message, answers))
                     .doOnNext(message -> {
+                        if (recorded != null && !message.text()) {
+                            commands.typed(message.bytes()).forEach(line -> recorder.command(recorded,
+                                    CommandLines.terminal(message.bytes()), line));
+                        }
                         if (queue.tryEmitNext(message) == Sinks.EmitResult.FAIL_OVERFLOW) {
                             throw new IllegalStateException("The agent does not read its messages");
                         }
@@ -143,6 +151,7 @@ class StreamHandler implements WebSocketHandler {
             Mono<Void> toAgent = agent.send(queue.asFlux().map(message -> message.in(agent)))
                     .onErrorComplete().then(Mono.never());   // the end of the connection is seen below
             Flux<Message> fromAgent = agent.receive().filter(StreamHandler::isData).map(Message::of)
+                    .doOnNext(message -> recordTests(recorded, message))
                     .doOnTerminate(answers::tryEmitComplete);
             Mono<Void> toBrowser = browser.send(Flux.merge(answers.asFlux(), fromAgent)
                             .map(message -> message.in(browser)))
@@ -151,6 +160,17 @@ class StreamHandler implements WebSocketHandler {
                     .flatMap(status -> browser.close(allowed(status)));
             return Mono.firstWithSignal(browserLeft, toBrowser, toAgent);   // whoever ends first ends the others
         });
+    }
+
+    private void recordTests(UUID session, Message message) {
+        // Output of a build comes often and can be long, so look at the text before parsing it
+        if (session != null && message.text()
+                && new String(message.bytes(), java.nio.charset.StandardCharsets.UTF_8).contains("\"test.result\"")) {
+            JsonNode result = parse(message);
+            if (result.path("type").asString("").equals("test.result")) {
+                recorder.tests(session, result);
+            }
+        }
     }
 
     private static boolean isData(WebSocketMessage message) {

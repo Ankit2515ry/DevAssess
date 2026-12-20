@@ -13,10 +13,23 @@ import { ContestsPage } from './contests/ContestsPage';
 const SessionPage = lazy(() => import('./session/SessionPage'));
 const NewContestPage = lazy(() => import('./contests/NewContestPage'));
 const AdminPage = lazy(() => import('./admin/AdminPage'));
+const ReviewsPage = lazy(() => import('./review/ReviewsPage'));
+const ReviewPage = lazy(() => import('./review/ReviewPage'));
+const RegradesPage = lazy(() => import('./review/RegradesPage'));
+const AuditPage = lazy(() => import('./review/AuditPage'));
+const ADMIN_PAGES = {
+  '/admin': AdminPage,
+  '/admin/contests/new': NewContestPage,
+  '/admin/reviews': ReviewsPage,
+  '/admin/reviews/:sessionId': ReviewPage,
+  '/admin/regrades': RegradesPage,
+  '/admin/audit': AuditPage,
+};
 
 export function App() {
   const user = useUser();
   const session = useMatch('/sessions/:id');
+  const admin = useMatch('/admin/*');
   return (
     <>
       <header className="site-header">
@@ -31,7 +44,7 @@ export function App() {
         )}
         {user.data && <UserMenu user={user.data} />}
       </header>
-      <main className={session && user.data ? 'wide' : undefined}>
+      <main className={!user.data ? undefined : session ? 'wide' : admin ? 'roomy' : undefined}>
         {user.isPending && <p role="status">Loading…</p>}
         {user.isError && (
           <ErrorBox
@@ -56,26 +69,18 @@ export function App() {
             />
             <Route path="/contests" element={<ContestsPage />} />
             <Route path="/contests/:slug" element={<ContestPage />} />
-            {isAdmin(user.data) && (
-              <Route
-                path="/admin/contests/new"
-                element={
-                  <Suspense fallback={<p role="status">Loading…</p>}>
-                    <NewContestPage />
-                  </Suspense>
-                }
-              />
-            )}
-            {isAdmin(user.data) && (
-              <Route
-                path="/admin"
-                element={
-                  <Suspense fallback={<p role="status">Loading…</p>}>
-                    <AdminPage />
-                  </Suspense>
-                }
-              />
-            )}
+            {isAdmin(user.data) &&
+              Object.entries(ADMIN_PAGES).map(([path, Page]) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    <Suspense fallback={<p role="status">Loading…</p>}>
+                      <Page />
+                    </Suspense>
+                  }
+                />
+              ))}
             <Route path="*" element={<NotFound />} />
           </Routes>
         )}

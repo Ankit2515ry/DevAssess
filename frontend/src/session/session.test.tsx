@@ -193,20 +193,25 @@ test('a timed session starts only after the rules are accepted', async () => {
   const modes: string[] = [];
   open('/challenges/todo', {
     'POST /api/v1/sessions': (init) => {
-      modes.push(JSON.parse(init!.body as string).mode);
+      const body = JSON.parse(init!.body as string);
+      modes.push(`${body.mode} ${body.rulesAccepted}`);
       return json(session('PROVISIONING'), 201);
     },
     'GET /api/v1/sessions/s1': () => json(session('PROVISIONING')),
   });
   await screen.findByRole('heading', { name: 'The task' });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
 
   await userEvent.click(screen.getByRole('button', { name: 'Start timed' }));
+  expect(await screen.findByRole('dialog', { name: 'Rules of a timed session' })).toHaveTextContent(
+    /You have 60 minutes.*This session is recorded/,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(modes).toEqual([]);
-  expect(confirm.mock.calls[0]![0]).toContain('You have 60 minutes');
   await userEvent.click(screen.getByRole('button', { name: 'Start timed' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'I agree, start now' }));
   expect(await screen.findByText('Preparing your workspace')).toBeVisible();
-  expect(modes).toEqual(['TIMED']);
+  expect(modes).toEqual(['TIMED true']);
 });
 
 test('a suspended workspace is resumed by itself', async () => {

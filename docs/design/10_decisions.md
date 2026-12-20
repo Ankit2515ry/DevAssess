@@ -39,6 +39,10 @@ All records below have the status **Accepted (December 2026)**.
 | [029](#adr-029--one-grading-job-at-a-time-on-the-laptop) | One grading job at a time on the laptop |
 | [030](#adr-030--idempotency-keys-in-postgresql-only) | Idempotency keys in PostgreSQL only |
 | [031](#adr-031--everything-on-the-laptop-first-aws-last) | Everything on the laptop first, AWS last |
+| [032](#adr-032--previews-through-a-tunnel-sandboxes-stay-without-a-network) | Previews through a tunnel, sandboxes stay without a network |
+| [033](#adr-033--a-workspace-continues-in-a-new-sandbox) | A workspace continues in a new sandbox |
+| [034](#adr-034--contest-rules-and-a-ranking-that-is-always-calculated) | Contest rules, and a ranking that is always calculated |
+| [035](#adr-035--recordings-reviews-and-the-audit-log) | Recordings, reviews and the audit log |
 
 ---
 
@@ -584,3 +588,31 @@ What other ADRs and documents postpone "until Phase 3" because of AWS or other u
 - ❌ A participant can see the challenge in the normal catalog before the contest, if it was published there before. Hiding such challenges comes later.
 
 **Alternatives.** One submission per problem (fewer mistakes, but no progress to watch); `user_problem_best` as designed (faster, but hard to correct).
+
+---
+
+## ADR-035 · Recordings, reviews and the audit log
+
+**Context.** The design rebuilds the editor from autosave manifests plus edit operations. Autosaves are 30 seconds apart, are deleted after 60 days (recordings live 180 or 365 days), and belong to another service. It also sends audit entries to Loki and to S3 with Object Lock, which come with AWS.
+
+**Decision.**
+- **The recording is complete by itself.** When a file is opened, or changed on disk, the page records its whole text (`SNAPSHOT`), then every change (`EDIT`). The page keeps its own copy of the text and compares it after each change. If they differ, it records a new `SNAPSHOT` instead of a wrong change.
+- **Only timed sessions and contests** are recorded, and only after the person accepted the rules. `assessment-service` refuses to start such a session without `rulesAccepted`. Sessions from before this decision are not recorded.
+- **The times are those of the server.** The page calculates the difference between the clocks once, from the answer that brought the session. A correction for each batch would depend on how long the request took, and could change the order of events. The server never accepts times in the future.
+- **Commands and test runs come from `stream-gateway`**, not from the browser, so a page cannot invent or hide them.
+- **`activity-service` is optional.** Without it, sessions and submissions work. The page keeps events for some minutes. After that, the recording has a visible `GAP`.
+- **Signals are calculated when somebody asks for them**, by playing the recording. A better rule then also works for old recordings.
+- **Similar code** is compared in `submission-service`, only between submissions of different people for the same problem of the same contest. A pair is shown from 70 %.
+- **Grading again** runs as a new attempt, at most two at a time. The old result counts until the new one is there, and stays if grading fails three times. `SubmissionRegraded` is another event than `SubmissionGraded`, so nobody gets a "your result is ready" message twice. Finished contests get a new ranking after the last change.
+- **Audit entries are events** on `platform.audit.v1`. `identity-service` stores them in the table `audit_log`, where a trigger refuses changes and deletion. Before `activity-service` shows a recording, Kafka must have confirmed the entry. If that fails, nothing is shown.
+- **Only administrators review.** The role REVIEWER comes with organizations (Phase 7).
+
+**Consequences.**
+- ✅ The replay needs one service and one database.
+- ✅ Nobody can look at a recording without leaving a trace.
+- ❌ Files that were changed only in the terminal and never opened are not in the replay. The changes of the submission show them.
+- ❌ A password typed at a hidden prompt in the terminal looks like a command and is recorded. The rules say so.
+- ❌ Whoever controls the browser can send a false editor recording. The terminal, the tests and the submissions stay reliable. Signals are hints anyway.
+- ❌ The owner of the database could still remove the trigger. Object Lock comes with AWS.
+
+**Alternatives.** Autosaves as the base (other retention, gaps of 30 seconds); a video of the screen (much larger, and records far more than the work); audit entries only in log files (can be deleted, not searchable without Loki).

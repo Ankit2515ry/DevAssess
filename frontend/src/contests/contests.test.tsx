@@ -124,10 +124,16 @@ test('a problem opens a session that belongs to the contest', async () => {
   });
   await userEvent.selectOptions(await screen.findByLabelText('Stack'), 'node-express@1');
   await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+  expect(requests.some((r) => r.startsWith('POST'))).toBe(false);
+  await userEvent.click(await screen.findByRole('button', { name: 'I agree, open the problem' }));
   expect(await screen.findByText('The contest is over.')).toBeVisible();
   expect(requests).toContain(
-    'POST /api/v1/sessions {"challengeSlug":"todo","stackProfile":"node-express@1","mode":"CONTEST","contestId":"c1"}',
+    'POST /api/v1/sessions {"challengeSlug":"todo","stackProfile":"node-express@1","mode":"CONTEST","contestId":"c1","rulesAccepted":true}',
   );
+  // The rules are the same for the next problem, so nobody has to agree again
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await vi.waitFor(() => expect(requests.filter((r) => r.startsWith('POST'))).toHaveLength(2));
 });
 
 test('the ranking shows places, the own row and the freeze', async () => {

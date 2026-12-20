@@ -12,6 +12,8 @@ public record Notification(UUID id, UUID userId, String type, Map<String, String
         boolean read) {
 
     public static final String RESULT_READY = "RESULT_READY";
+    public static final String RESULT_CHANGED = "RESULT_CHANGED";
+    public static final String CONTEST_RESULT_CHANGED = "CONTEST_RESULT_CHANGED";
     public static final String CONTEST_STARTING = "CONTEST_STARTING";
     public static final String CONTEST_CANCELLED = "CONTEST_CANCELLED";
     public static final String CONTEST_RESULT = "CONTEST_RESULT";

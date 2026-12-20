@@ -279,7 +279,7 @@ class ContestsIT extends ServiceIntegrationTest implements KafkaTestContainer {
     private RestTestClient.ResponseSpec startSession(UUID who, UUID contest, String challenge) {
         return call(who, HttpMethod.POST, "/api/v1/sessions", """
                 {"challengeSlug": "%s", "stackProfile": "java-spring-maven@1", "mode": "CONTEST",
-                 "contestId": "%s"}""".formatted(challenge, contest));
+                 "contestId": "%s", "rulesAccepted": true}""".formatted(challenge, contest));
     }
 
     private JsonNode session(UUID id) {

@@ -25,6 +25,8 @@ export interface Session {
   /** The workspace is moved to another computer, and this time does not count. */
   clockStopped: boolean;
   contestSlug: string | null;
+  /** The person agreed that the work is recorded for a review. Never in practice. */
+  recorded: boolean;
   serverTime: string;
 }
 
@@ -69,14 +71,23 @@ export const isOpen = (session: Session) => !['COMPLETED', 'FAILED', 'ABANDONED'
 export const fetchSession = (id: string, signal?: AbortSignal) => getJson<Session>(base(id), signal);
 export const fetchMySessions = (signal?: AbortSignal) =>
   getJson<{ items: Session[] }>('/api/v1/me/sessions?limit=50', signal);
-/** @param contestId only for the mode CONTEST */
+/**
+ * Except for practice, the person must have accepted the rules before.
+ *
+ * @param contestId only for the mode CONTEST
+ */
 export const startSession = (
   challengeSlug: string,
   stackProfile: string,
   mode: SessionMode,
   key: string,
   contestId?: string,
-) => postJson<Session>('/api/v1/sessions', { challengeSlug, stackProfile, mode, contestId }, key);
+) =>
+  postJson<Session>(
+    '/api/v1/sessions',
+    { challengeSlug, stackProfile, mode, contestId, rulesAccepted: mode !== 'PRACTICE' || undefined },
+    key,
+  );
 export const endSession = (id: string) => postJson<void>(`${base(id)}:end`);
 export const fetchWorkspace = (id: string, signal?: AbortSignal) =>
   getJson<Workspace>(`${base(id)}/workspace`, signal);

@@ -138,7 +138,7 @@ public class SubmissionService {
         GradingSpec spec;
         Snapshot archive;
         try {
-            spec = call("challenge-service", () -> challenges.grading(s.challengeVersionId(), s.stackProfile()));
+            spec = spec(s.challengeVersionId(), s.stackProfile());
             archive = call("workspace-service", () -> workspaces.snapshot(s.sessionId(),
                     new WorkspaceClient.SnapshotRequest(s.id(), s.kind() == SubmissionKind.FINAL, byUser)));
         } catch (ApiException e) {
@@ -158,15 +158,26 @@ public class SubmissionService {
             if (!submissions.queued(s.id(), archive, spec.graderRevision(), RESEND_AFTER)) {
                 return;   // somebody else was faster
             }
-            GradingJobRequestedV1 job = job(s, spec, archive);
-            attempts.insert(s.id(), 1, spec.graderRevision(), new AttemptStore.Rules(json.writeValueAsString(job),
-                    json.writeValueAsString(spec.expectedTests()), json.writeValueAsString(spec.categories())));
-            sendJob(job);
+            GradingJobRequestedV1 job = job(s, 1, spec, new GradingJobRequestedV1.File(archive.key(), archive.sha256()));
+            startAttempt(job, spec);
             outbox.add(Topics.SUBMISSION_EVENTS, s.sessionId(), "submission", s.id(), new SubmissionAcceptedV1(s.id(),
                     s.sessionId(), s.userId(), s.challengeVersionId(), s.kind().name(), s.source().name(),
                     s.submittedAt(), s.contestId()));
         });
         return submissions.find(s.id()).orElseThrow();
+    }
+
+    /** Call this inside a transaction. */
+    void startAttempt(GradingJobRequestedV1 job, GradingSpec spec) {
+        attempts.insert(job.submissionId(), job.attempt(), spec.graderRevision(), new AttemptStore.Rules(
+                json.writeValueAsString(job), json.writeValueAsString(spec.expectedTests()),
+                json.writeValueAsString(spec.categories())));
+        sendJob(job);
+    }
+
+    /** The newest hidden tests and rules of the challenge version. */
+    GradingSpec spec(UUID challengeVersionId, String stackProfile) {
+        return call("challenge-service", () -> challenges.grading(challengeVersionId, stackProfile));
     }
 
     /** Call this inside a transaction. */
@@ -198,14 +209,14 @@ public class SubmissionService {
             SubmissionSource source, UUID key, UUID contestId) {
         return new Submission(UuidV7.create(), sessionId, userId, versionId, stack, kind, source,
                 SubmissionStatus.SNAPSHOTTING, null, null, key, 1, null, null, null, List.of(), List.of(),
-                Instant.now(), null, contestId);
+                Instant.now(), null, contestId, null, 1, null);
     }
 
-    private static GradingJobRequestedV1 job(Submission s, GradingSpec spec, Snapshot archive) {
+    static GradingJobRequestedV1 job(Submission s, int attempt, GradingSpec spec, GradingJobRequestedV1.File archive) {
         var g = spec.grading();
-        return new GradingJobRequestedV1(s.id(), 1, spec.slug(), s.stackProfile(), spec.imageDigest(),
+        return new GradingJobRequestedV1(s.id(), attempt, spec.slug(), s.stackProfile(), spec.imageDigest(),
                 new GradingJobRequestedV1.File(spec.starterKey(), spec.starterSha256()),
-                new GradingJobRequestedV1.File(archive.key(), archive.sha256()),
+                archive,
                 new GradingJobRequestedV1.File(spec.hiddenTestsKey(), spec.hiddenTestsSha256()),
                 spec.graderRevision(), spec.editable(), spec.deny(),
                 new GradingJobRequestedV1.Commands(g.mode().name(), g.buildCommand(), g.testCommand(),

@@ -7,6 +7,7 @@ import java.sql.Array;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +30,7 @@ public class SubmissionStore {
             id, session_id, user_id, challenge_version_id, stack_profile, kind, source, status, phase,
             failure_reason, idempotency_key, current_attempt, score, max_score,
             category_scores::text AS category_scores, ignored_files, integrity_flags, submitted_at, graded_at,
-            contest_id
+            contest_id, result_attempt, first_attempt, grader_revision
             """;
 
     private static final RowMapper<Submission> ROWS = rows();
@@ -159,7 +160,9 @@ public class SubmissionStore {
         return jdbc.sql("""
                 UPDATE submissions SET status = 'GRADED', phase = NULL, score = :score, max_score = :max,
                        category_scores = :categories::jsonb, ignored_files = :ignored, integrity_flags = :flags,
-                       graded_at = now(), version = version + 1
+                       graded_at = now(), result_attempt = :attempt, version = version + 1,
+                       grader_revision = (SELECT a.grader_revision FROM grading_attempts a
+                                          WHERE a.submission_id = submissions.id AND a.attempt = :attempt)
                 WHERE id = :id AND current_attempt = :attempt AND status IN ('QUEUED','RUNNING')
                 """).param("id", id).param("attempt", attempt).param("score", score).param("max", max)
                 .param("categories", categories).param("ignored", ignoredFiles.toArray(String[]::new))
@@ -181,6 +184,46 @@ public class SubmissionStore {
                        version = version + 1
                 WHERE id = :id AND current_attempt = :attempt AND status IN ('QUEUED','RUNNING')
                 """).param("id", id).param("attempt", attempt).param("reason", reason).update() == 1;
+    }
+
+    /** A finished submission goes back to the graders. @return the number of the new attempt */
+    public Optional<Integer> gradeAgain(UUID id, Duration resendAfter) {
+        return jdbc.sql("""
+                UPDATE submissions SET status = 'QUEUED', phase = NULL, failure_reason = NULL,
+                       current_attempt = current_attempt + 1, first_attempt = current_attempt + 1,
+                       next_attempt_at = now() + :resend * interval '1 second', version = version + 1
+                WHERE id = :id AND status IN ('GRADED','FAILED') AND archive_key IS NOT NULL
+                RETURNING current_attempt
+                """).param("id", id).param("resend", resendAfter.toSeconds()).query(Integer.class).optional();
+    }
+
+    /** Grading again did not work, so the old result counts as before. */
+    public boolean keepOldResult(UUID id, int attempt) {
+        return jdbc.sql("""
+                UPDATE submissions SET phase = NULL, version = version + 1,
+                       status = CASE WHEN result_attempt IS NULL THEN 'FAILED' ELSE 'GRADED' END,
+                       failure_reason = CASE WHEN result_attempt IS NULL THEN 'GRADING_FAILED' END
+                WHERE id = :id AND current_attempt = :attempt AND status IN ('QUEUED','RUNNING')
+                """).param("id", id).param("attempt", attempt).update() == 1;
+    }
+
+    /** For reviewers. Newest first. */
+    public List<Submission> listOfSession(UUID sessionId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM submissions WHERE session_id = :id ORDER BY id DESC LIMIT 100")
+                .param("id", sessionId).query(ROWS).list();
+    }
+
+    /** @param score the best one. @param integrityReview somebody changed the results of the tests */
+    public record SessionResult(UUID sessionId, int submissions, BigDecimal score, BigDecimal maxScore,
+            boolean integrityReview) {
+    }
+
+    public List<SessionResult> results(Collection<UUID> sessions) {
+        return jdbc.sql("""
+                SELECT session_id, count(*) AS submissions, max(score) AS score, max(max_score) AS max_score,
+                       bool_or('INTEGRITY_REVIEW' = ANY(integrity_flags)) AS integrity_review
+                FROM submissions WHERE session_id = ANY(:ids) AND status <> 'REJECTED' GROUP BY session_id
+                """).param("ids", sessions.toArray(UUID[]::new)).query(SessionResult.class).list();
     }
 
     /** The usual mapping by name, plus: an array of PostgreSQL becomes a List. */

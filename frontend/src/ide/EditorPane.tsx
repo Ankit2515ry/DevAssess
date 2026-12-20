@@ -99,10 +99,17 @@ export default function EditorPane({ documents, files, active, onSelect, onClose
               theme={theme}
               keepCurrentModel
               options={{ minimap: { enabled: false }, automaticLayout: true, fontSize: 14, fixedOverflowWidgets: true }}
-              onChange={(text) => documents.edit(file.path, text ?? '')}
+              onChange={(text, event) =>
+                documents.edit(
+                  file.path,
+                  text ?? '',
+                  event.changes.map((c) => ({ from: c.rangeOffset, len: c.rangeLength, text: c.text })),
+                )
+              }
               onMount={(editor, monaco) => {
                 const save = () => activePath.current && void documents.flush(activePath.current);
                 editor.onDidBlurEditorWidget(save);
+                editor.onDidPaste(() => activePath.current && documents.pasted(activePath.current));
                 editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, save);
               }}
             />

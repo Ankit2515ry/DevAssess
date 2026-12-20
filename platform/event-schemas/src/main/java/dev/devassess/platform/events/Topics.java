@@ -15,6 +15,8 @@ public final class Topics {
     public static final String LEADERBOARD_EVENTS = "leaderboard.events.v1";
     public static final String USER_EVENTS = "identity.user-events.v1";
     public static final String NOTIFICATION_COMMANDS = "notification.commands.v1";
+    public static final String ACTIVITY_EVENTS = "activity.events.v1";
+    public static final String AUDIT_EVENTS = "platform.audit.v1";
 
     private Topics() {
     }

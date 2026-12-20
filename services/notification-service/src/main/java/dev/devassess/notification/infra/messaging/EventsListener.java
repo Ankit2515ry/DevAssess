@@ -8,11 +8,13 @@ import dev.devassess.platform.events.ContestScheduledV1;
 import dev.devassess.platform.events.RegistrationCreatedV1;
 import dev.devassess.platform.events.SendNotificationV1;
 import dev.devassess.platform.events.SubmissionGradedV1;
+import dev.devassess.platform.events.SubmissionRegradedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.events.UserUpdatedV1;
 import dev.devassess.platform.kafka.EventReader;
 import dev.devassess.platform.outbox.ProcessedEvents;
+import java.math.BigDecimal;
 import java.util.Map;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -65,6 +67,18 @@ class EventsListener {
                     notifications.notify(graded.userId(), Notification.RESULT_READY, Map.of(
                             "sessionId", graded.sessionId().toString(),
                             "submissionId", graded.submissionId().toString(),
+                            "score", graded.score().stripTrailingZeros().toPlainString(),
+                            "maxScore", graded.maxScore().stripTrailingZeros().toPlainString()), event.occurredAt());
+                }
+            }
+            case "SubmissionRegraded" -> {
+                SubmissionRegradedV1 graded = reader.data(event, SubmissionRegradedV1.class);
+                BigDecimal before = graded.scoreBefore();
+                if (before == null || before.compareTo(graded.score()) != 0) {   // the same score is no news
+                    notifications.notify(graded.userId(), Notification.RESULT_CHANGED, Map.of(
+                            "sessionId", graded.sessionId().toString(),
+                            "submissionId", graded.submissionId().toString(),
+                            "scoreBefore", before == null ? "" : before.stripTrailingZeros().toPlainString(),
                             "score", graded.score().stripTrailingZeros().toPlainString(),
                             "maxScore", graded.maxScore().stripTrailingZeros().toPlainString()), event.occurredAt());
                 }

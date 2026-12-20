@@ -99,7 +99,8 @@ public class ContinuationService {
     private static Sandbox first(Sandbox s) {
         return new Sandbox(s.id(), s.sessionId(), s.userId(), s.stackProfile(), s.imageDigest(), s.starterKey(),
                 s.starterSha256(), null, null, s.state(), s.reservedMb(), s.limitMb(), null, null,
-                s.visibleTestCommand(), s.practice(), false, null, null, null, null, null, null, null);
+                s.visibleTestCommand(), s.practice(), false, null, null, null, null, null, null, null,
+                s.recorded());
     }
 
     /** An administrator ends a sandbox, and with it the session. */

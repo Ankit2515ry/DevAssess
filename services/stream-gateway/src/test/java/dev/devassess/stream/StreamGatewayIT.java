@@ -3,6 +3,8 @@ package dev.devassess.stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import dev.devassess.platform.events.Topics;
+import dev.devassess.platform.test.KafkaTestContainer;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -21,7 +23,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.annotation.KafkaListener;
 import org.testcontainers.containers.GenericContainer;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -29,11 +33,23 @@ import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 
 /** The real gateway and a real Valkey, with a fake node agent that sends every message back. */
+@Import(StreamGatewayIT.Recorded.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"management.server.port=0", "devassess.stream.allowed-origin=http://app.test",
                 "devassess.stream.agent-secret=a-secret-only-for-this-test", "devassess.stream.auth-timeout=1s",
                 "devassess.stream.idle-timeout=3s"})
-class StreamGatewayIT {
+class StreamGatewayIT implements KafkaTestContainer {
+
+    static class Recorded {
+
+        final List<String> messages = new CopyOnWriteArrayList<>();
+
+        @KafkaListener(topics = Topics.ACTIVITY_EVENTS, groupId = "test")
+        void on(String message) {
+            messages.add(message);
+        }
+    }
+
 
     @ServiceConnection(name = "redis")
     static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:9.2.2").withExposedPorts(6379);
@@ -52,6 +68,11 @@ class StreamGatewayIT {
                         return Flux.just(new io.netty.handler.codec.http.websocketx.CloseWebSocketFrame(4410, "gone"));
                     }
                 }
+                if (frame instanceof io.netty.handler.codec.http.websocketx.TextWebSocketFrame text
+                        && text.text().contains("77")) {
+                    return Flux.range(0, 2).map(i -> new io.netty.handler.codec.http.websocketx.TextWebSocketFrame(
+                            "{\"type\":\"test.result\",\"runId\":\"r1\",\"outcome\":\"FINISHED\",\"passed\":7,\"failed\":2}"));
+                }
                 return Mono.just(frame.retain());
             })));
         })).bindNow();
@@ -59,6 +80,8 @@ class StreamGatewayIT {
 
     private final UUID sandbox = UUID.randomUUID();
 
+    @Autowired
+    private Recorded recorded;
     @Autowired
     private StringRedisTemplate redis;
     @LocalServerPort
@@ -147,6 +170,31 @@ class StreamGatewayIT {
         assertThat(second.seen()).contains("ready");
         assertThat(second.closeCode).isZero();
         assertThat(other.closeCode).isZero();
+    }
+
+    @Test
+    void commandsAndTestsOfRecordedSessionsAreRecorded() {
+        UUID practice = UUID.randomUUID();
+        Client quiet = connect();
+        quiet.send(auth(ticket(practice)));
+        quiet.socket.sendBinary(ByteBuffer.wrap(new byte[] {1, 0, 1, 'l', 's', '\r'}), true).join();
+
+        UUID session = UUID.randomUUID();
+        String ticket = ticket(session);
+        redis.opsForValue().set("ws:ticket:" + ticket, """
+                {"userId": "%s", "sessionId": "%s", "sandboxId": "%s", "recorded": true}
+                """.formatted(UUID.randomUUID(), session, sandbox));
+        Client client = connect();
+        client.send(auth(ticket));
+        client.socket.sendBinary(ByteBuffer.wrap(new byte[] {1, 0, 2, 'l', 's', '\r'}), true).join();
+        await().until(() -> recorded.messages.stream().anyMatch(m -> m.contains(session.toString())
+                && m.contains("\"text\":\"ls\"") && m.contains("\"terminal\":\"2\"")));
+        client.send("{\"type\":\"term.open\",\"termId\":77}");   // the fake agent sends a test result, twice
+        await().until(() -> recorded.messages.stream().filter(m -> m.contains("\"passed\":\"7\"")).count() == 2);
+        assertThat(recorded.messages.stream().filter(m -> m.contains("\"passed\":\"7\""))
+                .map(m -> m.replaceAll(".*\"eventId\":\"([^\"]+)\".*", "$1")).distinct()).hasSize(1);
+        assertThat(quiet.seen()).contains("010001");
+        assertThat(recorded.messages).noneMatch(m -> m.contains(practice.toString()));
     }
 
     @Test

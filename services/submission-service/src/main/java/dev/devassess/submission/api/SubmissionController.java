@@ -100,9 +100,9 @@ class SubmissionController {
         if (s.status() != SubmissionStatus.GRADED) {
             return new Details(Summary.of(s), null, null, List.of(), null, List.of(), false);
         }
-        AttemptStore.Result result = attempts.result(id, s.currentAttempt()).orElseThrow();
+        AttemptStore.Result result = attempts.result(id, s.resultAttempt()).orElseThrow();
         return new Details(Summary.of(s), result.outcome(), json.readTree(s.categoryScores()),
-                attempts.tests(id, s.currentAttempt()).stream().map(Test::of).toList(), result.buildLog(),
+                attempts.tests(id, s.resultAttempt()).stream().map(Test::of).toList(), result.buildLog(),
                 s.ignoredFiles(), s.integrityFlags().contains("INTEGRITY_REVIEW"));
     }
 

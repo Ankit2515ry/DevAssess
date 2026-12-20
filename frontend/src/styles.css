@@ -222,3 +222,43 @@ main.wide > p, .message-page { padding: 2rem 1.5rem; }
 .news li button.new { font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
 .news small { display: block; color: var(--muted); font-weight: 400; }
 .news-actions { display: grid; gap: 0.6rem; justify-items: start; border-top: 1px solid var(--line); margin-top: 0.5rem; padding-top: 0.6rem; font-size: 0.9rem; }
+
+dialog.rules { max-width: 36rem; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1.5rem 1.75rem; }
+dialog.rules::backdrop { background: rgb(0 0 0 / 50%); }
+.rules h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.rules ul { margin: 0.5rem 0; padding-left: 1.3rem; }
+.rules-buttons { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; }
+.hud .recorded { color: var(--muted); font-size: 0.85rem; }
+.hud .recorded::before { content: '●'; color: var(--hard); margin-right: 0.3rem; }
+
+main.roomy { max-width: 80rem; }
+.admin-nav { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.admin-nav a { color: var(--muted); text-decoration: none; padding-bottom: 0.4rem; }
+.admin-nav a:hover { color: var(--accent); }
+.admin-nav a.active { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.admin .wrap { white-space: normal; overflow-wrap: anywhere; }
+.admin .message { display: block; color: var(--hard); overflow-wrap: anywhere; }
+.admin section > h2 { margin-bottom: 0.4rem; }
+.reason { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin: 1rem 0; }
+.reason label { display: grid; gap: 0.25rem; flex: 0 1 28rem; color: var(--muted); font-size: 0.9rem; }
+.reason input { font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; }
+.signals { list-style: none; margin: 0.5rem 0; padding: 0; }
+.signals li { padding: 0.25rem 0; }
+.signals button { padding: 0.1rem 0.5rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.player { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.player > .toolbar { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
+.player input[type='range'] { flex: 1; min-width: 6rem; }
+.player output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.player output small { color: var(--muted); }
+.player-body { display: flex; height: 32rem; }
+.player-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.events { flex: 0 0 20rem; margin: 0; padding: 0.5rem; list-style: none; overflow: auto; border-left: 1px solid var(--line); font-size: 0.875rem; }
+.events button { width: 100%; text-align: left; border: 0; background: none; padding: 0.2rem 0.4rem; color: var(--muted); overflow-wrap: anywhere; }
+.events .past button { color: var(--text); }
+.events button:hover { background: var(--page); }
+.replay-change { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.submission-review { margin: 1rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.submission-review h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.submission-review pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 24rem; overflow: auto; }
+.changes.in-page { position: relative; inset: auto; height: 28rem; border: 1px solid var(--line); border-radius: 6px; }
+@media (max-width: 60rem) { .player-body { flex-direction: column; height: 44rem; } .events { flex: 0 0 14rem; border-left: 0; border-top: 1px solid var(--line); } }

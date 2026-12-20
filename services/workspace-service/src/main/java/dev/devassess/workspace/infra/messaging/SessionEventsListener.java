@@ -39,7 +39,8 @@ class SessionEventsListener {
                 Sandbox sandbox = new Sandbox(UuidV7.create(), s.sessionId(), s.userId(), s.stackProfile(),
                         s.imageDigest(), s.starterKey(), s.starterSha256(), null, null, SandboxState.CREATING,
                         s.reservationMb(), s.limitMb(), null, null, s.visibleTestCommand(),
-                        s.mode().equals("PRACTICE"), false, null, null, null, null, null, null, null);
+                        s.mode().equals("PRACTICE"), false, null, null, null, null, null, null, null,
+                        Boolean.TRUE.equals(s.recorded()));
                 sandboxes.rememberStack(sandbox);
                 sandboxes.start(sandbox);
             }

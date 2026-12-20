@@ -17,7 +17,7 @@ export function UserMenu({ user }: { user: User }) {
     <div className="user-menu">
       {leave.isError && <span role="alert">{leave.error.message}</span>}
       <Bell />
-      {isAdmin(user) && <Link to="/admin">Operations</Link>}
+      {isAdmin(user) && <Link to="/admin">Administration</Link>}
       <span>{user.displayName}</span>
       <button type="button" disabled={leave.isPending} onClick={() => leave.mutate()}>
         Sign out

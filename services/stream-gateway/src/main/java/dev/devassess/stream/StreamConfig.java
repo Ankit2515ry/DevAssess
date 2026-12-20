@@ -1,11 +1,16 @@
 package dev.devassess.stream;
 
+import dev.devassess.platform.events.Topics;
+import java.time.Duration;
 import java.util.Map;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.common.config.TopicConfig;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.web.reactive.HandlerMapping;
 import org.springframework.web.reactive.handler.SimpleUrlHandlerMapping;
 import org.springframework.web.reactive.socket.client.ReactorNettyWebSocketClient;
@@ -23,6 +28,13 @@ import reactor.netty.http.server.WebsocketServerSpec;
 class StreamConfig {
 
     static final String PATH = "/v1/stream";
+
+    /** activity-service reads it, but it is optional. The topic must exist without it. */
+    @Bean
+    NewTopic activityEvents() {
+        return TopicBuilder.name(Topics.ACTIVITY_EVENTS).partitions(24).config(TopicConfig.RETENTION_MS_CONFIG,
+                String.valueOf(Duration.ofDays(3).toMillis())).build();
+    }
 
     @Bean
     HandlerMapping streamMapping(StreamHandler handler) {

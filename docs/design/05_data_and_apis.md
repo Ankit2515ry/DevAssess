@@ -109,6 +109,16 @@ CREATE TABLE user_roles (
     role    text NOT NULL CHECK (role IN ('CANDIDATE','AUTHOR','REVIEWER','ORG_ADMIN','ADMIN')),
     PRIMARY KEY (user_id, role)
 );
+CREATE TABLE audit_log (                                  -- a trigger refuses changes and deletion (ADR-035)
+    id       uuid PRIMARY KEY,                            -- the id of the AuditRecorded event
+    at       timestamptz NOT NULL,
+    service  text NOT NULL,
+    actor_id uuid NOT NULL,
+    action   text NOT NULL,                               -- for example RECORDING_VIEWED
+    target   text NOT NULL,                               -- for example session/01938a6e-...
+    reason   text,
+    details  jsonb NOT NULL DEFAULT '{}'
+);
 -- plus the Spring Authorization Server JDBC tables (oauth2_registered_client,
 -- oauth2_authorization, oauth2_authorization_consent) from its schema scripts
 ```
@@ -355,6 +365,8 @@ CREATE TABLE submissions (
     archive_sha256       char(64),
     archive_bytes        bigint,
     current_attempt      int NOT NULL DEFAULT 1,
+    result_attempt       int,                               -- the result that counts now (ADR-035)
+    first_attempt        int NOT NULL DEFAULT 1,            -- of this round; a re-grade begins a new one
     next_attempt_at      timestamptz,                       -- when the reconciler has to look at it
     grader_revision      int,
     score                numeric(6,2),
@@ -388,6 +400,8 @@ CREATE TABLE grading_attempts (
     image_digest    text,
     worker_version  text,
     log_key         text,                                   -- reviewers only
+    score           numeric(6,2),
+    max_score       numeric(6,2),
     started_at      timestamptz,
     finished_at     timestamptz,
     PRIMARY KEY (submission_id, attempt)
@@ -406,6 +420,27 @@ CREATE TABLE submission_test_results (
     message       text,                                     -- returned to candidates only for VISIBLE
     PRIMARY KEY (submission_id, attempt, test_id),
     FOREIGN KEY (submission_id, attempt) REFERENCES grading_attempts (submission_id, attempt)
+);
+
+CREATE TABLE regrades (
+    id                   uuid PRIMARY KEY,                  -- the Idempotency-Key
+    challenge_version_id uuid,                              -- null for a single submission
+    reason               text NOT NULL,
+    requested_by         uuid NOT NULL,
+    requested_at         timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE regrade_items (
+    regrade_id    uuid NOT NULL REFERENCES regrades(id),
+    submission_id uuid NOT NULL REFERENCES submissions(id),
+    status        text NOT NULL CHECK (status IN ('WAITING','RUNNING','DONE','FAILED')),
+    from_revision int, to_revision int,
+    score_before  numeric(6,2), score_after numeric(6,2),
+    finished_at   timestamptz,
+    PRIMARY KEY (regrade_id, submission_id)
+);
+CREATE TABLE submission_fingerprints (                      -- winnowing, for similar code in a contest
+    submission_id uuid PRIMARY KEY REFERENCES submissions(id),
+    hashes        bigint[] NOT NULL
 );
 ```
 
@@ -477,19 +512,19 @@ Activity is append-only, high-volume and read as a timeline. That is a good fit 
 {
   _id: ObjectId("..."),
   sessionId: UUID("01938a6e-..."),
-  userId: UUID("..."),
-  minute: ISODate("2027-03-14T10:42:00Z"),
-  part: 0,                                    // a full bucket (500 events) continues in part 1
-  count: 37,
+  minute: ISODate("2027-03-14T10:42:00Z"),    // of the first event; a batch is never split
+  part: 0,                                    // a full bucket (500 events or 3 MB) continues in part 1
+  count: 37, bytes: 8120,
+  batches: [ UUID("...") ],                   // a batch that arrives twice is stored once
   events: [
+    { t: ISODate("2027-03-14T10:42:01.000Z"), type: "SNAPSHOT", file: "src/main/java/.../TransferService.java", text: "..." },
     { t: ISODate("2027-03-14T10:42:03.120Z"), type: "EDIT", file: "src/main/java/.../TransferService.java",
-      ops: [ { range: [41, 5, 41, 5], text: "synchronized " } ] },
-    { t: ISODate("..."), type: "PASTE", file: "...", chars: 1840 },
-    { t: ISODate("..."), type: "TERMINAL_INPUT", termId: 1, line: "mvn -o test" },
-    { t: ISODate("..."), type: "VISIBLE_TESTS_RUN", passed: 7, failed: 2 },
-    { t: ISODate("..."), type: "FOCUS", state: "BLURRED" },
-    { t: ISODate("..."), type: "AI_EXCHANGE", messageId: "01938a..." },
-    { t: ISODate("..."), type: "AUTOSAVE", manifestKey: "sessions/.../manifests/42.json" }
+      ops: [ { from: 812, len: 0, text: "synchronized " } ], pasted: true },   // pasted only if true
+    { t: ISODate("..."), type: "CLOSE", file: "..." },
+    { t: ISODate("..."), type: "HIDDEN" },    // left the page; VISIBLE: came back
+    { t: ISODate("..."), type: "GAP", data: { seconds: "30" } },
+    { t: ISODate("..."), type: "TERMINAL", text: "mvn -o test", data: { terminal: "1" } },
+    { t: ISODate("..."), type: "TESTS", data: { outcome: "FINISHED", passed: "7", failed: "2" } }
   ],
   expireAt: ISODate("2027-09-10T00:00:00Z")   // retention depends on the session mode
 }
@@ -500,9 +535,9 @@ db.activity_buckets.createIndex({ sessionId: 1, minute: 1, part: 1 }, { unique: 
 db.activity_buckets.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 })   // TTL index deletes old buckets
 ```
 
-Writes come from the Kafka consumer as upserts (`$push` with `$each`, `$inc count`, `$setOnInsert` for `userId` and `expireAt`), using `MongoTemplate.upsert`. Retention: practice 30 days, contests 180 days, assessments 365 days.
+Writes come from the Kafka consumer as upserts (`$push` with `$each`, `$inc count`, `$setOnInsert` for `expireAt`), using `MongoTemplate.upsert`. Retention: contests 180 days, timed sessions 365 days. Practice is not recorded. Two small collections hold copies from events: `recorded_sessions` (person, challenge, contest, times) and `people` (names).
 
-**Playback** rebuilds the editor at any moment from two sources: the nearest earlier autosave manifest (a full snapshot), plus the `EDIT` operations after it. This is the same idea as a database's checkpoint plus its write-ahead log.
+**Playback** rebuilds the open files at any moment: the nearest earlier `SNAPSHOT` of a file, plus the `EDIT` operations after it ([ADR-035](10_decisions.md)). This is the same idea as a database's checkpoint plus its write-ahead log.
 
 ---
 
@@ -576,9 +611,10 @@ Cluster defaults: replication factor 3, `min.insync.replicas=2`, producers with 
 | `grading.jobs.v1` | submissionId | 12 | 3 d | submission-service | **share group** `graders` | `GradingJobRequested` |
 | `grading.results.v1` | submissionId | 12 | 7 d | grader-worker | submission-service | `GradingStarted`, `GradingCompleted`, `GradingFailed` |
 | `submission.events.v1` | sessionId | 12 | 30 d | submission-service | assessment, leaderboard, notification, activity | `SubmissionAccepted`, `SubmissionGraded`, `SubmissionRejected`, `SubmissionFailed`, `SubmissionRegraded` |
-| `activity.events.v1` | sessionId | 24 | 3 d | activity-service (ingest API), stream-gateway, ai-assistant | activity-service (writer) | activity batches |
+| `activity.events.v1` | sessionId | 24 | 3 d | activity-service (ingest API), stream-gateway, ai-assistant | activity-service (`activity-service-writer`) | `ActivityRecorded`, one batch of events |
+| `platform.audit.v1` | actorId | 3 | 7 d | submission-service, activity-service | identity-service | `AuditRecorded` |
 | `notification.commands.v1` | userId | 6 | 3 d | any service | notification-service | `SendNotification` (a command, not an event) |
-| `identity.user-events.v1` | userId | 6 | 30 d | identity-service | notification, leaderboard, later every service holding personal data | `UserRegistered`, `UserUpdated` (at every later sign-in), `UserDeletionRequested`, `UserDeleted` |
+| `identity.user-events.v1` | userId | 6 | 30 d | identity-service | notification, leaderboard, activity, later every service holding personal data | `UserRegistered`, `UserUpdated` (at every later sign-in), `UserDeletionRequested`, `UserDeleted` |
 
 **Dead-letter topics** follow the pattern `<topic>.<consumer-group>.dlt`, for example `submission.events.v1.leaderboard-service.dlt`. The names are set explicitly in a `DeadLetterPublishingRecoverer` destination resolver, not left to defaults. Each consumer retries with backoff (1 s, 5 s, 25 s), then publishes to its DLT and alerts. A small admin page replays DLT records after a fix.
 
@@ -704,7 +740,7 @@ Publishing uses internal endpoints (§13).
 ### assessment-service
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/v1/sessions` | start `{challengeSlug, stackProfile, mode, contestId?}`; `Idempotency-Key` |
+| POST | `/api/v1/sessions` | start `{challengeSlug, stackProfile, mode, contestId?, rulesAccepted?}`; `Idempotency-Key`; `422 RULES_NOT_ACCEPTED` for timed sessions and contests |
 | GET | `/api/v1/sessions/{id}` | status, `deadlineAt`, `serverTime` |
 | POST | `/api/v1/sessions/{id}:end` | ends a practice session; the others end with their submission (`409`) |
 | GET | `/api/v1/me/sessions?cursor=` | my sessions |
@@ -742,16 +778,24 @@ Publishing uses internal endpoints (§13).
 | GET | `/api/v1/submissions/{id}/events` | SSE progress (§12) |
 | GET | `/api/v1/submissions/{id}/diff` | unified diff against the starter (owner, reviewer) |
 | GET | `/api/v1/admin/grading-queue` | ADMIN, numbers of waiting, running and failed jobs |
-| POST | `/api/v1/admin/submissions/{id}:regrade` | ADMIN, `{reason}` |
+| POST | `/api/v1/admin/submissions/{id}:regrade` | ADMIN, `{reason}`, `Idempotency-Key` → `202`; `409 CANNOT_REGRADE` |
+| GET | `/api/v1/admin/graded-versions` | ADMIN, challenge versions with submissions, and if newer hidden tests exist |
+| GET / POST | `/api/v1/admin/regrades` | ADMIN, history / `{challengeVersionId, reason}`, `Idempotency-Key` → `202`; `409 NOTHING_TO_REGRADE` |
+| GET | `/api/v1/admin/regrades/{id}` | ADMIN, each submission with its score before and after |
+| GET | `/api/v1/review/results?session=` | ADMIN, best results of up to 100 sessions |
+| GET | `/api/v1/review/sessions/{id}/submissions` | ADMIN, with integrity flags and similar submissions |
+| GET | `/api/v1/review/submissions/{id}` | ADMIN, audited: all tests with messages, attempts, re-grades |
+| GET | `/api/v1/review/submissions/{id}/changes` | ADMIN, audited: each changed file before and after |
 
 ### leaderboard, activity, ai-assistant, notification
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/contests/{slug}/leaderboard?page=` | cached 5 s, `ETag` |
 | GET | `/api/v1/contests/{slug}/leaderboard/me` | my rank and neighbours |
-| POST | `/api/v1/sessions/{id}/activity:batch` | up to 200 events, sent every 5 s by the IDE |
-| GET | `/api/v1/review/sessions/{id}/timeline?from=&to=` | REVIEWER / ADMIN |
-| GET | `/api/v1/review/sessions/{id}/integrity` | REVIEWER / ADMIN |
+| POST | `/api/v1/sessions/{id}/activity:batch` | `{id, events}`, up to 200 events and 900 KB, sent every 5 s by the IDE → `202`; `409 NOT_RECORDED`, `410 SESSION_OVER`, `413` |
+| GET | `/api/v1/review/sessions?contest=&before=`, `/api/v1/review/sessions/{id}` | ADMIN, recorded sessions, 50 per page |
+| GET | `/api/v1/review/sessions/{id}/timeline?cursor=` | ADMIN, audited, 60 buckets per page |
+| GET | `/api/v1/review/sessions/{id}/integrity` | ADMIN, signals ([06 §12](06_security.md)) |
 | POST | `/api/v1/sessions/{id}/assistant/messages` | SSE-streamed answer; 403 if the policy is `OFF` |
 | GET | `/api/v1/sessions/{id}/assistant/messages` | transcript (owner; reviewers via review API) |
 | GET | `/api/v1/me/notifications?cursor=` | |

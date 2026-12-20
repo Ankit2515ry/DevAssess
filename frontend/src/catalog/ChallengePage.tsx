@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/http';
 import { ErrorBox } from '../components/ErrorBox';
 import { Markdown } from '../components/Markdown';
+import { RulesDialog } from '../components/RulesDialog';
 import { fetchMySessions, isOpen, startSession, type SessionMode } from '../session/api';
 import { fetchChallenge, fetchTicket, label, STACKS } from './api';
 
@@ -20,6 +21,7 @@ export function ChallengePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
+  const [rules, setRules] = useState(false);
   const challenge = useQuery({
     queryKey: ['challenge', slug],
     queryFn: ({ signal }) => fetchChallenge(slug, signal),
@@ -106,20 +108,28 @@ export function ChallengePage() {
             >
               {start.isPending ? 'Starting…' : 'Start practice'}
             </button>
-            <button
-              type="button"
-              disabled={cannotStart}
-              onClick={() => {
-                if (window.confirm(timedRules(timeLimitMinutes))) {
-                  start.mutate('TIMED');
-                }
-              }}
-            >
+            <button type="button" disabled={cannotStart} onClick={() => setRules(true)}>
               Start timed
             </button>
           </>
         )}
       </div>
+      {rules && (
+        <RulesDialog
+          title="Rules of a timed session"
+          accept="I agree, start now"
+          onCancel={() => setRules(false)}
+          onAccept={() => {
+            setRules(false);
+            start.mutate('TIMED');
+          }}
+        >
+          <li>
+            You have {timeLimitMinutes} minutes. The time starts when your workspace is ready, and it cannot be stopped.
+          </li>
+          <li>You can submit once. When the time is over, your work is submitted automatically.</li>
+        </RulesDialog>
+      )}
       {start.isError && (
         <p role="alert" className="error">
           {start.error.message}
@@ -152,7 +162,3 @@ export function ChallengePage() {
     </>
   );
 }
-
-const timedRules = (minutes: number) =>
-  `You have ${minutes} minutes. The time starts when your workspace is ready, and it cannot be stopped.\n\n` +
-  'You can submit once. When the time is over, your work is submitted automatically.';

@@ -59,10 +59,11 @@ public class SessionService {
 
     /**
      * @param contestId only for the mode CONTEST
+     * @param rulesAccepted needed for every mode with recording, so for all except PRACTICE
      * @param idempotencyKey the same key always gives the same session; may be null
      */
     public Session start(UUID userId, String challengeSlug, String stackProfile, SessionMode mode,
-            UUID contestId, UUID idempotencyKey) {
+            UUID contestId, boolean rulesAccepted, UUID idempotencyKey) {
         Optional<Session> existing = idempotencyKey == null ? Optional.empty()
                 : sessions.findByKey(userId, idempotencyKey);
         if (existing.isPresent()) {
@@ -72,6 +73,11 @@ public class SessionService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MODE_NOT_AVAILABLE", "Mode not available",
                     "Use PRACTICE, TIMED, or CONTEST together with the id of a contest.");
         }
+        boolean recorded = mode != SessionMode.PRACTICE;
+        if (recorded && !rulesAccepted) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "RULES_NOT_ACCEPTED", "Rules not accepted",
+                    "This session is recorded for a review. Please accept the rules first.");
+        }
         ContestEntry entry = contestId == null ? null : contests.entry(contestId, userId, challengeSlug);
         LaunchSpec spec = entry == null ? challenges.launchSpec(challengeSlug, stackProfile)
                 : challenges.launchSpec(entry.challengeVersionId(), stackProfile);   // not in the transaction: slow
@@ -79,13 +85,14 @@ public class SessionService {
         Session session = new Session(id, userId, mode, challengeSlug, spec.challengeVersionId(),
                 spec.stackProfile(), SessionStatus.PROVISIONING, null, spec.aiPolicy(), Instant.now(),
                 mode == SessionMode.PRACTICE ? null : timeLimit(spec), null, null, null, 0, null, contestId,
-                entry == null ? null : entry.slug());
+                entry == null ? null : entry.slug(), recorded);
         try {
             transaction.executeWithoutResult(tx -> {
                 sessions.insert(session, idempotencyKey);
                 publish(id, new SessionCreatedV1(id, userId, mode.name(), spec.challengeVersionId(),
                         spec.stackProfile(), spec.imageDigest(), spec.reservationMb(), spec.limitMb(),
-                        spec.starterKey(), spec.starterSha256(), spec.visibleTestCommand()));
+                        spec.starterKey(), spec.starterSha256(), spec.visibleTestCommand(), challengeSlug,
+                        session.contestSlug(), recorded));
             });
         } catch (DuplicateKeyException e) {
             // Perhaps the same request, at the same moment

@@ -281,7 +281,7 @@ How the tutor is built (prompts, tools, budgets, costs) is covered in [02 §16](
 | IP addresses (logs) | security | 90 d |
 
 **Privacy by design:**
-- **Practice sessions record only autosaves and submissions.** Detailed recording (edits, commands, focus) is on for contests and assessments only, and the rules screen says so *before* the session starts. The candidate accepts it (`rules_accepted_at`).
+- **Practice sessions record only autosaves and submissions.** Detailed recording (edits, commands, focus) is on for contests, timed sessions and assessments only, and the rules screen says so *before* the session starts. The candidate accepts it (`rules_accepted_at`).
 - **Encryption in transit:** TLS to the browser, RDS, ElastiCache (in-transit encryption on), Kafka (SASL_SSL) and MongoDB Atlas; mTLS to agents.
 - **Encryption at rest:** RDS, EBS, ElastiCache, S3 and Kafka volumes, all with KMS.
 
@@ -302,12 +302,12 @@ How the tutor is built (prompts, tools, budgets, costs) is covered in [02 §16](
 |---|---|
 | Large pastes (> 500 characters) into editable files | editor events |
 | Long focus losses during a timed session | browser `visibilitychange` |
-| Typing patterns: whole files appearing at once | edit operations |
+| Whole texts appearing at once, without the clipboard or outside of the editor | edit operations, changes on disk |
 | AI usage relative to policy | transcripts |
 | Similar final code between candidates in the same contest | token fingerprinting (winnowing, the MOSS approach) |
 | Canary or integrity failures in grading | grader ([04 §9.2](04_grading_engine.md)) |
 
-Signals are **evidence for a human, never an automatic verdict.** Copy-pasting your own snippet or switching tabs to read documentation is normal. The reviewer UI shows signals in the timeline next to the code, and candidates can appeal.
+Signals are **evidence for a human, never an automatic verdict.** Copy-pasting your own snippet or switching tabs to read documentation is normal. The reviewer UI shows signals next to the replay, and candidates can appeal. A pasted text that was already in the session is no signal.
 
 ---
 
@@ -321,7 +321,7 @@ Audited events:
 - data export and deletion;
 - reading another user's session as a reviewer.
 
-Each entry is structured JSON:
+Today, reading another user's work and re-grades are audited. The others are listed under Later in `docs/PROGRESS.md`. Entries are `AuditRecorded` events, and `identity-service` stores them in an append-only table; `/admin/audit` shows them ([ADR-035](10_decisions.md)). For AWS, each entry is also structured JSON:
 
 ```json
 { "audit": true, "at": "2027-03-14T11:02:00Z", "actor": "01938a00-...", "actorRoles": ["ADMIN"],
@@ -329,7 +329,7 @@ Each entry is structured JSON:
   "reason": "hidden test fix r3", "traceId": "4bf9...", "ip": "203.0.113.7" }
 ```
 
-Audit entries go to Loki like other logs, *and* to an S3 bucket with Object Lock (write-once) for one year. An admin who can change scores cannot quietly delete the evidence.
+On AWS, audit entries also go to Loki like other logs, *and* to an S3 bucket with Object Lock (write-once) for one year. An admin who can change scores cannot quietly delete the evidence.
 
 ---
 

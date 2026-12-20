@@ -468,10 +468,10 @@ When AWS sends the **2-minute interruption notice** (seen by polling the instanc
 
 - **Triggers:**
   - admin action: `POST /api/v1/admin/submissions/{id}:regrade`, with a reason;
-  - bulk: "re-grade all submissions of version V after grader revision R".
-- **Effect:** a new attempt (`attempt + 1`) with the latest grader revision. The old attempt and its result are kept. The submission's current score is the latest completed attempt.
-- **Contest impact:** after a bulk re-grade, `leaderboard-service` rebuilds the contest's standings from PostgreSQL ([05 §4](05_data_and_apis.md)), and affected users are notified.
-- **Audit:** who, when, why, from which revision to which revision, score before and after.
+  - bulk: `POST /api/v1/admin/regrades` with a challenge version and a reason. It grades every submission whose result is from an older grader revision.
+- **Effect:** a new attempt (`attempt + 1`) with the latest grader revision. The old attempt and its result are kept. The submission's current score is the latest completed attempt. At most two re-grades run at a time, so that new submissions do not wait. If a re-grade fails three times, the old result stays ([ADR-035](10_decisions.md)).
+- **Contest impact:** after a re-grade, `leaderboard-service` calculates the ranking again from PostgreSQL, also the final one ([05 §4](05_data_and_apis.md)), and affected users are notified.
+- **Audit** ([06 §13](06_security.md)): who, when, why, from which revision to which revision, score before and after.
 
 ---
 

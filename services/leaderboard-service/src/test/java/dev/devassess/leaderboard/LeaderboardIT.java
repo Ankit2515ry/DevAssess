@@ -12,6 +12,7 @@ import dev.devassess.platform.events.EventEnvelope;
 import dev.devassess.platform.events.SubmissionAcceptedV1;
 import dev.devassess.platform.events.SubmissionFailedV1;
 import dev.devassess.platform.events.SubmissionGradedV1;
+import dev.devassess.platform.events.SubmissionRegradedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.events.UserUpdatedV1;
@@ -172,6 +173,25 @@ class LeaderboardIT extends ServiceIntegrationTest implements KafkaTestContainer
                 && count("SendNotification", late) == 1 && count("ContestFinalized", contest) == 1);
         assertThat(results.messages).anyMatch(m -> m.contains(late.toString()) && m.contains("CONTEST_RESULT")
                 && json.readTree(m).at("/data/data/rank").asString().equals("1"));
+
+        // A test was wrong. Late loses the points for B, and Early gets the missing ones: they change places
+        UUID wrong = jdbc.sql("SELECT submission_id FROM contest_submissions WHERE user_id = ? AND challenge_version_id = ?")
+                .params(late, B).query(UUID.class).single();
+        for (int i = 0; i < 2; i++) {
+            regraded(slow, early, B, null, 100);
+            regraded(wrong, late, B, BigDecimal.valueOf(100), 10);
+        }
+        JsonNode corrected = waitFor(() -> page(0), p -> column(p, "displayName").equals(List.of("Early", "Late")));
+        assertThat(corrected.get("state").asString()).isEqualTo("FINAL");
+        assertThat(corrected.at("/rows/0/points").decimalValue()).isEqualByComparingTo("280");
+        assertThat(corrected.at("/rows/1/points").decimalValue()).isEqualByComparingTo("70");
+        await().atMost(Duration.ofSeconds(30)).until(() -> count("SendNotification", early) == 2
+                && count("SendNotification", late) == 2);
+        assertThat(results.messages).anyMatch(m -> m.contains(late.toString())
+                && m.contains("CONTEST_RESULT_CHANGED")
+                && json.readTree(m).at("/data/data/rankBefore").asString().equals("1")
+                && json.readTree(m).at("/data/data/rank").asString().equals("2"));
+        assertThat(count("ContestFinalized", contest)).isEqualTo(1);
     }
 
     @Test
@@ -307,6 +327,12 @@ class LeaderboardIT extends ServiceIntegrationTest implements KafkaTestContainer
                 "MANUAL", 1, BigDecimal.valueOf(score), BigDecimal.valueOf(100), false, Instant.now(), contest));
         kafka.send(Topics.SUBMISSION_EVENTS, id.toString(), json.writeValueAsString(event)).join();
         kafka.send(Topics.SUBMISSION_EVENTS, id.toString(), json.writeValueAsString(event)).join();   // twice
+    }
+
+    private void regraded(UUID id, UUID user, UUID problem, BigDecimal before, int score) {
+        send(Topics.SUBMISSION_EVENTS, id, "SubmissionRegraded", new SubmissionRegradedV1(id, id, user, problem,
+                "MANUAL", 2, before, BigDecimal.valueOf(score), BigDecimal.valueOf(100), false, Instant.now(),
+                contest));
     }
 
     private void send(String topic, UUID key, String type, Record data) {

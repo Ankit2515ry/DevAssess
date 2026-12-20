@@ -7,9 +7,9 @@ import dev.devassess.leaderboard.infra.persistence.StandingStore;
 import dev.devassess.leaderboard.infra.redis.RankingCache;
 import dev.devassess.platform.events.ContestFinalizedV1;
 import dev.devassess.platform.events.SendNotificationV1;
-import dev.devassess.platform.events.SubmissionGradedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.outbox.Outbox;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,14 +43,14 @@ public class RankingService {
     }
 
     /** Call this inside a transaction. */
-    public void graded(SubmissionGradedV1 result) {
+    public void graded(UUID contestId, UUID userId, UUID submissionId, BigDecimal score, BigDecimal maxScore) {
         // One at a time per contest: otherwise an older total could overwrite a newer one
-        standings.lock(result.contestId());
-        standings.graded(result.submissionId(), result.score(), result.maxScore());
-        contests.find(result.contestId()).filter(c -> !c.finalized()).ifPresent(contest -> {
-            standings.resultOf(contest, Contest.FAR_FUTURE, result.userId()).ifPresent(standing ->
+        standings.lock(contestId);
+        standings.graded(submissionId, score, maxScore);
+        contests.find(contestId).filter(c -> !c.finalized()).ifPresent(contest -> {
+            standings.resultOf(contest, Contest.FAR_FUTURE, userId).ifPresent(standing ->
                     cache.put(RankingCache.liveKey(contest.id()), contest, standing));
-            standings.resultOf(contest, contest.publicUntil(), result.userId()).ifPresent(standing ->
+            standings.resultOf(contest, contest.publicUntil(), userId).ifPresent(standing ->
                     cache.put(RankingCache.publicKey(contest.id()), contest, standing));
         });
     }
@@ -73,6 +73,42 @@ public class RankingService {
         for (UUID id : standings.readyToFinalize()) {
             transaction.executeWithoutResult(tx -> finalizeContest(id));
         }
+    }
+
+    @Scheduled(fixedDelay = 3_000)
+    public void recalculateFinalRankings() {
+        for (UUID id : standings.toRecalculate()) {
+            transaction.executeWithoutResult(tx -> recalculate(id));
+        }
+    }
+
+    /** A hidden test was corrected after the contest. People whose place or points changed get a message. */
+    private void recalculate(UUID id) {
+        standings.lock(id);
+        if (!standings.markRecalculated(id)) {
+            return;
+        }
+        Contest contest = contests.find(id).orElseThrow();
+        Map<UUID, Standing> before = new HashMap<>();
+        standings.finalRanking(id).forEach(s -> before.put(s.userId(), s));
+        List<Standing> ranking = standings.ranking(contest, Contest.FAR_FUTURE);
+        standings.removeFinal(id);
+        standings.saveFinal(id, ranking);
+        int changed = 0;
+        for (Standing s : ranking) {
+            Standing old = before.get(s.userId());
+            if (old != null && old.rank() == s.rank() && old.points().compareTo(s.points()) == 0) {
+                continue;
+            }
+            changed++;
+            outbox.add(Topics.NOTIFICATION_COMMANDS, s.userId(), "contest", id, new SendNotificationV1(s.userId(),
+                    "CONTEST_RESULT_CHANGED", Map.of("contestSlug", contest.slug(), "contestTitle", contest.title(),
+                            "rankBefore", old == null ? "" : String.valueOf(old.rank()),
+                            "rank", String.valueOf(s.rank()), "participants", String.valueOf(ranking.size()),
+                            "points", s.points().stripTrailingZeros().toPlainString())));
+        }
+        log.info("Contest {}: the final ranking was calculated again, {} people have another result", contest.slug(),
+                changed);
     }
 
     private void finalizeContest(UUID id) {

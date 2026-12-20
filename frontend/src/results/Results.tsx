@@ -117,6 +117,14 @@ function OneSubmission({ id, sessionId }: { id: string; sessionId: string }) {
   if (submission.status === 'GRADED') {
     return <Graded details={details.data} />;
   }
+  if (submission.score !== null && !finished) {
+    return (
+      <p role="status" className="progress">
+        Your submission is graded again. Until this is done, your result stays {points(submission.score)} of{' '}
+        {points(submission.maxScore)} points.
+      </p>
+    );
+  }
   return (
     <p role={finished ? 'alert' : 'status'} className={finished ? 'error' : 'progress'}>
       {stateText(submission)}

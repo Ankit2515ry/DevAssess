@@ -50,7 +50,7 @@ class Housekeeping {
                     && !sandboxes.somebodyWaits() && !nodes.candidates(pool.reservedMb()).isEmpty()) {
                 sandboxes.insert(new Sandbox(UuidV7.create(), null, null, pool.stackProfile(), pool.imageDigest(), null,
                         null, null, null, SandboxState.CREATING, pool.reservedMb(), pool.limitMb(), null, null, null,
-                        false, false, null, null, null, null, null, null, null));
+                        false, false, null, null, null, null, null, null, null, false));
             }
         }
     }

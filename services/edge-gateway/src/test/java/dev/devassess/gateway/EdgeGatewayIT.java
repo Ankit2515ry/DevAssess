@@ -93,7 +93,7 @@ class EdgeGatewayIT {
         int servicePort = SERVICE.getAddress().getPort();
         registry.add(instances + "challenge-service[0].uri", () -> "http://localhost:" + servicePort);
         for (String service : List.of("assessment-service", "workspace-service", "submission-service",
-                "leaderboard-service", "notification-service")) {
+                "leaderboard-service", "notification-service", "activity-service")) {
             registry.add(instances + service + "[0].uri", () -> startNamedService(service));
         }
         registry.add(instances + "identity-service[0].uri", () -> "http://localhost:" + servicePort);
@@ -240,7 +240,10 @@ class EdgeGatewayIT {
                     .expectBody(String.class).isEqualTo("workspace-service " + path);
         }
         for (String path : List.of("/api/v1/sessions/1/submissions", "/api/v1/submissions/1",
-                "/api/v1/submissions/1/events", "/api/v1/admin/grading-queue")) {
+                "/api/v1/submissions/1/events", "/api/v1/admin/grading-queue", "/api/v1/admin/graded-versions",
+                "/api/v1/admin/submissions/1:regrade", "/api/v1/admin/regrades", "/api/v1/admin/regrades/1",
+                "/api/v1/review/results?session=1", "/api/v1/review/sessions/1/submissions",
+                "/api/v1/review/submissions/1", "/api/v1/review/submissions/1/changes")) {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("submission-service " + path);
         }
         for (String path : List.of("/api/v1/contests/cup/leaderboard?page=1", "/api/v1/contests/cup/leaderboard/me")) {
@@ -251,6 +254,11 @@ class EdgeGatewayIT {
                 "/api/v1/me/notification-preferences")) {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("notification-service " + path);
         }
+        for (String path : List.of("/api/v1/sessions/1/activity:batch", "/api/v1/review/sessions?contest=cup",
+                "/api/v1/review/sessions/1", "/api/v1/review/sessions/1/timeline", "/api/v1/review/sessions/1/integrity")) {
+            browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("activity-service " + path);
+        }
+        browser.get().uri("/api/v1/admin/audit").exchange().expectBody(String.class).isEqualTo("/api/v1/admin/audit");
     }
 
     @Test

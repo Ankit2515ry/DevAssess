@@ -36,7 +36,7 @@ public class SandboxStore {
     public UUID start(Sandbox s) {
         Optional<UUID> warm = values(jdbc.sql("""
                 UPDATE sandboxes SET session_id = :session, user_id = :user, starter_key = :starter,
-                       starter_sha256 = :sha256, visible_test_command = :tests, practice = :practice,
+                       starter_sha256 = :sha256, visible_test_command = :tests, practice = :practice, recorded = :recorded,
                        continued = :continued, last_manifest_key = :manifest, last_autosave_at = :savedAt,
                        lost_at = :lostAt, state = 'HYDRATING', next_attempt_at = now(), provisioning_since = now(),
                        last_activity_at = now(), state_changed_at = now(), version = version + 1
@@ -58,10 +58,10 @@ public class SandboxStore {
     public void insert(Sandbox s) {
         values(jdbc.sql("""
                 INSERT INTO sandboxes (id, session_id, user_id, stack_profile, image_digest, starter_key,
-                                       starter_sha256, state, reserved_mb, limit_mb, visible_test_command, practice,
+                                       starter_sha256, state, reserved_mb, limit_mb, visible_test_command, practice, recorded,
                                        continued, last_manifest_key, last_autosave_at, lost_at, last_activity_at)
                 VALUES (:id, :session, :user, :stack, :image, :starter, :sha256, 'CREATING', :reserved, :limit,
-                        :tests, :practice, :continued, :manifest, :savedAt, :lostAt, now())
+                        :tests, :practice, :recorded, :continued, :manifest, :savedAt, :lostAt, now())
                 """), s).param("id", s.id()).update();
     }
 
@@ -71,7 +71,7 @@ public class SandboxStore {
                 .param("starter", s.starterKey(), Types.VARCHAR).param("sha256", s.starterSha256(), Types.VARCHAR)
                 .param("reserved", s.reservedMb()).param("limit", s.limitMb())
                 .param("tests", s.visibleTestCommand(), Types.VARCHAR)
-                .param("practice", s.practice()).param("continued", s.continued())
+                .param("practice", s.practice()).param("recorded", s.recorded()).param("continued", s.continued())
                 .param("manifest", s.lastManifestKey(), Types.VARCHAR)
                 .param("savedAt", time(s.lastAutosaveAt()), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("lostAt", time(s.lostAt()), Types.TIMESTAMP_WITH_TIMEZONE);

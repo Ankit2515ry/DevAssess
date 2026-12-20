@@ -38,6 +38,8 @@ spring:
     activate:
       on-profile: "dev | local"
     import: "optional:file:./dev/.env[.properties]"    # AGENT_SECRET
+  kafka:                         # terminals work without Kafka, only the recording does not
+    bootstrap-servers: localhost:9092
 devassess:
   stream:
     allowed-origin: http://localhost:5173              # only our own page may connect

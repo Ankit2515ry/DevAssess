@@ -87,6 +87,10 @@ public class EmailSender {
         }
     }
 
+    private static String before(String value) {
+        return value == null || value.isEmpty() ? "" : " (before: " + value + ")";
+    }
+
     /** @return null for types that have no email */
     static Text text(Notification n) {
         String title = n.data().getOrDefault("contestTitle", "");
@@ -105,6 +109,14 @@ public class EmailSender {
                     "the contest \"" + title + "\" will not take place.", contest);
             case Notification.CONTEST_RESULT -> new Text("Final ranking of " + title,
                     "you reached place " + n.data().get("rank") + " of " + n.data().get("participants") + " with "
+                            + n.data().get("points") + " points.", contest);
+            case Notification.RESULT_CHANGED -> new Text("Your result has changed",
+                    "we corrected a test and graded your submission again: " + n.data().get("score") + " of "
+                            + n.data().get("maxScore") + " points" + before(n.data().get("scoreBefore")) + ".",
+                    "/sessions/" + n.data().get("sessionId"));
+            case Notification.CONTEST_RESULT_CHANGED -> new Text("The ranking of " + title + " has changed",
+                    "we corrected a test and graded submissions again. You are now in place " + n.data().get("rank")
+                            + " of " + n.data().get("participants") + before(n.data().get("rankBefore")) + ", with "
                             + n.data().get("points") + " points.", contest);
             default -> null;
         };

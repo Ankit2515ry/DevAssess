@@ -97,8 +97,11 @@ class EventContractTest {
     }
 
     /** Fields that allow only certain words. */
-    private static final Map<String, String> WORDS = Map.of("mode", "PRACTICE", "kind", "FINAL", "source", "USER",
-            "phase", "build", "outcome", "COMPLETED", "status", "PASSED", "GradingJobRequestedV1.mode", "BLACK_BOX", "GradingCompletedV1.status", "PASSED");
+    private static final Map<String, String> WORDS = Map.ofEntries(Map.entry("mode", "PRACTICE"),
+            Map.entry("kind", "FINAL"), Map.entry("source", "USER"), Map.entry("phase", "build"),
+            Map.entry("outcome", "COMPLETED"), Map.entry("status", "PASSED"),
+            Map.entry("GradingJobRequestedV1.mode", "BLACK_BOX"), Map.entry("GradingCompletedV1.status", "PASSED"),
+            Map.entry("ActivityRecordedV1.type", "EDIT"));
 
     private static Object example(Class<?> type) throws ReflectiveOperationException {
         RecordComponent[] parts = type.getRecordComponents();
@@ -106,6 +109,9 @@ class EventContractTest {
         for (int i = 0; i < parts.length; i++) {
             Class<?> outer = type.getEnclosingClass();
             String word = WORDS.get((outer == null ? "" : outer.getSimpleName() + ".") + parts[i].getName());
+            if (type == ActivityRecordedV1.class && parts[i].getName().equals("source")) {
+                word = "EDITOR";
+            }
             values[i] = word != null ? word : value(parts[i].getName(), parts[i].getGenericType());
         }
         Class<?>[] types = Arrays.stream(parts).map(RecordComponent::getType).toArray(Class[]::new);
@@ -137,7 +143,7 @@ class EventContractTest {
         if (type == long.class) {
             return 1L;
         }
-        if (type == boolean.class) {
+        if (type == boolean.class || type == Boolean.class) {
             return true;
         }
         return example((Class<?>) type);
