@@ -1,0 +1,7 @@
+{
+  "id": "node-express@1",
+  "family": "node-express",
+  "reservationMb": 768,
+  "limitMb": 1024,
+  "visibleTestCommand": "mkdir -p .rj/reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=.rj/reports/visible.xml 'test/visible/**/*.test.js'"
+}

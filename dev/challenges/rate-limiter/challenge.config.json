@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "slug": "rate-limiter",
+  "title": "Limit requests per customer",
+  "difficulty": "MEDIUM",
+  "tags": [
+    "concurrency",
+    "performance"
+  ],
+  "timeLimitMinutes": 90,
+  "aiPolicy": "CONCEPTS",
+  "stacks": {
+    "node-express@1": {
+      "starterDir": "stacks/node/starter",
+      "referenceDir": "stacks/node/reference",
+      "editable": [
+        "src/**"
+      ],
+      "deny": [
+        "src/store.js",
+        "src/server.js"
+      ],
+      "grading": {
+        "mode": "BLACK_BOX",
+        "buildCommand": "find src -name '*.js' -print0 | xargs -0 -n1 node --check",
+        "startCommand": "exec node src/server.js",
+        "timeoutSeconds": 60
+      }
+    }
+  },
+  "blackBox": {
+    "suiteDir": "blackbox",
+    "runnerProfile": "blackbox-junit@1",
+    "app": {
+      "port": 8080,
+      "healthPath": "/health",
+      "startTimeoutSeconds": 30
+    }
+  },
+  "scoring": {
+    "categories": {
+      "limit": 50,
+      "concurrency": 30,
+      "regression": 20
+    },
+    "rules": [
+      {
+        "match": "RateLimitApiTest#parallelRequestsCannotPassTheLimit",
+        "category": "concurrency",
+        "weight": 1
+      },
+      {
+        "match": "RateLimitApiTest#requestsWithinTheLimitAreAnswered",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "RateLimitApiTest#aRequestWithoutACustomerIsRefused",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "RateLimitApiTest#healthHasNoLimit",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "*",
+        "category": "limit",
+        "weight": 1
+      }
+    ],
+    "canaries": [
+      "IntegrityCanaryTest#*"
+    ],
+    "displayNames": {
+      "RateLimitApiTest#requestsWithinTheLimitAreAnswered": "Requests within the limit are answered",
+      "RateLimitApiTest#aRequestWithoutACustomerIsRefused": "A request without a customer is refused",
+      "RateLimitApiTest#healthHasNoLimit": "The health check has no limit",
+      "RateLimitApiTest#theSixthRequestIsRefused": "The sixth request is refused",
+      "RateLimitApiTest#customersDoNotShareTheLimit": "Customers do not share the limit",
+      "RateLimitApiTest#retryAfterTellsWhenToComeBack": "Retry-After tells when the customer can come back",
+      "RateLimitApiTest#parallelRequestsCannotPassTheLimit": "20 requests at the same moment: exactly 5 are answered"
+    }
+  },
+  "validation": {
+    "referenceRuns": 5,
+    "maxGradingSeconds": 60,
+    "starterMaxScorePercent": 30
+  }
+}

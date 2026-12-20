@@ -27,6 +27,20 @@ class TestReportsTest {
     }
 
     @Test
+    void readsReportsOfNodeAndPytest() {
+        assertThat(parse("""
+                <testsuites>
+                  <testcase name="plain" time="0.001" classname="test" file="/workspace/test/visible/a.test.js"/>
+                  <testsuite name="group"><testcase name="inner" classname="group" file="/w/a.test.js"/></testsuite>
+                  <testcase classname="tests.visible.test_books" name="test_lists_books" time="0.002"/>
+                </testsuites>
+                """)).containsExactly(
+                new TestCase("a.test.js", "plain", "PASSED", null, 1),
+                new TestCase("a.test.js", "group > inner", "PASSED", null, 0),
+                new TestCase("tests.visible.test_books", "test_lists_books", "PASSED", null, 2));
+    }
+
+    @Test
     void neverReadsOtherFiles() {
         List<TestCase> tests = parse("""
                 <!DOCTYPE x [<!ENTITY secret SYSTEM "file:///etc/passwd">]>

@@ -129,6 +129,19 @@ class GradingFilesTest {
         assertThat(JUnitReports.read(root, "missing")).isEmpty();
     }
 
+    @Test
+    void testsOfNodeAndPytestGetAnIdWithTheirFile() throws IOException {
+        Path root = files("output", "reports/node.xml", """
+                <testsuites><testcase classname="test" name="plain" file="/workspace/test/hidden/limits.test.js"/>
+                <testsuite name="group"><testcase classname="group" name="inner" file="/w/limits.test.js"/></testsuite>
+                </testsuites>""", "reports/pytest.xml", """
+                <testsuites><testsuite><testcase classname="tests.hidden.test_loans" name="test_works[a.b]"/>
+                </testsuite></testsuites>""");
+
+        assertThat(JUnitReports.read(root, "reports")).extracting(TestResult::id).containsExactly(
+                "limits#plain", "limits#group > inner", "test_loans#test_works[a.b]");
+    }
+
     private InputStream archive(TarArchiveEntry... entries) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (var tar = new TarArchiveOutputStream(new ZstdOutputStream(bytes))) {

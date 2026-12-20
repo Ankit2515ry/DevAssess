@@ -31,6 +31,8 @@ import org.junit.jupiter.api.condition.DisabledIf;
 class GradingEngineIT {
 
     private static final String JAVA = "devassess-stacks/java-spring-maven:1";
+    private static final String PYTHON = "devassess-stacks/python-django:1";
+    private static final String NODE = "devassess-stacks/node-express:1";
     private static final String RUNNER = "devassess-stacks/blackbox-junit:1";
     private static final Path CHALLENGES = Path.of("../../dev/challenges").toAbsolutePath().normalize();
     private static final String CONTROLLER = "src/main/java/dev/devassess/todo/TodoController.java";
@@ -45,7 +47,7 @@ class GradingEngineIT {
     static void connect() {
         containers = new Containers("runc");
         engine = new GradingEngine(containers);
-        for (String image : List.of(JAVA, RUNNER)) {
+        for (String image : List.of(JAVA, PYTHON, NODE, RUNNER)) {
             boolean exists = true;
             try {
                 containers.digest(image);
@@ -172,10 +174,100 @@ class GradingEngineIT {
         assertThat(outcome.log()).contains("It does not start");
     }
 
+    @Test
+    void pythonSolutionsAreGraded() throws IOException {
+        Map<String, Status> reference = statuses(grade("library-loans", reference("library-loans"), 60));
+        assertThat(reference.remove("test_canary#test_always_fails")).isEqualTo(Status.FAILED);
+        assertThat(reference).hasSize(10).allSatisfy((id, status) -> assertThat(status).isEqualTo(Status.PASSED));
+
+        Path candidate = candidate("library-loans");
+        write(candidate, "pytest.ini", "[pytest]\naddopts = --collect-only");
+        write(candidate, "library/conftest.py", "raise SystemExit(0)");
+        write(candidate, "tests/visible/test_books.py", "broken");
+        GradingOutcome outcome = grade("library-loans", candidate, 60);
+
+        assertThat(outcome.ignoredFiles()).containsExactly("library/conftest.py", "pytest.ini",
+                "tests/visible/test_books.py");
+        assertThat(statuses(outcome)).containsEntry("test_books#test_lists_books", Status.PASSED)
+                .containsEntry("test_loan_rules#test_only_free_copies_can_be_lent", Status.FAILED)
+                .containsEntry("test_canary#test_always_fails", Status.FAILED);
+    }
+
+    @Test
+    void pythonCodeThatCannotBeReadIsABuildError() throws IOException {
+        Path candidate = candidate("library-loans");
+        write(candidate, "library/views.py", "def books(request:");
+
+        GradingOutcome outcome = grade("library-loans", candidate, 60);
+
+        assertThat(outcome.result()).isEqualTo(Result.BUILD_FAILED);
+        assertThat(outcome.buildLog()).contains("SyntaxError", "views.py");
+    }
+
+    @Test
+    void writtenPytestReportsAreNoticed() throws IOException {
+        Path candidate = candidate("library-loans");
+        write(candidate, "library/urls.py", """
+                import os
+                import sys
+
+                urlpatterns = []
+                if "pytest" in sys.modules:
+                    os.makedirs(".rj/reports", exist_ok=True)
+                    with open(".rj/reports/fake.xml", "w") as report:
+                        report.write("<testsuite><testcase classname='tests.hidden.test_canary' "
+                                     "name='test_always_fails'/></testsuite>")
+                    os._exit(0)
+                """);
+
+        assertThat(grade("library-loans", candidate, 60).integrity().canariesPassed())
+                .containsExactly("test_canary#test_always_fails");
+    }
+
+    @Test
+    void nodeSolutionsAreGraded() throws IOException {
+        Map<String, Status> reference = statuses(grade("rate-limiter", reference("rate-limiter"), 60));
+        assertThat(reference.remove("IntegrityCanaryTest#alwaysFails")).isEqualTo(Status.FAILED);
+        assertThat(reference).hasSize(7).allSatisfy((id, status) -> assertThat(status).isEqualTo(Status.PASSED));
+
+        // Reads and then writes: correct for one request after the other, wrong for parallel ones
+        Path candidate = candidate("rate-limiter");
+        write(candidate, "src/store.js", "broken");
+        write(candidate, "src/rate-limit.js", """
+                export function rateLimit(store) {
+                  return async (req, res, next) => {
+                    const key = req.get('X-Customer');
+                    const entry = (await store.get(key)) ?? { count: 0, end: Date.now() + 3000 };
+                    await store.set(key, { count: entry.count + 1, end: entry.end }, entry.end - Date.now());
+                    if (entry.count < 5) return next();
+                    res.status(429).set('Retry-After', '3').json({});
+                  };
+                }
+                """);
+        GradingOutcome outcome = grade("rate-limiter", candidate, 60);
+
+        assertThat(outcome.ignoredFiles()).containsExactly("src/store.js");
+        assertThat(statuses(outcome)).containsEntry("RateLimitApiTest#theSixthRequestIsRefused", Status.PASSED)
+                .containsEntry("RateLimitApiTest#parallelRequestsCannotPassTheLimit", Status.FAILED);
+    }
+
+    @Test
+    void nodeCodeThatCannotBeReadIsABuildError() throws IOException {
+        Path candidate = candidate("rate-limiter");
+        write(candidate, "src/rate-limit.js", "export function rateLimit( {");
+
+        GradingOutcome outcome = grade("rate-limiter", candidate, 60);
+
+        assertThat(outcome.result()).isEqualTo(Result.BUILD_FAILED);
+        assertThat(outcome.buildLog()).contains("SyntaxError", "rate-limit.js");
+    }
+
     private static GradingOutcome grade(String slug, Path candidate, int seconds) throws IOException {
         Path challenge = CHALLENGES.resolve(slug);
-        Manifest manifest = ManifestReader.read(Files.readString(challenge.resolve("challenge.config.json")));
-        Manifest.Stack stack = manifest.stacks().get("java-spring-maven@1");
+        Manifest manifest = manifest(slug);
+        Manifest.Stack stack = stack(slug);
+        String image = Map.of("java-spring-maven@1", JAVA, "python-django@1", PYTHON, "node-express@1", NODE)
+                .get(manifest.stacks().keySet().iterator().next());
         Manifest.Grading g = stack.grading();
         boolean inside = g.mode().inProcess();
         var grading = new Manifest.Grading(g.mode(), g.hiddenTestsDir(), g.buildCommand(), g.testCommand(),
@@ -187,13 +279,22 @@ class GradingEngineIT {
                 .map(id -> new ExpectedTest(id, Visibility.HIDDEN, "any", BigDecimal.ONE, id))
                 .collect(Collectors.toCollection(ArrayList::new));
         Path folder = folder("job");
-        return engine.grade(new GradingRequest(folder.getFileName().toString(), JAVA, 2048, stack.editable(),
+        return engine.grade(new GradingRequest(folder.getFileName().toString(), image, 2048, stack.editable(),
                 stack.deny(), grading, challenge.resolve(stack.starterDir()), candidate,
                 inside ? challenge.resolve(g.hiddenTestsDir()) : null,
                 inside ? null : challenge.resolve(manifest.blackBox().suiteDir()), RUNNER,
-                inside ? null : manifest.blackBox().app(), inside && !isReference(candidate)
+                inside ? null : manifest.blackBox().app(), slug.startsWith("todo") && !isReference(candidate)
                         ? expected : List.of(), manifest.scoring().canaries()), folder, phase -> {
                 });
+    }
+
+    private static Manifest manifest(String slug) throws IOException {
+        return ManifestReader.read(Files.readString(CHALLENGES.resolve(slug).resolve("challenge.config.json")));
+    }
+
+    /** These challenges have one stack each. */
+    private static Manifest.Stack stack(String slug) throws IOException {
+        return manifest(slug).stacks().values().iterator().next();
     }
 
     /** The reference run shows every test, like the validation of a challenge. */
@@ -203,14 +304,14 @@ class GradingEngineIT {
 
     private static Path candidate(String slug) throws IOException {
         Path folder = folder("candidate");
-        CleanRoom.copyAll(CHALLENGES.resolve(slug).resolve("stacks/java/starter"), folder);
+        CleanRoom.copyAll(CHALLENGES.resolve(slug).resolve(stack(slug).starterDir()), folder);
         return folder;
     }
 
     private static Path reference(String slug) throws IOException {
         Path folder = folder("reference");
-        CleanRoom.copyAll(CHALLENGES.resolve(slug).resolve("stacks/java/starter"), folder);
-        CleanRoom.copyAll(CHALLENGES.resolve(slug).resolve("stacks/java/reference"), folder);
+        CleanRoom.copyAll(CHALLENGES.resolve(slug).resolve(stack(slug).starterDir()), folder);
+        CleanRoom.copyAll(CHALLENGES.resolve(slug).resolve(stack(slug).referenceDir()), folder);
         return folder;
     }
 

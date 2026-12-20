@@ -25,6 +25,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -164,6 +166,39 @@ class StreamIT {
         Client later = connect();
         assertThat(later.next("test.result").get("runId").asString()).isEqualTo(run.toString());
         assertThat(later.all("test.output").toString()).contains("running é");
+    }
+
+    /** The real command of the stack with the real starter files: some tests pass, some show the task. */
+    @ParameterizedTest
+    @CsvSource({"python-django, library-loans/stacks/python, test_lends_a_book, 2",
+        "node-express, rate-limiter/stacks/node, refuses the sixth request, 1"})
+    void visibleTestsOfOtherStacksRun(String stack, String challenge, String failing, int passed) throws Exception {
+        String image = "devassess-stacks/" + stack + ":1";
+        try {
+            docker.inspectImageCmd(image).exec();
+        } catch (NotFoundException e) {
+            assumeTrue(false, "Run dev/challenge.sh images first: it builds " + image);
+        }
+        sandboxes.destroy(id);
+        sandboxes.create(id, image, 1024);
+        Path starter = Path.of("../../dev/challenges", challenge, "starter");
+        try (var paths = Files.walk(starter)) {
+            for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                files.put(id, starter.relativize(file).toString(), Files.readAllBytes(file), false);
+            }
+        }
+        files.rememberStarter(id);
+        Client client = connect();
+        tests.run(id, UUID.randomUUID(), json.readTree(Files.readString(Path.of("../../stacks", stack, "stack.json")))
+                .get("visibleTestCommand").asString());
+
+        JsonNode result = client.next("test.result");
+        assertThat(result.get("passed").asInt()).isEqualTo(passed);
+        assertThat(result.get("failed").asInt()).isEqualTo(1);
+        assertThat(result.get("tests").valueStream().filter(t -> t.get("status").asString().equals("FAILED"))
+                .map(t -> t.get("name").asString())).containsExactly(failing);
+        // Running the tests must not look like a change by the candidate
+        assertThat(files.tree(id).entries()).allSatisfy(entry -> assertThat(entry.change()).isNull());
     }
 
     @Test

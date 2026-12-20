@@ -6,7 +6,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
-**Current phase: Phase 3 · AWS staging** ([09 §4](design/09_roadmap.md))
+**Current phase: Phase 4 · Multi-stack and resilience** ([09 §4](design/09_roadmap.md)). Order since 2026-12-20: Phase 4, Phase 5, the local parts of 3 and 6, then AWS ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
 
 ---
 
@@ -258,10 +258,22 @@ Plan: 09 §4. All three steps are built together and tested by hand once, at the
 - **Notes:** Submit and results tested by hand. Timed mode: only in the automated tests and Claude's live run.
 
 ## Phase 3 · AWS staging
-Break into steps when Phase 2 is done. **Set up AWS Budgets before creating anything** (08 §9.1). Plan: 09 §4.
+**Postponed (ADR-031).** The local parts follow Phase 5; AWS comes last. **Set up AWS Budgets before creating anything** (08 §9.1). Plan: 09 §4.
 
 ## Phase 4 · Multi-stack and resilience
 Plan: 09 §4.
+
+### 4A Python and Node: doing
+- **Goal:** solve and submit a challenge in Python Django and in Node Express.
+- **Design:** 03 §6; 04 §2–§7; ADR-031
+- **Build:**
+  - sandbox images `python-django@1` and `node-express@1`;
+  - test reports of pytest and Node in the node agent and the grading engine;
+  - `library-loans` (Django, tests inside the project) and `rate-limiter` (Express, black-box).
+- **Manual test:** solve both in the browser: 20 points for the starter, 100 for a full solution, 0 for code with a syntax error.
+
+### 4B and later: todo
+Live previews; autosave, suspend and resume; warm pools; reset and diff; the operations page. Break into steps after 4A.
 
 ## Phase 5 · Contests, AI and review
 Plan: 09 §4.
@@ -301,3 +313,4 @@ Plan: 09 §4.
 - [ADR-028](design/10_decisions.md#adr-028--the-challenge-cli-is-a-client-of-the-platform): the challenge CLI is a client of the platform
 - [ADR-029](design/10_decisions.md#adr-029--one-grading-job-at-a-time-on-the-laptop): one grading job at a time on the laptop
 - [ADR-030](design/10_decisions.md#adr-030--idempotency-keys-in-postgresql-only): idempotency keys in PostgreSQL only
+- [ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last): everything on the laptop first, AWS last

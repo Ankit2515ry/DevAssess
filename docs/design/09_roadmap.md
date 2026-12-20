@@ -81,6 +81,8 @@ Inside each service, use the package layout from [02 §15](02_architecture.md). 
 | **6** Hardening and launch | 4 | **24 = production** | SLOs, alerts, load, chaos, DR, privacy, production account | | FR-3, FR-27, all NFRs |
 | **7** After launch | open | | organizations, EKS, language servers | | FR-2 (org roles), FR-26 |
 
+> **Order since 2026-12-20 ([ADR-031](10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)):** Phases 4 and 5 come first, on the laptop. Then the local parts of Phases 3 and 6. Everything that needs AWS comes last. The weeks and the chart below show the original plan.
+
 ```mermaid
 gantt
     title DevAssess roadmap (about 12–15 hours per week)
@@ -203,7 +205,7 @@ With a start on Monday 4 January 2027, the MVP demo falls in early March and the
 **Goal:** more stacks, live previews, and the platform survives the failures that will happen.
 
 **Build:**
-- [ ] `python-django@1` and `node-express@1` stack profiles, with one challenge each ([03 §6](03_sandbox_runtime.md)).
+- [x] `python-django@1` and `node-express@1` stack profiles, with one challenge each ([03 §6](03_sandbox_runtime.md)).
 - [ ] `preview-proxy` on the separate preview domain ([03 §11](03_sandbox_runtime.md), [06 §6](06_security.md)).
 - [ ] Warm pools per profile, single-use ([03 §7](03_sandbox_runtime.md)).
 - [ ] Autosave every 30 s, content-addressed; restore on another host; idle suspend and resume ([03 §12–§13](03_sandbox_runtime.md)).

@@ -124,7 +124,17 @@ A challenge is a folder in `dev/challenges/` (design 04 §2). The services must 
 | grade a folder without the platform | `dev/challenge.sh grade todo-api-validation FOLDER` |
 | build the images again after changing `stacks/` | `dev/challenge.sh images` |
 
-Checking takes about two minutes per challenge. The result is kept in `dev/.build/`, so an unchanged challenge is not checked again. The first call also builds the images, which takes some minutes more.
+These challenges have files and hidden tests; the other entries of the catalog are only examples:
+
+| Challenge | Stack | Graded by |
+|---|---|---|
+| `todo-api-validation` | Java Spring | tests inside the build |
+| `orders-n-plus-one` | Java Spring | tests inside the build |
+| `ticket-booking-race` | Java Spring | HTTP tests against the running app |
+| `library-loans` | Python Django | tests inside the project (pytest) |
+| `rate-limiter` | Node Express | HTTP tests against the running app |
+
+Checking takes about two minutes per Java challenge, and less than one minute for Python and Node. The result is kept in `dev/.build/`, so an unchanged challenge is not checked again. The first call also builds the images, which takes some minutes more.
 
 grader-worker runs one job at a time with 2 GB. `docker ps --filter label=rj.grader=true` shows its containers. `validate`, `grade` and `publish` use the same label, and a starting grader removes all of them, so do not restart it while one of these commands is running.
 

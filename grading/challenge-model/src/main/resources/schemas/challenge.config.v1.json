@@ -79,6 +79,7 @@
   },
   "$defs": {
     "folder": { "type": "string", "pattern": "^(?!.*(^|/)\\.\\.?(/|$))[A-Za-z0-9][A-Za-z0-9_./-]*$" },
+    "reportFolder": { "type": "string", "pattern": "^(?!.*(^|/)\\.\\.?(/|$))\\.?[A-Za-z0-9][A-Za-z0-9_./-]*$" },
     "patterns": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "^[^/].*$" } },
     "stack": {
       "type": "object",
@@ -99,7 +100,7 @@
             "buildCommand": { "type": "string", "minLength": 1 },
             "testCommand": { "type": "string", "minLength": 1 },
             "startCommand": { "type": "string", "minLength": 1 },
-            "reports": { "$ref": "#/$defs/folder" },
+            "reports": { "$ref": "#/$defs/reportFolder" },
             "timeoutSeconds": { "type": "integer", "minimum": 10, "maximum": 300 }
           }
         }

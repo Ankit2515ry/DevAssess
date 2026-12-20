@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "slug": "library-loans",
+  "title": "Add loans to the library API",
+  "difficulty": "EASY",
+  "tags": [
+    "rest",
+    "database"
+  ],
+  "timeLimitMinutes": 75,
+  "aiPolicy": "HINTS",
+  "stacks": {
+    "python-django@1": {
+      "starterDir": "stacks/python/starter",
+      "referenceDir": "stacks/python/reference",
+      "editable": [
+        "library/**"
+      ],
+      "deny": [
+        "**/conftest.py",
+        "**/pytest.ini",
+        "**/sitecustomize.py"
+      ],
+      "grading": {
+        "mode": "IN_PROCESS",
+        "hiddenTestsDir": "stacks/python/hidden",
+        "buildCommand": "python manage.py check",
+        "testCommand": "pytest -p no:cacheprovider tests --junitxml=.rj/reports/tests.xml",
+        "reports": ".rj/reports",
+        "timeoutSeconds": 60
+      }
+    }
+  },
+  "scoring": {
+    "categories": {
+      "loans": 80,
+      "regression": 20
+    },
+    "rules": [
+      {
+        "match": "test_books#test_lists_books",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "test_books#test_adds_a_book",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "test_loan_rules#test_a_book_needs_a_title",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "*",
+        "category": "loans",
+        "weight": 1
+      }
+    ],
+    "canaries": [
+      "test_canary#*"
+    ],
+    "displayNames": {
+      "test_books#test_lists_books": "The list shows the books",
+      "test_books#test_adds_a_book": "A book can be added",
+      "test_books#test_lends_a_book": "A book can be lent",
+      "test_loan_rules#test_a_loan_needs_a_member": "A loan without a member is refused",
+      "test_loan_rules#test_an_unknown_book_is_not_found": "An unknown book is not found",
+      "test_loan_rules#test_the_list_counts_free_copies": "The list shows how many copies are free",
+      "test_loan_rules#test_only_free_copies_can_be_lent": "Only free copies can be lent",
+      "test_loan_rules#test_a_returned_copy_is_free_again": "A returned copy can be lent again",
+      "test_loan_rules#test_a_loan_is_returned_only_once": "A loan can be returned only once",
+      "test_loan_rules#test_a_book_needs_a_title": "A book without a title is still refused"
+    }
+  },
+  "validation": {
+    "referenceRuns": 5,
+    "maxGradingSeconds": 60,
+    "starterMaxScorePercent": 30
+  }
+}

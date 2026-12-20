@@ -38,6 +38,7 @@ All records below have the status **Accepted (December 2026)**.
 | [028](#adr-028--the-challenge-cli-is-a-client-of-the-platform) | The challenge CLI is a client of the platform |
 | [029](#adr-029--one-grading-job-at-a-time-on-the-laptop) | One grading job at a time on the laptop |
 | [030](#adr-030--idempotency-keys-in-postgresql-only) | Idempotency keys in PostgreSQL only |
+| [031](#adr-031--everything-on-the-laptop-first-aws-last) | Everything on the laptop first, AWS last |
 
 ---
 
@@ -495,3 +496,26 @@ All records below have the status **Accepted (December 2026)**.
 - ❌ A refused request (4xx) leaves no record, so a repetition is checked again.
 
 **Alternatives.** The record in Valkey (a second system to keep right); a table for stored answers (worth it when there are many such endpoints).
+
+---
+
+## ADR-031 · Everything on the laptop first, AWS last
+
+**Context.** The roadmap puts AWS staging (Phase 3) before the remaining features. AWS costs money for every hour, about US$80–100 per month with regular use ([08 §9.1](08_operations.md)). The goal for now is a complete project without running costs. Production may come later.
+
+**Decision.** The order of work changes; the phase numbers stay, because many documents refer to them:
+
+1. Phase 4 and then Phase 5, on the laptop.
+2. The parts of Phases 3 and 6 that need no cloud: monitoring, gVisor if it works in WSL2, the escape tests, container images, security and privacy work.
+3. Everything that needs AWS: the rest of Phases 3 and 6. Only if the owner decides to spend the money.
+
+What other ADRs and documents postpone "until Phase 3" because of AWS or other users waits for step 3: mTLS, the private repository for challenges, 4 grading slots. It must be done before anybody else uses DevAssess.
+
+**Consequences.**
+- ✅ No costs, no cloud account and no domain until the features are complete.
+- ✅ Addresses, passwords and limits stay settings, so the services don't change for AWS.
+- ❌ Problems that only a real network and several servers show come late.
+- ❌ Some acceptance points can't be proven on one computer: the loss of a host, many sessions at once, p95 start times. Each batch says which ones.
+- ❌ Until gVisor and the escape tests are done, a sandbox is no safe border. Run only your own code.
+
+**Alternatives.** A small staging environment now (still costs money, and needs care after every use); another cloud provider (a different design for the same lesson).

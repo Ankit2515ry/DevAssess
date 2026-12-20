@@ -14,6 +14,8 @@ value() { grep -m1 "^$1=" dev/.env | cut -d= -f2-; }
 images() {
   echo "Building the images (the first time takes some minutes)"
   docker build -q --build-arg RUNNER_UID="$(id -u)" -t devassess-stacks/java-spring-maven:1 stacks/java-spring-maven
+  docker build -q --build-arg RUNNER_UID="$(id -u)" -t devassess-stacks/python-django:1 stacks/python-django
+  docker build -q --build-arg RUNNER_UID="$(id -u)" -t devassess-stacks/node-express:1 stacks/node-express
   docker build -q -t devassess-stacks/blackbox-junit:1 stacks/blackbox-junit
 }
 
@@ -23,7 +25,7 @@ case "${1:-}" in
   *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac
 [ -f "$JAR" ] || { echo "$JAR is missing. Build first: ./mvnw verify"; exit 1; }
-for image in java-spring-maven:1 blackbox-junit:1; do
+for image in java-spring-maven:1 python-django:1 node-express:1 blackbox-junit:1; do
   docker image inspect "devassess-stacks/$image" > /dev/null 2>&1 || { images; break; }
 done
 

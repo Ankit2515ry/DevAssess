@@ -178,8 +178,8 @@ A **stack profile** is a versioned, curated environment. Challenges choose a pro
 | Profile | Base | Toolchain | Baked dependencies (examples) | Test command (visible) | Reports |
 |---|---|---|---|---|---|
 | `java-spring-maven@2` | `eclipse-temurin:25-jdk` | Maven 3.9+, tmux, git | Spring Boot 4.2.1 starters (webmvc, data-jpa, validation, test), H2, PostgreSQL driver, Lombok | `mvn -o -q test -Dtest='**/visible/**'` | `target/surefire-reports/TEST-*.xml` |
-| `python-django@1` | `python:3.14-slim` | pip, tmux, git | Django 6.1, pytest 9, pytest-django | `pytest tests/visible --junitxml=.rj/reports/visible.xml` | `.rj/reports/*.xml` |
-| `node-express@1` | `node:26-slim` | npm, tmux, git | Express 5.3 | `node --test --test-reporter=junit --test-reporter-destination=.rj/reports/visible.xml test/visible` | `.rj/reports/*.xml` |
+| `python-django@1` | `python:3.14-slim` | pip, tmux, git | Django 6.1, pytest 9, pytest-django | `pytest -p no:cacheprovider tests/visible --junitxml=.rj/reports/visible.xml` | `.rj/reports/*.xml` |
+| `node-express@1` | `node:26-slim` | npm, tmux, git | Express 5.3 | `node --test` with the reporters `spec` (terminal) and `junit` (`.rj/reports/visible.xml`) for `test/visible/**/*.test.js` | `.rj/reports/*.xml` |
 | `blackbox-junit@1` | `eclipse-temurin:25-jdk` | JUnit Platform console | Java `HttpClient`, JSON library | used by graders only ([04 §5](04_grading_engine.md)) | `out/junit/*.xml` |
 
 Dependencies are baked in because **sandboxes have no internet**. Per stack:
@@ -192,6 +192,8 @@ Dependencies are baked in because **sandboxes have no internet**. Per stack:
 
 - **Node:** packages are installed in `/node_modules` at the image root. Node's module resolution walks up the parent directories from `/workspace` and finds them without symlinks. `/node_modules/.bin` is on `PATH`.
 - **Python:** packages are installed into the image's `site-packages`.
+
+The exact commands are in `stacks/<profile>/stack.json`. Node's reports name the class `test` for every test outside a group, so both report readers use the **file name** for Node: `rate-limit.test.js` gives the test id `rate-limit#refuses the sixth request`.
 
 If a challenge needs a library that the profile lacks, either add it to the next profile version (preferred) or, rarely, give the challenge its own image. A challenge-specific image has no warm pool, so it always cold-starts.
 

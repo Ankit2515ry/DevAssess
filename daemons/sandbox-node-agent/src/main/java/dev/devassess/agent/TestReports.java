@@ -56,6 +56,11 @@ final class TestReports {
                     case "testcase" -> {
                         suite = text(reader.getAttributeValue(null, "classname"));
                         name = text(reader.getAttributeValue(null, "name"));
+                        String file = reader.getAttributeValue(null, "file");
+                        if (file != null) {   // Node: the class is only a group of tests, or "test" without one
+                            name = suite.isEmpty() || suite.equals("test") ? name : text(suite + " > " + name);
+                            suite = text(file.substring(file.lastIndexOf('/') + 1));
+                        }
                         duration = milliseconds(reader.getAttributeValue(null, "time"));
                         status = "PASSED";
                         message = null;

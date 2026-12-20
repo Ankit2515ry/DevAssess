@@ -36,11 +36,19 @@ class ChallengeModelTest {
         assertThat(manifest.scoring().categories()).containsEntry("correctness", new BigDecimal("100"));
     }
 
+    @Test
+    void reportsMayBeInAHiddenFolder() {
+        Manifest manifest = ManifestReader.read(VALID.replace("target/surefire-reports", ".rj/reports"));
+
+        assertThat(manifest.stacks().get("java-spring-maven@1").grading().reports()).isEqualTo(".rj/reports");
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "\"slug\": \"todo\" | \"slug\": \"../todo\" | slug",
             "\"aiPolicy\": \"HINTS\" | \"aiPolicy\": \"HINTS\", \"typo\": 1 | typo",
             "\"stacks/java/hidden\" | \"stacks/../../etc\" | hiddenTestsDir",
+            "\"target/surefire-reports\" | \".rj/../../etc\" | reports",
             "\"category\": \"correctness\", \"weight\" | \"category\": \"speed\", \"weight\" | unknown category speed",
             "\"mode\": \"IN_PROCESS\" | \"mode\": \"BLACK_BOX\" | startCommand",
             "{\"schemaVersion\" | {{\"schemaVersion\" | JSON"})

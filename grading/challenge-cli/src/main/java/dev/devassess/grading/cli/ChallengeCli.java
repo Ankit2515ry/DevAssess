@@ -137,12 +137,19 @@ public final class ChallengeCli {
         String slug;
         @Parameters(index = "1", description = "Folder with the solution")
         Path solution;
-        @Option(names = "--stack", defaultValue = "java-spring-maven@1", description = "Stack profile")
+        @Option(names = "--stack", description = "Stack profile, if the challenge has several")
         String stack;
 
         @Override
         int run() throws IOException {
             ChallengePackage challenge = read(slug);
+            var known = challenge.manifest().stacks().keySet();
+            if (stack == null && known.size() == 1) {
+                stack = known.iterator().next();
+            }
+            if (stack == null || !known.contains(stack)) {
+                throw new IOException("Choose a stack with --stack: " + String.join(", ", known));
+            }
             Validation.Report report = validate(challenge, false);
             if (report == null) {
                 return 1;

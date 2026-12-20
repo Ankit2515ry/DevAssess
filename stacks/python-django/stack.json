@@ -1,0 +1,7 @@
+{
+  "id": "python-django@1",
+  "family": "python-django",
+  "reservationMb": 768,
+  "limitMb": 1024,
+  "visibleTestCommand": "pytest -p no:cacheprovider tests/visible --junitxml=.rj/reports/visible.xml"
+}

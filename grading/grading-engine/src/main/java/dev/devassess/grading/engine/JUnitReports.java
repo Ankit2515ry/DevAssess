@@ -76,7 +76,8 @@ final class JUnitReports {
             if (event == XMLStreamConstants.START_ELEMENT) {
                 switch (reader.getLocalName()) {
                     case "testcase" -> {
-                        id = id(reader.getAttributeValue(null, "classname"), reader.getAttributeValue(null, "name"));
+                        id = id(reader.getAttributeValue(null, "file"), reader.getAttributeValue(null, "classname"),
+                                reader.getAttributeValue(null, "name"));
                         duration = milliseconds(reader.getAttributeValue(null, "time"));
                         status = Status.PASSED;
                         message = null;
@@ -96,8 +97,15 @@ final class JUnitReports {
         }
     }
 
-    /** dev.devassess.TodoTest and "rejects()" become TodoTest#rejects, whatever tool wrote the report. */
-    private static String id(String className, String name) {
+    /**
+     * dev.devassess.TodoTest and "rejects()" become TodoTest#rejects, whatever tool wrote the report.
+     * Only Node writes the file: there, the class is the name of the group, or "test" without a group.
+     */
+    private static String id(String file, String className, String name) {
+        if (file != null) {
+            String group = className == null || className.equals("test") ? "" : className + " > ";
+            return shorten(file.substring(file.lastIndexOf('/') + 1).replaceFirst("\\..*", "") + "#" + group + name);
+        }
         String simple = className == null ? "" : className.substring(className.lastIndexOf('.') + 1);
         return shorten(simple + "#" + (name == null ? "" : name.replaceFirst("\\(\\)$", "")));
     }
