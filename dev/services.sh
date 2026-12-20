@@ -72,7 +72,7 @@ launch() {
   echo $! > "$RUN/$1.pid"
 }
 wait_until_healthy() {
-  for _ in $(seq 120); do
+  for _ in $(seq 360); do   # 3 minutes: ten services at once need more than one on a busy laptop
     if healthy "$1"; then echo "$1 is ready on port ${PORT[$1]}"; return 0; fi
     # Not pid_of: for a moment after the start, the process is still called bash and not java.
     if ! kill -0 "$(cat "$RUN/$1.pid" 2>/dev/null)" 2>/dev/null; then break; fi
