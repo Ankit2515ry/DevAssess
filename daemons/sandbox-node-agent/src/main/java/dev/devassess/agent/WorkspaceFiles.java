@@ -1,5 +1,6 @@
 package dev.devassess.agent;
 
+import com.github.luben.zstd.ZstdOutputStream;
 import dev.devassess.platform.web.ApiException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,6 +31,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -112,6 +115,7 @@ class WorkspaceFiles {
             }
         }
         Files.deleteIfExists(starterHashes(sandbox));
+        Files.deleteIfExists(frozen(sandbox));
         starters.remove(sandbox);
         locks.remove(sandbox);
     }
@@ -282,6 +286,114 @@ class WorkspaceFiles {
             // no such folder, or a link
         }
         return contents;
+    }
+
+    // ---- snapshots for submissions
+
+    /** After this, the editor cannot change files any more. Waits for a write that is in progress. */
+    void freeze(UUID sandbox) throws IOException {
+        ReentrantLock lock = locks.computeIfAbsent(sandbox, id -> new ReentrantLock());
+        lock.lock();
+        try {
+            if (!isFrozen(sandbox)) {
+                Files.createFile(frozen(sandbox));
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    void unfreeze(UUID sandbox) throws IOException {
+        Files.deleteIfExists(frozen(sandbox));
+    }
+
+    boolean isFrozen(UUID sandbox) {
+        return Files.exists(frozen(sandbox));
+    }
+
+    private Path frozen(UUID sandbox) {
+        return workspaces.resolve(sandbox + ".frozen");
+    }
+
+    /**
+     * Packs all ordinary files into a .tar.zst file, without build results. Pause the container
+     * first. The caller deletes the archive.
+     */
+    Path pack(UUID sandbox, boolean strict) throws IOException {
+        ReentrantLock lock = locks.computeIfAbsent(sandbox, id -> new ReentrantLock());
+        lock.lock();
+        Path archive = incoming.resolve(UUID.randomUUID() + ".tar.zst");
+        boolean done = false;
+        try (var root = openFolder(sandbox, List.of(), false);
+                var tar = new TarArchiveOutputStream(new ZstdOutputStream(Files.newOutputStream(archive)))) {
+            tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
+            tar.setAddPaxHeadersForNonAsciiNames(true);
+            List<String> leftOut = new ArrayList<>();
+            pack(root, "", tar, new long[2], leftOut, 0);
+            if (strict && !leftOut.isEmpty()) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "SUBMISSION_TOO_LARGE", "Submission too large",
+                        "Not everything can be submitted. The limits are 5 MB per file, 50 MB and 5000 files in total. "
+                                + "Please delete or shrink: " + String.join(", ", leftOut.subList(0,
+                                        Math.min(5, leftOut.size()))));
+            }
+            done = true;
+        } catch (FileSystemException e) {
+            throw explain(e);
+        } finally {
+            lock.unlock();
+            if (!done) {
+                Files.deleteIfExists(archive);
+            }
+        }
+        return archive;
+    }
+
+    /** @param used number of files and bytes so far */
+    private static void pack(SecureDirectoryStream<Path> folder, String prefix, TarArchiveOutputStream tar,
+            long[] used, List<String> leftOut, int depth) throws IOException {
+        for (Path child : folder) {
+            String name = child.getFileName().toString();
+            String path = prefix + name;
+            byte[] bytes;
+            boolean executable;
+            try {
+                BasicFileAttributes attributes = attributes(folder, name);
+                if (attributes.isDirectory()) {
+                    if (HIDDEN_FOLDERS.contains(name)) {
+                        continue;
+                    }
+                    if (depth == MAX_DEPTH) {
+                        leftOut.add(path);
+                        continue;
+                    }
+                    try (var next = folder.newDirectoryStream(Path.of(name), LinkOption.NOFOLLOW_LINKS)) {
+                        pack(next, path + "/", tar, used, leftOut, depth + 1);
+                    }
+                    continue;
+                }
+                if (!attributes.isRegularFile()) {
+                    continue;   // links and pipes are never part of a submission
+                }
+                if (used[0] >= MAX_TREE_ENTRIES || used[1] + attributes.size() > MAX_TREE_HASHED_BYTES) {
+                    leftOut.add(path);
+                    continue;
+                }
+                bytes = readFile(folder, name, MAX_FILE_BYTES);
+                executable = permissions(folder, name).contains(PosixFilePermission.OWNER_EXECUTE);
+            } catch (FileSystemException | ApiException e) {
+                leftOut.add(path);   // too large, or not readable
+                continue;
+            }
+            used[0]++;
+            used[1] += bytes.length;
+            TarArchiveEntry entry = new TarArchiveEntry(path);
+            entry.setSize(bytes.length);
+            entry.setMode(executable ? 0755 : 0644);
+            entry.setModTime(0);
+            tar.putArchiveEntry(entry);
+            tar.write(bytes);
+            tar.closeArchiveEntry();
+        }
     }
 
     // ---- one open folder at a time
@@ -489,6 +601,11 @@ class WorkspaceFiles {
     private ReentrantLock lock(UUID sandbox) {
         ReentrantLock lock = locks.computeIfAbsent(sandbox, id -> new ReentrantLock());
         lock.lock();
+        if (isFrozen(sandbox)) {
+            lock.unlock();
+            throw new ApiException(HttpStatus.CONFLICT, "WORKSPACE_FROZEN", "Workspace frozen",
+                    "The final submission was made, so files cannot be changed any more.");
+        }
         return lock;
     }
 

@@ -1,0 +1,7 @@
+{
+  "id": "java-spring-maven@1",
+  "family": "java-spring-maven",
+  "reservationMb": 2560,
+  "limitMb": 3072,
+  "visibleTestCommand": "mvn -B -ntp test '-Dtest=**/visible/**'"
+}

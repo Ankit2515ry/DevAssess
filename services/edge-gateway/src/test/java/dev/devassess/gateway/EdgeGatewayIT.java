@@ -92,7 +92,7 @@ class EdgeGatewayIT {
         String instances = "spring.cloud.discovery.client.simple.instances.";
         int servicePort = SERVICE.getAddress().getPort();
         registry.add(instances + "challenge-service[0].uri", () -> "http://localhost:" + servicePort);
-        for (String service : List.of("assessment-service", "workspace-service")) {
+        for (String service : List.of("assessment-service", "workspace-service", "submission-service")) {
             registry.add(instances + service + "[0].uri", () -> startNamedService(service));
         }
         registry.add(instances + "identity-service[0].uri", () -> "http://localhost:" + servicePort);
@@ -232,12 +232,29 @@ class EdgeGatewayIT {
             browser.get().uri(path.replace("%20", " ")).exchange()
                     .expectBody(String.class).isEqualTo("workspace-service " + path);
         }
+        for (String path : List.of("/api/v1/sessions/1/submissions", "/api/v1/submissions/1",
+                "/api/v1/submissions/1/events")) {
+            browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("submission-service " + path);
+        }
+    }
+
+    @Test
+    void gradingEventsAndSubmitMayTakeLongerThanOtherRequests() {
+        WebTestClient browser = signedIn();
+        for (String path : List.of("/api/v1/submissions/slow/events", "/api/v1/submissions/slow")) {
+            browser.get().uri(path).exchange().expectStatus().isOk();
+        }
     }
 
     private static String startNamedService(String name) {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-            server.createContext("/", e -> answer(e, 200, "text/plain", name + " " + e.getRequestURI()));
+            server.createContext("/", e -> {
+                if (e.getRequestURI().getPath().contains("slow")) {
+                    waitLongerThanTheTimeout();
+                }
+                answer(e, 200, "text/plain", name + " " + e.getRequestURI());
+            });
             server.start();
             return "http://localhost:" + server.getAddress().getPort();
         } catch (IOException e) {
@@ -364,17 +381,21 @@ class EdgeGatewayIT {
                 answer(e, 200, "text/plain", headers.toString());
             });
             server.createContext("/api/v1/challenges/slow", e -> {
-                try {
-                    Thread.sleep(3000);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                }
+                waitLongerThanTheTimeout();
                 answer(e, 200, "text/plain", "too late");
             });
             server.start();
             return server;
         } catch (IOException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private static void waitLongerThanTheTimeout() {
+        try {
+            Thread.sleep(3000);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
     }
 

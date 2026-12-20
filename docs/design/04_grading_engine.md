@@ -21,7 +21,7 @@ Grading turns a submission archive into a fair, explainable score. A candidate w
 
 ## 2. The challenge package
 
-Challenges live in a private Git repository (`devassess-challenges`), one directory per challenge:
+Challenges live in a private Git repository (`devassess-challenges`), one directory per challenge. Until Phase 3 they are in `dev/challenges/` ([ADR-027](10_decisions.md)).
 
 ```
 wallet-double-spend/
@@ -101,7 +101,9 @@ What changed from the research's `challenge.config.json`:
 | `weights` as a flat map | categories with points + matching rules | candidates see "concurrency 10/30" instead of a bare number |
 | — | `canaries`, validation settings | tamper detection and the quality gate |
 
-The manifest is validated against a JSON Schema in the pipeline (`com.networknt:json-schema-validator`).
+`scoring.displayNames` is optional: it gives a hidden test a friendly name for the results ([§10](#10-what-the-candidate-sees)). Without it, `rejectsALongTitle` becomes "Rejects a long title".
+
+`ManifestReader` in `grading/challenge-model` checks the manifest and reports all problems together. Unknown fields are errors. The CLI and the services share it, so there is only one set of rules.
 
 ---
 
@@ -115,7 +117,7 @@ The manifest is validated against a JSON Schema in the pipeline (`com.networknt:
 
 ## 4. The validation gate
 
-No challenge version reaches candidates without passing this automated gate. It runs in Jenkins on every push to the challenges repository ([07 §10](07_infrastructure_and_deployment.md)), using the **same grader code and images** as production.
+No challenge version reaches candidates without passing this automated gate. Locally: `dev/challenge.sh validate <slug>`. Publishing the same content twice changes nothing, and a change of only the hidden tests or rules becomes a new grader revision ([§3](#3-versions-and-grader-revisions)). It runs in Jenkins on every push to the challenges repository ([07 §10](07_infrastructure_and_deployment.md)), using the **same grader code and images** as production.
 
 ```mermaid
 flowchart LR
@@ -361,55 +363,34 @@ In a classic consumer group, each partition is read by one consumer, in order. G
 ### 11.2 Configuration (Spring Kafka 4.2)
 
 ```java
-@Configuration
-class GradingKafkaConfig {
-
-    @Bean
-    ShareConsumerFactory<String, GradingJob> gradingConsumerFactory(GraderProperties grader) {
-        Map<String, Object> config = Map.of(
-                "bootstrap.servers", grader.kafkaBootstrapServers());
-        return new DefaultShareConsumerFactory<>(config,
-                StringDeserializer::new,
-                () -> new JacksonJsonDeserializer<>(GradingJob.class));
-    }
-
-    @Bean
-    ShareKafkaListenerContainerFactory<String, GradingJob> gradingJobsFactory(
-            ShareConsumerFactory<String, GradingJob> consumerFactory, GraderProperties grader) {
-        var factory = new ShareKafkaListenerContainerFactory<>(consumerFactory);
-        factory.setConcurrency(grader.slots());                               // 4 jobs at once per host
-        factory.getContainerProperties().setShareAckMode(ContainerProperties.ShareAckMode.MANUAL);
-        factory.getContainerProperties().setShareAutoRenewLocks(true);        // jobs outlive the lock
-        return factory;
-    }
+@Bean
+ShareKafkaListenerContainerFactory<String, String> gradingJobs(ShareConsumerFactory<String, String> consumers,
+        GraderProperties grader) {
+    var factory = new ShareKafkaListenerContainerFactory<>(consumers);      // max.poll.records = 1
+    factory.setConcurrency(grader.slots());                                 // 4 jobs at once per host
+    factory.getContainerProperties().setShareAckMode(ShareAckMode.EXPLICIT);
+    factory.getContainerProperties().setShareAutoRenewLocks(true);          // jobs outlive the lock
+    factory.setShareConsumerRecordRecoverer((record, e) -> AcknowledgeType.RELEASE);
+    return factory;
 }
 
-@Component
-class GradingJobListener {
-
-    @KafkaListener(topics = "grading.jobs.v1", groupId = "graders", containerFactory = "gradingJobsFactory")
-    void onJob(ConsumerRecord<String, GradingJob> record, ShareAcknowledgment ack) {
-        GradingJob job = record.value();
-        try {
-            GradingOutcome outcome = cleanRoom.grade(job);     // minutes; lock renewed automatically
-            results.publishCompleted(job, outcome);            // acks=all, waits for the broker
-            ack.acknowledge();                                 // done: never delivered again
-        } catch (PoisonJobException e) {                       // unreadable job, archive hash mismatch
-            results.publishFailed(job, e);
-            ack.reject();                                      // archived, not redelivered
-        } catch (Exception infrastructure) {                   // Docker, S3, disk
-            ack.release();                                     // another grader will take it
-        }
-    }
-}
+@KafkaListener(topics = "grading.jobs.v1", groupId = "graders", containerFactory = "gradingJobs")
+void on(ConsumerRecord<String, String> record) throws Exception {
+    GradingJobRequestedV1 job = read(record);       // unreadable: log it and return, so it never comes back
+    publish(grade(job));                            // minutes; waits until Kafka has stored the result
+}                                                   // a normal return confirms the job
 ```
 
-| Acknowledgement | Meaning | Used when |
+`grade(job)` never throws. A problem of the platform (Docker, S3, a wrong checksum) becomes a `GradingFailed` result, and `submission-service` decides about the next attempt, because it counts them.
+
+| What happens | Acknowledgement | Effect |
 |---|---|---|
-| `acknowledge()` | processed, remove from the queue | grading finished: pass, fail or candidate timeout |
-| `release()` | give it back now, another consumer may take it | infrastructure trouble, Spot interruption |
-| `reject()` | unprocessable, archive it | poison message |
-| `renew()` | extend the lock | done automatically with `setShareAutoRenewLocks(true)` |
+| the listener returns | `ACCEPT` | the job is done |
+| the result could not be sent to Kafka | `RELEASE` | another grader may take the job now |
+| the job takes longer than the lock | `RENEW`, sent by the container | the lock starts again |
+| the grader dies | none | the lock ends after 30 s, and Kafka delivers the job again |
+
+> **Use `EXPLICIT`, not `MANUAL`.** In Spring Kafka 4.2 the automatic renewal works only in `EXPLICIT` mode. In `MANUAL` mode it is ignored with a warning, and every job longer than 30 seconds would be delivered twice.
 
 ### 11.3 Cluster settings and gotchas
 
@@ -434,7 +415,7 @@ It works, with the head-of-line and rebalancing costs described in §11.1. The l
 ## 12. Grader worker internals
 
 - **Host process.** `grader-worker` is a systemd service on grader hosts (Java 25, virtual threads for I/O), like the node agent ([03 §2](03_sandbox_runtime.md)).
-- **Slots.** A c7i.2xlarge (8 vCPU, 16 GiB) runs 4 slots of 2 CPUs and 3 GiB each. Each slot is one share-consumer thread handling one job at a time.
+- **Slots.** A c7i.2xlarge (8 vCPU, 16 GiB) runs 4 slots of 2 CPUs and 3 GiB each; a laptop runs one with 2 GB ([ADR-029](10_decisions.md)). Each slot is one share-consumer thread handling one job at a time.
 - **Working directory per job:** `/srv/grader/jobs/<submissionId>-<attempt>/{cand,work,out}`. It is deleted when the job ends. At startup, the worker removes leftover directories, containers and networks labelled `rj.grader=true`.
 - **Caches.**
   - Starters are cached by sha256 on local disk.
@@ -447,16 +428,17 @@ Shape of `GradingCompleted`:
 
 ```json
 {
-  "submissionId": "01938a6e-...", "attempt": 1, "graderRevision": 2,
+  "submissionId": "01938a6e-...", "attempt": 1,
   "outcome": "COMPLETED",
-  "phases": { "build": { "status": "OK", "ms": 41213 }, "tests": { "status": "OK", "ms": 20110 } },
+  "phases": { "build": 41213, "hidden-build": 9120, "tests": 20110 },
   "tests": [
-    { "id": "ConcurrentTransferTest#parallelTransfersKeepBalance", "status": "FAILED", "ms": 812 }
+    { "id": "ConcurrentTransferTest#parallelTransfersKeepBalance", "status": "FAILED", "durationMs": 812, "message": "expected: ..." }
   ],
   "ignoredFiles": ["pom.xml"],
-  "integrity": { "canariesPassed": [], "missing": [], "unexpected": [] },
-  "logKey": "grading/01938a6e-.../1/logs.txt.zst",
-  "grader": { "host": "i-0abc12", "image": "devassess-stacks/java-spring-maven@sha256:...", "workerVersion": "1.4.0" }
+  "canariesPassed": [], "missing": [], "unexpected": [],
+  "buildLog": null,
+  "logKey": "grading/01938a6e-.../1/log.txt.zst",
+  "graderHost": "i-0abc12", "imageDigest": "devassess-stacks/java-spring-maven@sha256:...", "workerVersion": "1.4.0"
 }
 ```
 

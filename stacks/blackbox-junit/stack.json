@@ -1,0 +1,7 @@
+{
+  "id": "blackbox-junit@1",
+  "family": "blackbox-junit",
+  "reservationMb": 512,
+  "limitMb": 512,
+  "visibleTestCommand": "true"
+}

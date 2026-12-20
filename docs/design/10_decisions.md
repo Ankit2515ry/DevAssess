@@ -34,6 +34,10 @@ All records below have the status **Accepted (December 2026)**.
 | [024](#adr-024--the-local-node-agent-runs-without-root) | The local node agent runs without root |
 | [025](#adr-025--a-shared-secret-instead-of-mtls-on-one-computer) | A shared secret instead of mTLS on one computer |
 | [026](#adr-026--no-sandbox-network-until-live-previews) | No sandbox network until live previews |
+| [027](#adr-027--challenges-stay-in-this-repository-until-phase-3) | Challenges stay in this repository until Phase 3 |
+| [028](#adr-028--the-challenge-cli-is-a-client-of-the-platform) | The challenge CLI is a client of the platform |
+| [029](#adr-029--one-grading-job-at-a-time-on-the-laptop) | One grading job at a time on the laptop |
+| [030](#adr-030--idempotency-keys-in-postgresql-only) | Idempotency keys in PostgreSQL only |
 
 ---
 
@@ -430,3 +434,64 @@ All records below have the status **Accepted (December 2026)**.
 - ❌ Phase 4 has to change the network and test it again.
 
 **Alternatives.** The internal bridge now (firewall rules needed, with no use for it yet).
+
+---
+
+## ADR-027 · Challenges stay in this repository until Phase 3
+
+**Context.** The design keeps challenges in a private repository ([04 §2](04_grading_engine.md)), because hidden tests must stay secret. Today there is one developer, no other user, and no pipeline for a second repository.
+
+**Decision.** Until Phase 3, challenges live in `dev/challenges/`. Before anybody else can solve them, they move to the private repository `devassess-challenges` with **new** hidden tests, because Git never forgets the old ones.
+
+**Consequences.**
+- ✅ One clone, one build; a change of the engine and of a challenge can be tested together.
+- ❌ Everybody who can read this repository can read the hidden tests. Keep it private.
+- ❌ Moving needs new hidden tests for these three challenges.
+
+**Alternatives.** The private repository now (a second pipeline before there is a need for one).
+
+---
+
+## ADR-028 · The challenge CLI is a client of the platform
+
+**Context.** Publishing was a shell script that wrote into the database of challenge-service. The design plans a Jenkins job that uses the API ([04 §4](04_grading_engine.md)).
+
+**Decision.** `challenge-cli` signs in to identity-service with its own client secret (scope `challenge.publish`), uploads the files to S3 and registers the version through internal endpoints of challenge-service. It uses the same grading library as `grader-worker`: the folder `grading/` holds this library, because neither a service nor a daemon owns it.
+
+**Consequences.**
+- ✅ One way to publish, for a person now and for Jenkins later. The database belongs to one service again.
+- ✅ The validation runs exactly the code that grades later.
+- ❌ One more secret in `dev/.env`.
+- ❌ The records do not say which person published. That comes with authors and the admin pages.
+
+**Alternatives.** Keep the script (it goes around the service); endpoints for signed-in authors (there is no author role yet).
+
+---
+
+## ADR-029 · One grading job at a time on the laptop
+
+**Context.** A grader host runs 4 jobs with 3 GiB each ([04 §12](04_grading_engine.md)). WSL2 on the developer's computer has about 10 GB for everything: infrastructure, 11 services, a sandbox and the graders.
+
+**Decision.** Locally, `grader-worker` runs one job at a time, with 2 GB per container. The default stays 3 GB, for AWS.
+
+**Consequences.**
+- ✅ A sandbox and a grading job fit at the same time.
+- ❌ Submissions wait for each other. Problems of several jobs at once show up only in Phase 3.
+
+**Alternatives.** Smaller containers (Maven and Spring need the memory); no sandbox during grading (then practice would not work).
+
+---
+
+## ADR-030 · Idempotency keys in PostgreSQL only
+
+**Context.** [05 §11](05_data_and_apis.md) planned a record in Valkey for each `Idempotency-Key`, with a unique index in the database as a second protection. Two places can disagree, for example when the service stops between the two writes.
+
+**Decision.** Only the unique index `(user_id, idempotency_key)` decides. A repeated request finds the existing row and returns its current state. If the row belongs to a different request, the answer is 422. The key of a final submission is also the id of its permit, so a repeated request gets the same permit.
+
+**Consequences.**
+- ✅ One source of truth, in the same transaction as the work. It also works while Valkey is down.
+- ✅ A repeated request can continue work that was interrupted.
+- ❌ It returns the state of now, not the first answer byte for byte.
+- ❌ A refused request (4xx) leaves no record, so a repetition is checked again.
+
+**Alternatives.** The record in Valkey (a second system to keep right); a table for stored answers (worth it when there are many such endpoints).

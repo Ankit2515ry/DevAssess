@@ -130,3 +130,18 @@ main.wide > p, .message-page { padding: 2rem 1.5rem; }
 .results .failed .mark { color: var(--hard); }
 .results .message { display: block; color: var(--hard); overflow-wrap: anywhere; }
 .tests pre { margin: 0.4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+
+.hud .timer { font-variant-numeric: tabular-nums; font-weight: 600; }
+.hud .timer.warn { color: var(--hard); }
+.hud .time-warning { color: var(--hard); font-size: 0.85rem; font-weight: 600; }
+.message-page { max-width: 52rem; width: 100%; margin: 0 auto; overflow: auto; }
+.submissions { font-size: 0.925rem; }
+.submissions h2 { margin: 0.9rem 0 0.2rem; }
+.submissions pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+.submissions details { margin: 0.75rem 0; }
+.score strong { font-size: 1.75rem; }
+.categories { margin: 0.5rem 0; display: grid; gap: 0.3rem; }
+.categories div { display: grid; grid-template-columns: 10rem 1fr; gap: 0.75rem; }
+.categories dt { color: var(--muted); }
+.categories dd { margin: 0; display: flex; align-items: center; gap: 0.6rem; }
+.categories meter { width: 10rem; }

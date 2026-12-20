@@ -22,3 +22,6 @@ Thumbs.db
 
 # Process ids and logs of dev/services.sh
 dev/.run/
+
+# Archives and validation results of dev/challenge.sh
+dev/.build/

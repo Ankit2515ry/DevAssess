@@ -5,9 +5,11 @@ import static org.awaitility.Awaitility.await;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import dev.devassess.assessment.app.SessionService;
 import dev.devassess.platform.events.EventEnvelope;
 import dev.devassess.platform.events.SandboxFailedV1;
 import dev.devassess.platform.events.SandboxReadyV1;
+import dev.devassess.platform.events.SubmissionAcceptedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.test.KafkaTestContainer;
 import dev.devassess.platform.test.ServiceIntegrationTest;
@@ -67,6 +69,8 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
     private SessionEvents events;
     @Autowired
     private KafkaTemplate<String, String> kafka;
+    @Autowired
+    private SessionService service;
     @Autowired
     private JdbcClient jdbc;
     @Autowired
@@ -173,6 +177,119 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     @Test
+    void timedSessionExpiresExactlyOnceAndEndsWithItsSubmission() {
+        UUID id = startTimed();
+        JsonNode session = get(id);
+        assertThat(Duration.between(Instant.parse(session.get("startedAt").asString()),
+                Instant.parse(session.get("deadlineAt").asString()))).isEqualTo(Duration.ofHours(1));
+        call(HttpMethod.POST, "/api/v1/sessions/" + id + ":end").expectStatus().isEqualTo(409);
+
+        jdbc.sql("UPDATE sessions SET deadline_at = now() - interval '3 seconds' WHERE id = :id").param("id", id)
+                .update();
+        IntStream.range(0, 4).parallel().forEach(i -> service.expireSessions());
+        assertThat(get(id).get("status").asString()).isEqualTo("ACTIVE");   // 10 seconds for the last save
+
+        jdbc.sql("UPDATE sessions SET deadline_at = now() - interval '11 seconds' WHERE id = :id").param("id", id)
+                .update();
+        IntStream.range(0, 8).parallel().forEach(i -> service.expireSessions());   // like 8 instances
+        assertThat(get(id).get("status").asString()).isEqualTo("EXPIRING");
+        JsonNode expired = event(id, "SessionExpired");
+        assertThat(expired.at("/data/stackProfile").asString()).isEqualTo("java-spring-maven@1");
+        permit(id, UUID.randomUUID(), "FINAL").expectStatus().isEqualTo(409);   // too late for the button
+
+        EventEnvelope<?> accepted = submissionEvent("SubmissionAccepted", id, new SubmissionAcceptedV1(
+                UUID.randomUUID(), id, user, UUID.randomUUID(), "FINAL", "AUTO_EXPIRY", Instant.now()));
+        send(Topics.SUBMISSION_EVENTS, id, accepted);
+        send(Topics.SUBMISSION_EVENTS, id, accepted);
+        awaitStatus(id, "COMPLETED");
+        event(id, "SessionCompleted");
+        assertThat(count(id, "SessionExpired")).isEqualTo(1);
+        assertThat(count(id, "SessionCompleted")).isEqualTo(1);
+    }
+
+    @Test
+    void onlyOnePermitForTheFinalSubmission() {
+        UUID id = startTimed();
+        UUID first = UUID.randomUUID();
+        permit(id, first, "MANUAL").expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("WRONG_SUBMISSION_KIND");
+        permit(id, first, "FINAL").expectStatus().isOk()
+                .expectBody().jsonPath("$.stackProfile").isEqualTo("java-spring-maven@1");
+        permit(id, first, "FINAL").expectStatus().isOk();   // the answer was lost, so it asks again
+        permit(id, UUID.randomUUID(), "FINAL").expectStatus().isEqualTo(409);
+        assertThat(get(id).get("status").asString()).isEqualTo("SUBMITTING");
+
+        internal("/internal/v1/sessions/" + id + "/submission-permits/" + UUID.randomUUID() + ":release", "{}")
+                .expectStatus().isNoContent();
+        assertThat(get(id).get("status").asString()).isEqualTo("SUBMITTING");   // another permit changes nothing
+        internal("/internal/v1/sessions/" + id + "/submission-permits/" + first + ":release", "{}")
+                .expectStatus().isNoContent();
+        assertThat(get(id).get("status").asString()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void practicePermitsManyManualSubmissions() {
+        UUID id = start();
+        permit(id, UUID.randomUUID(), "MANUAL").expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("SESSION_NOT_ACTIVE");
+        send(id, sandboxEvent("SandboxReady", id, new SandboxReadyV1(id, UUID.randomUUID())));
+        awaitStatus(id, "ACTIVE");
+        permit(id, UUID.randomUUID(), "MANUAL").expectStatus().isOk();
+        permit(id, UUID.randomUUID(), "MANUAL").expectStatus().isOk();
+        permit(id, UUID.randomUUID(), "FINAL").expectStatus().isEqualTo(409);
+        // Without the scope, or as a user, there is no permit
+        client.post().uri("/internal/v1/sessions/" + id + "/submission-permits").header("Authorization", bearer())
+                .contentType(MediaType.APPLICATION_JSON).body("{}").exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    void sameKeyGivesTheSameSession() {
+        UUID key = UUID.randomUUID();
+        List<String> ids = IntStream.range(0, 6).parallel().mapToObj(i -> startWithKey(key, "PRACTICE")
+                .expectStatus().isCreated().expectBody(String.class).returnResult().getResponseBody())
+                .map(body -> json.readTree(body).get("id").asString()).distinct().toList();
+        assertThat(ids).hasSize(1);
+        startWithKey(key, "TIMED").expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.code").isEqualTo("IDEMPOTENCY_KEY_REUSED");
+    }
+
+    private RestTestClient.ResponseSpec startWithKey(UUID key, String mode) {
+        return client.post().uri("/api/v1/sessions").header("Authorization", bearer())
+                .header("Idempotency-Key", key.toString()).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"challengeSlug\": \"todo\", \"stackProfile\": \"java-spring-maven@1\", \"mode\": \""
+                        + mode + "\"}").exchange();
+    }
+
+    private UUID startTimed() {
+        UUID id = UUID.fromString(json.readTree(startWithKey(UUID.randomUUID(), "TIMED").expectStatus().isCreated()
+                .expectBody(String.class).returnResult().getResponseBody()).get("id").asString());
+        send(id, sandboxEvent("SandboxReady", id, new SandboxReadyV1(id, UUID.randomUUID())));
+        awaitStatus(id, "ACTIVE");
+        return id;
+    }
+
+    private RestTestClient.ResponseSpec permit(UUID session, UUID permit, String kind) {
+        return internal("/internal/v1/sessions/" + session + "/submission-permits",
+                "{\"permitId\": \"%s\", \"userId\": \"%s\", \"kind\": \"%s\"}".formatted(permit, user, kind));
+    }
+
+    private RestTestClient.ResponseSpec internal(String path, String body) {
+        String token = TestIdentityProvider.token(UUID.randomUUID(), c -> c.claim("scope", "assessment.permits"));
+        return client.post().uri(path).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).body(body).exchange();
+    }
+
+    private long count(UUID session, String type) {
+        return events.messages.stream().filter(m -> m.contains(session.toString())
+                && m.contains("\"" + type + "\"")).count();
+    }
+
+    private static EventEnvelope<?> submissionEvent(String type, UUID sessionId, Record data) {
+        return new EventEnvelope<>(UUID.randomUUID(), type, 1, Instant.now(), "submission-service", "submission",
+                sessionId, data);
+    }
+
+    @Test
     void wrongRequestsHaveClearErrors() {
         post("unknown").expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("CHALLENGE_NOT_FOUND");
@@ -229,7 +346,11 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     private void send(UUID sessionId, EventEnvelope<?> event) {
-        kafka.send(Topics.SANDBOX_EVENTS, sessionId.toString(), json.writeValueAsString(event)).join();
+        send(Topics.SANDBOX_EVENTS, sessionId, event);
+    }
+
+    private void send(String topic, UUID sessionId, EventEnvelope<?> event) {
+        kafka.send(topic, sessionId.toString(), json.writeValueAsString(event)).join();
     }
 
     private static void answer(HttpExchange exchange, int status, String body) throws IOException {

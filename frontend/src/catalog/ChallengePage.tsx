@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/http';
 import { ErrorBox } from '../components/ErrorBox';
 import { Markdown } from '../components/Markdown';
-import { fetchMySessions, isOpen, startSession } from '../session/api';
+import { fetchMySessions, isOpen, startSession, type SessionMode } from '../session/api';
 import { fetchChallenge, fetchTicket, label, STACKS } from './api';
 
 const AI_POLICIES = {
@@ -36,8 +36,18 @@ export function ChallengePage() {
   });
   const open = sessions.data?.items.find((session) => session.challengeSlug === slug && isOpen(session));
   const stack = chosen || challenge.data?.stacks[0]?.profile || '';
+  const earlier = sessions.data?.items
+    .filter((session) => session.challengeSlug === slug && session.status === 'COMPLETED')
+    .slice(0, 5);
+  // After a lost answer, the same click must not start a second session
+  const keys = useRef(new Map<string, string>());
   const start = useMutation({
-    mutationFn: () => startSession(slug, stack),
+    mutationFn: (mode: SessionMode) => {
+      const request = `${mode} ${stack}`;
+      const key = keys.current.get(request) ?? crypto.randomUUID();
+      keys.current.set(request, key);
+      return startSession(slug, stack, mode, key);
+    },
     onSuccess: (session) => navigate(`/sessions/${session.id}`),
     onError: () => queryClient.invalidateQueries({ queryKey: ['my-sessions'] }),
   });
@@ -57,6 +67,7 @@ export function ChallengePage() {
   }
   const { title, difficulty, timeLimitMinutes, aiPolicy, stacks } = challenge.data;
   const noFiles = ticket.error instanceof ApiError && ticket.error.code === 'TICKET_NOT_FOUND';
+  const cannotStart = start.isPending || noFiles || ticket.isPending;
 
   return (
     <>
@@ -89,10 +100,21 @@ export function ChallengePage() {
             <button
               type="button"
               className="primary"
-              disabled={start.isPending || noFiles || ticket.isPending}
-              onClick={() => start.mutate()}
+              disabled={cannotStart}
+              onClick={() => start.mutate('PRACTICE')}
             >
               {start.isPending ? 'Starting…' : 'Start practice'}
+            </button>
+            <button
+              type="button"
+              disabled={cannotStart}
+              onClick={() => {
+                if (window.confirm(timedRules(timeLimitMinutes))) {
+                  start.mutate('TIMED');
+                }
+              }}
+            >
+              Start timed
             </button>
           </>
         )}
@@ -112,6 +134,24 @@ export function ChallengePage() {
         />
       )}
       {ticket.data && <Markdown text={ticket.data} />}
+      {earlier !== undefined && earlier.length > 0 && (
+        <section>
+          <h2>Your earlier sessions</h2>
+          <ul>
+            {earlier.map((session) => (
+              <li key={session.id}>
+                <Link to={`/sessions/${session.id}`}>
+                  {session.mode === 'TIMED' ? 'Timed' : 'Practice'}, {new Date(session.createdAt).toLocaleString()}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
+
+const timedRules = (minutes: number) =>
+  `You have ${minutes} minutes. The time starts when your workspace is ready, and it cannot be stopped.\n\n` +
+  'You can submit once. When the time is over, your work is submitted automatically.';

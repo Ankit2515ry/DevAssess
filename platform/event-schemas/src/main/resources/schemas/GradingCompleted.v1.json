@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event GradingCompleted, version 1",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "outcome": {
+      "enum": [
+        "COMPLETED",
+        "BUILD_FAILED",
+        "BUILD_TIMEOUT",
+        "HIDDEN_COMPILE_FAILED",
+        "APP_START_TIMEOUT"
+      ]
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PASSED",
+              "FAILED",
+              "ERROR",
+              "SKIPPED",
+              "TIMEOUT",
+              "MISSING"
+            ]
+          },
+          "durationMs": {
+            "type": "integer"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "durationMs"
+        ]
+      }
+    },
+    "ignoredFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "canariesPassed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unexpected": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "buildLog": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "logKey": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "graderHost": {
+      "type": "string"
+    },
+    "imageDigest": {
+      "type": "string"
+    },
+    "workerVersion": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "submissionId",
+    "attempt",
+    "outcome",
+    "phases",
+    "tests",
+    "ignoredFiles",
+    "canariesPassed",
+    "missing",
+    "unexpected",
+    "graderHost",
+    "imageDigest",
+    "workerVersion"
+  ]
+}

@@ -3,27 +3,46 @@
 #   dev/services.sh start [service]    all services, or one
 #   dev/services.sh stop  [service]
 #   dev/services.sh status
+#   dev/services.sh secrets            adds missing random passwords to dev/.env (start does it too)
 # With PROFILE=local in front, it runs without Eureka and the Config Server.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids, logs and the running JARs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7070 [stream-gateway]=8090 [edge-gateway]=8080)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [sandbox-node-agent]=7071 [stream-gateway]=9190 [edge-gateway]=9080)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [edge-gateway]=8080)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [edge-gateway]=9080)
 BASE=(discovery-server config-server)
-APPS=(identity-service challenge-service assessment-service workspace-service sandbox-node-agent stream-gateway edge-gateway)
+APPS=(identity-service challenge-service assessment-service workspace-service submission-service sandbox-node-agent grader-worker stream-gateway edge-gateway)
 ORDER=("${BASE[@]}" "${APPS[@]}")
 [ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
 
-jar_of() { [ "$1" = sandbox-node-agent ] && echo "daemons/$1/target/$1.jar" || echo "services/$1/target/$1.jar"; }
+jar_of() {
+  case "$1" in
+    sandbox-node-agent|grader-worker) echo "daemons/$1/target/$1.jar" ;;
+    *) echo "services/$1/target/$1.jar" ;;
+  esac
+}
 pid_of() {   # prints the process id only if it is really this service
   local pid
   pid=$(cat "$RUN/$1.pid" 2>/dev/null) || return 1
   tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "/$1\.jar " && echo "$pid"
 }
 healthy() { curl -sf -m 2 -o /dev/null "http://localhost:${HEALTH[$1]}/actuator/health"; }
+
+# Passwords that only our own programs use. A value that exists is never changed.
+add_secrets() {
+  local name
+  [ -f dev/.env ] || { echo "dev/.env is missing. See dev/README.md"; return 1; }
+  [ -z "$(tail -c1 dev/.env)" ] || echo >> dev/.env
+  for name in GATEWAY_CLIENT_SECRET ASSESSMENT_CLIENT_SECRET SUBMISSION_CLIENT_SECRET CHALLENGE_CLI_SECRET AGENT_SECRET; do
+    if ! grep -q "^$name=" dev/.env; then
+      echo "$name=$(openssl rand -hex 24)" >> dev/.env && echo "Added $name to dev/.env"
+    fi
+  done
+}
+case "${1:-}" in start|secrets) add_secrets || exit 1 ;; esac
 
 # identity-service signs tokens with this key. It stays the same, so a restart signs nobody out.
 KEY=dev/.secrets/jwt-signing-key.pem
@@ -83,5 +102,6 @@ case "${1:-}" in
       if ! pid_of "$s" > /dev/null; then state=stopped; elif healthy "$s"; then state=healthy; else state="running, not healthy"; fi
       printf '%-18s %-5s %s\n' "$s" "${PORT[$s]}" "$state"
     done ;;
-  *) echo "Usage: dev/services.sh start|stop|status [service]"; exit 1 ;;
+  secrets) ;;
+  *) echo "Usage: dev/services.sh start|stop|status [service], or secrets"; exit 1 ;;
 esac

@@ -187,6 +187,10 @@ export class Documents {
       this.update(file, { saving: false });
       if (error instanceof ApiError && ['FILE_CHANGED', 'VERSION_REQUIRED'].includes(error.code)) {
         await this.compareWithDisk(file);
+      } else if (error instanceof ApiError && error.code === 'WORKSPACE_FROZEN') {
+        // The files are being copied for a submission. That takes a moment, and this change comes after it.
+        clearTimeout(file.timer);
+        file.timer = setTimeout(() => void this.flush(file.view.path), 1000);
       } else {
         this.update(file, { error: text(error) });
         if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) {

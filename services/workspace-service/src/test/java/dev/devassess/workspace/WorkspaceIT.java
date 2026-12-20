@@ -188,6 +188,29 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     @Test
+    void submissionServiceCanStoreTheFiles() {
+        UUID session = startSession();
+        UUID sandbox = awaitReady(session);
+        UUID submission = UUID.randomUUID();
+
+        snapshot(session, submission, "workspace.snapshots").expectStatus().isOk()
+                .expectBody().jsonPath("$.key").isEqualTo("submissions/x").jsonPath("$.bytes").isEqualTo(5);
+        assertThat(AGENT_REQUESTS).anyMatch(r -> r.startsWith("POST /v1/sandboxes/" + sandbox + "/snapshots")
+                && r.contains(submission.toString()) && r.contains("\"freeze\":true"));
+        snapshot(session, submission, "workspace.read").expectStatus().isForbidden();
+        snapshot(UUID.randomUUID(), submission, "workspace.snapshots").expectStatus().isNotFound();
+        call(HttpMethod.POST, "/internal/v1/sandboxes/by-session/" + session + "/snapshots")
+                .expectStatus().isForbidden();   // a user, not a service
+    }
+
+    private RestTestClient.ResponseSpec snapshot(UUID session, UUID submission, String scope) {
+        String token = TestIdentityProvider.token(UUID.randomUUID(), c -> c.claim("scope", scope));
+        return client.post().uri("/internal/v1/sandboxes/by-session/" + session + "/snapshots")
+                .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"requestId\": \"" + submission + "\", \"freeze\": true, \"strict\": true}").exchange();
+    }
+
+    @Test
     void secondSandboxWaitsUntilMemoryIsFree() {
         UUID first = startSession();
         awaitReady(first);
@@ -290,6 +313,9 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
                     createStatus == 200 ? "{\"containerId\": \"c1\"}"
                             : "{\"status\": " + createStatus + ", \"title\": \"t\", \"detail\": \"d\", "
                                     + "\"code\": \"IMAGE_NOT_AVAILABLE\"}");
+        } else if (path.endsWith("/snapshots")) {
+            answer(exchange, 200, "application/json",
+                    "{\"key\": \"submissions/x\", \"sha256\": \"" + "a".repeat(64) + "\", \"bytes\": 5}");
         } else if (path.endsWith("/tree")) {
             answer(exchange, 200, "application/json",
                     "{\"entries\": [{\"path\": \"pom.xml\", \"type\": \"file\", \"size\": 1}], \"truncated\": false}");

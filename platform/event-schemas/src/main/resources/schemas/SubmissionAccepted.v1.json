@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event SubmissionAccepted, version 1",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sessionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "challengeVersionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "enum": [
+        "MANUAL",
+        "FINAL"
+      ]
+    },
+    "source": {
+      "enum": [
+        "USER",
+        "AUTO_EXPIRY",
+        "ADMIN"
+      ]
+    },
+    "submittedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "submissionId",
+    "sessionId",
+    "userId",
+    "challengeVersionId",
+    "kind",
+    "source",
+    "submittedAt"
+  ]
+}

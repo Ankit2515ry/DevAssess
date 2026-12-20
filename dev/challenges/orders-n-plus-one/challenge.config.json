@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "slug": "orders-n-plus-one",
+  "title": "Make the order list fast",
+  "difficulty": "MEDIUM",
+  "tags": [
+    "jpa",
+    "performance"
+  ],
+  "timeLimitMinutes": 90,
+  "aiPolicy": "CONCEPTS",
+  "stacks": {
+    "java-spring-maven@1": {
+      "starterDir": "stacks/java/starter",
+      "referenceDir": "stacks/java/reference",
+      "editable": [
+        "src/main/**"
+      ],
+      "deny": [
+        "**/META-INF/services/**",
+        "**/junit-platform.properties",
+        "**/*.jar"
+      ],
+      "grading": {
+        "mode": "IN_PROCESS",
+        "hiddenTestsDir": "stacks/java/hidden",
+        "buildCommand": "mvn -B -ntp test-compile",
+        "testCommand": "mvn -B -ntp surefire:test '-DargLine=-Xmx1g -XX:ActiveProcessorCount=2'",
+        "reports": "target/surefire-reports",
+        "timeoutSeconds": 180
+      }
+    }
+  },
+  "scoring": {
+    "categories": {
+      "performance": 70,
+      "regression": 30
+    },
+    "rules": [
+      {
+        "match": "OrderListTest#listsOrdersWithTheirProducts",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "OrderRulesTest#everyOrderAppearsOnceAndTheNewestFirst",
+        "category": "regression",
+        "weight": 2
+      },
+      {
+        "match": "OrderRulesTest#moreOrdersNeedTheSameStatements",
+        "category": "performance",
+        "weight": 2
+      },
+      {
+        "match": "*",
+        "category": "performance",
+        "weight": 1
+      }
+    ],
+    "canaries": [
+      "IntegrityCanaryTest#*"
+    ],
+    "displayNames": {
+      "OrderRulesTest#moreOrdersNeedTheSameStatements": "More orders need the same number of SQL statements",
+      "OrderRulesTest#ordersWithoutItemsStayInTheList": "Orders without items stay in the list, without extra statements",
+      "OrderRulesTest#everyOrderAppearsOnceAndTheNewestFirst": "Every order appears once, the newest first"
+    }
+  },
+  "validation": {
+    "referenceRuns": 5,
+    "maxGradingSeconds": 120,
+    "starterMaxScorePercent": 30
+  }
+}

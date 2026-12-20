@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "challenge.config.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "slug", "title", "difficulty", "timeLimitMinutes", "aiPolicy", "stacks", "scoring"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 100 },
+    "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+    "difficulty": { "enum": ["EASY", "MEDIUM", "HARD"] },
+    "tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9-]{1,30}$" }, "uniqueItems": true },
+    "timeLimitMinutes": { "type": "integer", "minimum": 10, "maximum": 480 },
+    "aiPolicy": { "enum": ["OFF", "CONCEPTS", "HINTS", "FULL"] },
+    "stacks": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z0-9-]{1,60}@[0-9]{1,4}$" },
+      "additionalProperties": { "$ref": "#/$defs/stack" }
+    },
+    "blackBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suiteDir", "runnerProfile", "app"],
+      "properties": {
+        "suiteDir": { "$ref": "#/$defs/folder" },
+        "runnerProfile": { "type": "string", "pattern": "^[a-z0-9-]{1,60}@[0-9]{1,4}$" },
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["port", "healthPath", "startTimeoutSeconds"],
+          "properties": {
+            "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+            "healthPath": { "type": "string", "pattern": "^/[A-Za-z0-9/_.-]*$" },
+            "startTimeoutSeconds": { "type": "integer", "minimum": 5, "maximum": 90 }
+          }
+        }
+      }
+    },
+    "scoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["categories", "rules", "canaries"],
+      "properties": {
+        "categories": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,30}$" },
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["match", "category", "weight"],
+            "properties": {
+              "match": { "type": "string", "minLength": 1 },
+              "category": { "type": "string" },
+              "weight": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+            }
+          }
+        },
+        "canaries": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "displayNames": { "type": "object", "additionalProperties": { "type": "string", "maxLength": 200 } }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["referenceRuns", "maxGradingSeconds", "starterMaxScorePercent"],
+      "properties": {
+        "referenceRuns": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "maxGradingSeconds": { "type": "integer", "minimum": 10, "maximum": 360 },
+        "starterMaxScorePercent": { "type": "integer", "minimum": 0, "maximum": 60 }
+      }
+    }
+  },
+  "$defs": {
+    "folder": { "type": "string", "pattern": "^(?!.*(^|/)\\.\\.?(/|$))[A-Za-z0-9][A-Za-z0-9_./-]*$" },
+    "patterns": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "^[^/].*$" } },
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["starterDir", "referenceDir", "editable", "grading"],
+      "properties": {
+        "starterDir": { "$ref": "#/$defs/folder" },
+        "referenceDir": { "$ref": "#/$defs/folder" },
+        "editable": { "$ref": "#/$defs/patterns", "minItems": 1 },
+        "deny": { "$ref": "#/$defs/patterns" },
+        "grading": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "buildCommand", "timeoutSeconds"],
+          "properties": {
+            "mode": { "enum": ["IN_PROCESS", "BLACK_BOX", "BOTH"] },
+            "hiddenTestsDir": { "$ref": "#/$defs/folder" },
+            "buildCommand": { "type": "string", "minLength": 1 },
+            "testCommand": { "type": "string", "minLength": 1 },
+            "startCommand": { "type": "string", "minLength": 1 },
+            "reports": { "$ref": "#/$defs/folder" },
+            "timeoutSeconds": { "type": "integer", "minimum": 10, "maximum": 300 }
+          }
+        }
+      }
+    }
+  }
+}

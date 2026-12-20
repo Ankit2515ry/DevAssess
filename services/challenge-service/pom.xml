@@ -20,6 +20,10 @@
             <artifactId>web-starter</artifactId>
         </dependency>
         <dependency>
+            <groupId>dev.devassess</groupId>
+            <artifactId>challenge-model</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>

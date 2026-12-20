@@ -31,7 +31,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Terminals, file changes and test runs in a real sandbox image (dev/publish-challenge.sh builds it). */
+/** Terminals, file changes and test runs in a real sandbox image (dev/challenge.sh images builds it). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"devassess.agent.secret=" + StreamIT.SECRET, "devassess.agent.node-id=stream-it",
                 "devassess.agent.url=http://localhost:1", "devassess.agent.runtime=runc",
@@ -71,7 +71,7 @@ class StreamIT {
         } catch (NotFoundException e) {
             image = false;
         }
-        assumeTrue(image, "Run dev/publish-challenge.sh first: it builds " + IMAGE);
+        assumeTrue(image, "Run dev/challenge.sh images first: it builds " + IMAGE);
         sandboxes.create(id, IMAGE, 1024);
     }
 

@@ -135,3 +135,14 @@ test('after a network problem it tries again, and closing does not lose the text
   expect(disk.files['a.txt']).toBe('two');
   expect(file().error).toBeNull();
 });
+
+test('while the files are copied for a submission, a change waits without an error', async () => {
+  disk.failure = new ApiError(409, 'WORKSPACE_FROZEN', 'Try again in a moment.');
+  documents.edit('a.txt', 'two');
+  await documents.flush('a.txt');
+  expect(file()).toMatchObject({ dirty: true, saving: false, error: null });
+
+  disk.failure = null;
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(disk.files['a.txt']).toBe('two');
+});

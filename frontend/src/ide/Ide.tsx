@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { ApiError } from '../api/http';
 import { USER_KEY } from '../api/queryClient';
 import { fetchChallenge, fetchTicket } from '../catalog/api';
 import { ErrorBox } from '../components/ErrorBox';
 import { Markdown } from '../components/Markdown';
+import { Results } from '../results/Results';
 import { createStreamTicket, type Session } from '../session/api';
 import { Documents } from './documents';
 import { fileApi, matches } from './files';
@@ -18,7 +19,18 @@ const EditorPane = lazy(() => import('./EditorPane'));
 const TerminalView = lazy(() => import('./TerminalView'));
 const MAX_TERMINALS = 4;
 
-export function Ide({ session, onEnd, ending }: { session: Session; onEnd: () => void; ending: boolean }) {
+interface Props {
+  session: Session;
+  ending: boolean;
+  onEnd: () => void;
+  submitting: boolean;
+  /** @param saveAll stores the open files, or throws */
+  onSubmit: (saveAll: () => Promise<void>) => void;
+  /** Shows the remaining time. It gets a function that stores the open files. */
+  countdown?: (saveAll: () => Promise<void>) => ReactNode;
+}
+
+export function Ide({ session, ending, onEnd, submitting, onSubmit, countdown }: Props) {
   const { id } = session;
   const queryClient = useQueryClient();
   const treeKey = useMemo(() => ['tree', id], [id]);
@@ -46,6 +58,21 @@ export function Ide({ session, onEnd, ending }: { session: Session; onEnd: () =>
   const [active, setActive] = useState<string | null>(null);
   const saveAll = useCallback(() => documents.flushAll(), [documents]);
   const tests = useTests(stream, id, saveAll);
+  const [submitted, setSubmitted] = useState(0);
+  const timed = session.mode === 'TIMED';
+
+  function submit() {
+    if (timed && !window.confirm('Submit your work? This ends the session, and you cannot change anything after it.')) {
+      return;
+    }
+    setSubmitted((n) => n + 1);
+    onSubmit(async () => {
+      await documents.flushAll();
+      if (documents.hasUnsaved()) {
+        throw new Error('A file is not saved yet. Look at the open files, then submit again.');
+      }
+    });
+  }
 
   const tree = useQuery({ queryKey: treeKey, queryFn: ({ signal }) => api.tree(signal), staleTime: 0 });
   const challenge = useQuery({
@@ -126,11 +153,18 @@ export function Ide({ session, onEnd, ending }: { session: Session; onEnd: () =>
             {status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
           </span>
         )}
+        {countdown?.(saveAll)}
+        <button type="button" className="primary" disabled={submitting || ending} onClick={submit}>
+          {submitting ? 'Submitting…' : timed ? 'Submit and finish' : 'Submit'}
+        </button>
         <button
           type="button"
-          disabled={ending}
+          disabled={ending || submitting}
           onClick={() => {
-            if (window.confirm('End this session? The workspace and all your changes will be deleted.')) {
+            const question = timed
+              ? 'End this session WITHOUT submitting? You get no score, and all your changes will be deleted.'
+              : 'End this session? The workspace and all your changes will be deleted. Your results stay.';
+            if (window.confirm(question)) {
               onEnd();
             }
           }}
@@ -196,7 +230,7 @@ export function Ide({ session, onEnd, ending }: { session: Session; onEnd: () =>
         </Panel>
         <Separator className="separator" />
         <Panel id="bottom" defaultSize="35%" minSize="10%">
-          <BottomPanel stream={stream} sessionId={id} tests={tests} />
+          <BottomPanel stream={stream} sessionId={id} tests={tests} submitted={submitted} />
         </Panel>
       </Group>
     </div>
@@ -207,14 +241,22 @@ function BottomPanel({
   stream,
   sessionId,
   tests,
+  submitted,
 }: {
   stream: StreamClient;
   sessionId: string;
   tests: ReturnType<typeof useTests>;
+  /** Changes with every click on "Submit": then the results are shown. */
+  submitted: number;
 }) {
   const key = `terminals-${sessionId}`;
   const [terminals, setTerminals] = useState<number[]>(() => readTerminals(key));
-  const [shown, setShown] = useState<number | 'tests'>(terminals[0] ?? 'tests');
+  const [shown, setShown] = useState<number | 'tests' | 'results'>(terminals[0] ?? 'tests');
+  useEffect(() => {
+    if (submitted > 0) {
+      setShown('results');
+    }
+  }, [submitted]);
 
   function change(next: number[]) {
     setTerminals(next);
@@ -242,6 +284,11 @@ function BottomPanel({
             Tests
           </button>
         </span>
+        <span className={shown === 'results' ? 'tab selected' : 'tab'}>
+          <button type="button" role="tab" aria-selected={shown === 'results'} onClick={() => setShown('results')}>
+            Results
+          </button>
+        </span>
         {terminals.map((number) => (
           <span key={number} className={shown === number ? 'tab selected' : 'tab'}>
             <button type="button" role="tab" aria-selected={shown === number} onClick={() => setShown(number)}>
@@ -260,6 +307,11 @@ function BottomPanel({
       </div>
       <div className="bottom-body">
         {shown === 'tests' && <TestPanel run={tests.run} onRun={() => void tests.start()} />}
+        {shown === 'results' && (
+          <div className="tests">
+            <Results sessionId={sessionId} />
+          </div>
+        )}
         <Suspense fallback={null}>
           {terminals.map((number) => (
             <TerminalView key={number} stream={stream} termId={number} visible={shown === number} />

@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorBox } from '../components/ErrorBox';
 import { Ide } from '../ide/Ide';
+import { Results } from '../results/Results';
+import { useSubmit } from '../results/useSubmit';
 import { endSession, fetchSession, type Session } from './api';
+import { Countdown } from './Countdown';
 
 const REASONS: Record<string, string> = {
   NO_CAPACITY: 'All workspaces are in use. End another session, or try again in a few minutes.',
@@ -18,13 +22,26 @@ export default function SessionPage() {
 
 function OneSession({ id }: { id: string }) {
   const queryClient = useQueryClient();
+  const [timeIsOver, setTimeIsOver] = useState(false);
   const session = useQuery({
     queryKey: ['session', id],
     queryFn: ({ signal }) => fetchSession(id, signal),
     staleTime: 0,
-    refetchInterval: ({ state }) =>
-      state.data?.status === 'PROVISIONING' ? 1000 : state.data?.status === 'ACTIVE' ? 30_000 : false,
+    refetchInterval: ({ state }) => {
+      switch (state.data?.status) {
+        case 'PROVISIONING':
+          return 1000;
+        case 'SUBMITTING':
+        case 'EXPIRING':
+          return 2000;
+        case 'ACTIVE':
+          return timeIsOver ? 2000 : 30_000;
+        default:
+          return false;
+      }
+    },
   });
+  const submit = useSubmit(session.data);
   const end = useMutation({
     mutationFn: () => endSession(id),
     onSettled: () =>
@@ -47,22 +64,43 @@ function OneSession({ id }: { id: string }) {
       />
     );
   }
-  if (session.data.status === 'ACTIVE') {
+  // When the time is over, the editor disappears and saves for the last time while it does so.
+  // The server waits some seconds longer, so these changes still count.
+  if (session.data.status === 'ACTIVE' && !timeIsOver) {
+    const error = submit.error ?? end.error;
     return (
       <>
-        {end.isError && (
+        {error && (
           <p role="alert" className="error">
-            {end.error.message}
+            {error.message}
           </p>
         )}
-        <Ide session={session.data} ending={end.isPending} onEnd={() => end.mutate()} />
+        <Ide
+          session={session.data}
+          ending={end.isPending}
+          onEnd={() => end.mutate()}
+          submitting={submit.isPending}
+          onSubmit={(saveAll) => submit.mutate(saveAll)}
+          countdown={
+            session.data.deadlineAt
+              ? (saveAll) => (
+                  <Countdown
+                    session={session.data}
+                    receivedAt={session.dataUpdatedAt}
+                    onAlmostOver={() => void saveAll()}
+                    onOver={() => setTimeIsOver(true)}
+                  />
+                )
+              : undefined
+          }
+        />
       </>
     );
   }
-  return <NotActive session={session.data} />;
+  return <NotActive session={session.data} timeIsOver={timeIsOver} />;
 }
 
-function NotActive({ session }: { session: Session }) {
+function NotActive({ session, timeIsOver }: { session: Session; timeIsOver: boolean }) {
   const back = <Link to={`/challenges/${session.challengeSlug}`}>Back to the challenge</Link>;
   if (session.status === 'PROVISIONING') {
     return (
@@ -72,12 +110,27 @@ function NotActive({ session }: { session: Session }) {
       </div>
     );
   }
+  if (session.status === 'FAILED') {
+    return (
+      <div className="message-page">
+        <h1>The workspace could not be prepared</h1>
+        <p role="alert">{REASONS[session.failureReason ?? ''] ?? `Please try again. (${session.failureReason})`}</p>
+        <p>{back}</p>
+      </div>
+    );
+  }
+  const closing = ['ACTIVE', 'SUBMITTING', 'EXPIRING'].includes(session.status);
   return (
     <div className="message-page">
-      <h1>{session.status === 'FAILED' ? 'The workspace could not be prepared' : 'This session is over'}</h1>
-      {session.status === 'FAILED' && (
-        <p role="alert">{REASONS[session.failureReason ?? ''] ?? `Please try again. (${session.failureReason})`}</p>
-      )}
+      <h1>
+        {timeIsOver || session.status === 'EXPIRING'
+          ? 'Your time is over'
+          : closing
+            ? 'Submitting your work'
+            : 'This session is over'}
+      </h1>
+      {closing && (timeIsOver || session.status === 'EXPIRING') && <p>Your work is submitted automatically.</p>}
+      <Results sessionId={session.id} expectMore={closing} />
       <p>{back}</p>
     </div>
   );

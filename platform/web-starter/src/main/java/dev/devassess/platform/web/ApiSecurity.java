@@ -53,7 +53,8 @@ public class ApiSecurity {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(requests -> requests
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        // ASYNC: the end of a long answer (SSE) whose request was already checked
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                         .requestMatchers(open.toArray(String[]::new)).permitAll()
                         .requestMatchers("/api/**").hasAuthority(USER)
                         .requestMatchers("/internal/**").hasAuthority(SERVICE)   // plus a scope per method

@@ -24,11 +24,19 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   return (await (await request(path, { signal })).json()) as T;
 }
 
-/** Sends JSON, or nothing, and returns the JSON answer. */
-export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+/**
+ * Sends JSON, or nothing, and returns the JSON answer.
+ *
+ * @param idempotencyKey the server does the same work only once for the same key
+ */
+export async function postJson<T>(path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
   const response = await request(path, {
     method: 'POST',
-    ...(body !== undefined && { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: {
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
+    },
   });
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

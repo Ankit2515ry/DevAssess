@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event SessionCreated, version 1",
+  "type": "object",
+  "properties": {
+    "sessionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "mode": {
+      "enum": [
+        "PRACTICE",
+        "TIMED",
+        "CONTEST",
+        "ASSESSMENT"
+      ]
+    },
+    "challengeVersionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "stackProfile": {
+      "type": "string"
+    },
+    "imageDigest": {
+      "type": "string"
+    },
+    "reservationMb": {
+      "type": "integer"
+    },
+    "limitMb": {
+      "type": "integer"
+    },
+    "starterKey": {
+      "type": "string"
+    },
+    "starterSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "visibleTestCommand": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "sessionId",
+    "userId",
+    "mode",
+    "challengeVersionId",
+    "stackProfile",
+    "imageDigest",
+    "reservationMb",
+    "limitMb",
+    "starterKey",
+    "starterSha256"
+  ]
+}

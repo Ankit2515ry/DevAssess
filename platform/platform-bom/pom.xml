@@ -20,6 +20,8 @@
         <aws-sdk.version>2.61.4</aws-sdk.version>
         <commons-compress.version>1.28.0</commons-compress.version>
         <zstd-jni.version>1.6.0-2</zstd-jni.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <picocli.version>4.7.7</picocli.version>
     </properties>
 
     <dependencyManagement>
@@ -50,8 +52,28 @@
                 <artifactId>outbox-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>dev.devassess</groupId>
+                <artifactId>challenge-model</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.devassess</groupId>
+                <artifactId>grading-engine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
             <!-- Other libraries -->
+            <dependency>
+                <groupId>com.networknt</groupId>
+                <artifactId>json-schema-validator</artifactId>
+                <version>${json-schema-validator.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>info.picocli</groupId>
+                <artifactId>picocli</artifactId>
+                <version>${picocli.version}</version>
+            </dependency>
             <dependency>
                 <groupId>net.javacrumbs.shedlock</groupId>
                 <artifactId>shedlock-bom</artifactId>

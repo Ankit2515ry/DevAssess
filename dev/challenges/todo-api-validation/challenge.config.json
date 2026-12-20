@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "slug": "todo-api-validation",
+  "title": "Reject invalid todo items",
+  "difficulty": "EASY",
+  "tags": [
+    "rest",
+    "validation"
+  ],
+  "timeLimitMinutes": 60,
+  "aiPolicy": "HINTS",
+  "stacks": {
+    "java-spring-maven@1": {
+      "starterDir": "stacks/java/starter",
+      "referenceDir": "stacks/java/reference",
+      "editable": [
+        "src/main/**"
+      ],
+      "deny": [
+        "**/META-INF/services/**",
+        "**/junit-platform.properties",
+        "**/*.jar"
+      ],
+      "grading": {
+        "mode": "IN_PROCESS",
+        "hiddenTestsDir": "stacks/java/hidden",
+        "buildCommand": "mvn -B -ntp test-compile",
+        "testCommand": "mvn -B -ntp surefire:test '-DargLine=-Xmx1g -XX:ActiveProcessorCount=2'",
+        "reports": "target/surefire-reports",
+        "timeoutSeconds": 180
+      }
+    }
+  },
+  "scoring": {
+    "categories": {
+      "validation": 80,
+      "regression": 20
+    },
+    "rules": [
+      {
+        "match": "TodoApiTest#acceptsAValidTodo",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "TodoRulesTest#acceptsATitleOf100Characters",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "*",
+        "category": "validation",
+        "weight": 1
+      }
+    ],
+    "canaries": [
+      "IntegrityCanaryTest#*"
+    ],
+    "displayNames": {
+      "TodoRulesTest#rejectsAMissingTitle": "A todo without a title is rejected",
+      "TodoRulesTest#rejectsATitleOfSpaces": "A title of spaces is rejected",
+      "TodoRulesTest#rejectsALongTitle": "A title that is too long is rejected",
+      "TodoRulesTest#acceptsATitleOf100Characters": "The longest allowed title still works",
+      "TodoRulesTest#rejectedTodosAreNotListed": "Rejected todos do not appear in the list"
+    }
+  },
+  "validation": {
+    "referenceRuns": 5,
+    "maxGradingSeconds": 120,
+    "starterMaxScorePercent": 30
+  }
+}

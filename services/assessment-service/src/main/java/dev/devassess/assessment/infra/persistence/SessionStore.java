@@ -21,20 +21,27 @@ public class SessionStore {
     }
 
     /** Throws DuplicateKeyException if the user already has an open session for this challenge. */
-    public void insert(Session session) {
+    public void insert(Session session, UUID idempotencyKey) {
         jdbc.sql("""
                 INSERT INTO sessions (id, user_id, mode, challenge_slug, challenge_version_id, stack_profile,
-                                      status, ai_policy)
-                VALUES (:id, :userId, :mode, :slug, :versionId, :stack, 'PROVISIONING', :aiPolicy)
+                                      status, ai_policy, time_limit_seconds, idempotency_key)
+                VALUES (:id, :userId, :mode, :slug, :versionId, :stack, 'PROVISIONING', :aiPolicy, :limit, :key)
                 """)
                 .param("id", session.id()).param("userId", session.userId()).param("mode", session.mode().name())
                 .param("slug", session.challengeSlug()).param("versionId", session.challengeVersionId())
                 .param("stack", session.stackProfile()).param("aiPolicy", session.aiPolicy())
+                .param("limit", session.timeLimitSeconds(), java.sql.Types.INTEGER)
+                .param("key", idempotencyKey, java.sql.Types.OTHER)
                 .update();
     }
 
     public Optional<Session> find(UUID id) {
         return jdbc.sql("SELECT * FROM sessions WHERE id = :id").param("id", id).query(Session.class).optional();
+    }
+
+    public Optional<Session> findByKey(UUID userId, UUID idempotencyKey) {
+        return jdbc.sql("SELECT * FROM sessions WHERE user_id = :user AND idempotency_key = :key")
+                .param("user", userId).param("key", idempotencyKey).query(Session.class).optional();
     }
 
     public Optional<Session> findOfUser(UUID id, UUID userId) {
@@ -65,6 +72,69 @@ public class SessionStore {
                 UPDATE sessions SET status = 'COMPLETED', ended_at = now(), version = version + 1
                 WHERE id = :id AND user_id = :userId AND status = 'ACTIVE' AND mode = 'PRACTICE'
                 """).param("id", id).param("userId", userId).update() == 1;
+    }
+
+    /** The same permit can be asked for again, for example after a lost answer. */
+    public boolean permitFinal(UUID id, UUID userId, UUID permit) {
+        return jdbc.sql("""
+                UPDATE sessions SET status = 'SUBMITTING', submission_permit = :permit, submitting_since = now(),
+                       version = version + 1
+                WHERE id = :id AND user_id = :userId AND mode <> 'PRACTICE'
+                  AND (status = 'ACTIVE' OR status = 'SUBMITTING' AND submission_permit = :permit)
+                """).param("id", id).param("userId", userId).param("permit", permit).update() == 1;
+    }
+
+    /** The submission did not work, so the candidate can go on. */
+    public boolean releasePermit(UUID id, UUID permit) {
+        return jdbc.sql("""
+                UPDATE sessions SET status = 'ACTIVE', submission_permit = NULL, submitting_since = NULL,
+                       version = version + 1
+                WHERE id = :id AND status = 'SUBMITTING' AND submission_permit = :permit
+                """).param("id", id).param("permit", permit).update() == 1;
+    }
+
+    /**
+     * submission-service got a permit and was never heard of again. Its own reconciler needs at
+     * most some minutes, so after 15 minutes nothing can be in progress any more.
+     */
+    public int releaseForgottenPermits() {
+        return jdbc.sql("""
+                UPDATE sessions SET status = 'ACTIVE', submission_permit = NULL, submitting_since = NULL,
+                       version = version + 1
+                WHERE status = 'SUBMITTING' AND submitting_since < now() - interval '15 minutes'
+                """).update();
+    }
+
+    /**
+     * Takes sessions whose time is over. SKIP LOCKED: several instances can do this at the same
+     * moment, and each session goes to exactly one of them. The 10 seconds cover a last save that
+     * is still on its way.
+     */
+    public List<Session> expireDue(int max) {
+        return jdbc.sql("""
+                UPDATE sessions SET status = 'EXPIRING', version = version + 1
+                WHERE id IN (SELECT id FROM sessions
+                             WHERE status = 'ACTIVE' AND deadline_at < now() - interval '10 seconds'
+                             ORDER BY deadline_at LIMIT :max FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """).param("max", max).query(Session.class).list();
+    }
+
+    /** The final submission is stored. */
+    public boolean completeAfterSubmission(UUID id) {
+        return jdbc.sql("""
+                UPDATE sessions SET status = 'COMPLETED', ended_at = now(), version = version + 1
+                WHERE id = :id AND mode <> 'PRACTICE' AND status IN ('ACTIVE','SUBMITTING','EXPIRING')
+                """).param("id", id).update() == 1;
+    }
+
+    /** Nothing could be submitted after the deadline, for example because the sandbox was lost. */
+    public boolean completeExpired(UUID id, String reason) {
+        return jdbc.sql("""
+                UPDATE sessions SET status = 'COMPLETED', ended_at = now(), failure_reason = :reason,
+                       version = version + 1
+                WHERE id = :id AND status = 'EXPIRING'
+                """).param("id", id).param("reason", reason).update() == 1;
     }
 
     public boolean fail(UUID id, String reason) {

@@ -17,5 +17,6 @@
 
     <modules>
         <module>sandbox-node-agent</module>
+        <module>grader-worker</module>
     </modules>
 </project>

@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: grader-worker
+  threads:
+    virtual:
+      enabled: true
+server:
+  port: 8092                        # only for the health check
+devassess:
+  grader:
+    host: local
+    slots: 1
+    memory-mb: 3072
+    runtime: runsc                  # gVisor: the security boundary for other people's code
+    s3:
+      region: us-east-1
+      content-bucket: devassess-dev-content
+      hidden-bucket: devassess-dev-hidden
+      workspaces-bucket: devassess-dev-workspaces
+      artifacts-bucket: devassess-dev-artifacts
+---
+# On this computer
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"    # S3_ACCESS_KEY, S3_SECRET_KEY
+  kafka:
+    bootstrap-servers: localhost:9092
+server:
+  address: 127.0.0.1
+devassess:
+  grader:
+    memory-mb: 2048                 # ADR-029: one job at a time, with 2 GB
+    runtime: runc                   # NOT a security boundary. Run only your own code.
+    data-dir: ./dev/.run/grader
+    s3:
+      endpoint: http://127.0.0.1:9300
+      access-key: ${S3_ACCESS_KEY}
+      secret-key: ${S3_SECRET_KEY}

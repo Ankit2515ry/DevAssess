@@ -9,17 +9,21 @@ import dev.devassess.assessment.infra.persistence.SessionStore;
 import dev.devassess.platform.events.SessionActivatedV1;
 import dev.devassess.platform.events.SessionCompletedV1;
 import dev.devassess.platform.events.SessionCreatedV1;
+import dev.devassess.platform.events.SessionExpiredV1;
 import dev.devassess.platform.events.SessionFailedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.events.UuidV7;
 import dev.devassess.platform.outbox.Outbox;
 import dev.devassess.platform.web.ApiException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -39,37 +43,127 @@ public class SessionService {
     private final ChallengeClient challenges;
     private final Outbox outbox;
     private final TransactionOperations transaction;
+    private final Duration timedLimit;
 
     SessionService(SessionStore sessions, ChallengeClient challenges, Outbox outbox,
-            TransactionOperations transaction) {
+            TransactionOperations transaction, @Value("${devassess.timed-limit:#{null}}") Duration timedLimit) {
+        this.timedLimit = timedLimit;   // only for trying out the timer on a developer's computer
+        if (timedLimit != null) {
+            log.warn("Every timed session lasts {}, whatever the challenge says", timedLimit);
+        }
         this.sessions = sessions;
         this.challenges = challenges;
         this.outbox = outbox;
         this.transaction = transaction;
     }
 
-    public Session start(UUID userId, String challengeSlug, String stackProfile, SessionMode mode) {
-        if (mode != SessionMode.PRACTICE) {
+    /** @param idempotencyKey the same key always gives the same session; may be null */
+    public Session start(UUID userId, String challengeSlug, String stackProfile, SessionMode mode,
+            UUID idempotencyKey) {
+        Optional<Session> existing = idempotencyKey == null ? Optional.empty()
+                : sessions.findByKey(userId, idempotencyKey);
+        if (existing.isPresent()) {
+            return sameRequest(existing.get(), challengeSlug, stackProfile, mode);
+        }
+        if (mode != SessionMode.PRACTICE && mode != SessionMode.TIMED) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MODE_NOT_AVAILABLE", "Mode not available",
-                    "Only PRACTICE sessions are possible at the moment.");
+                    "Only PRACTICE and TIMED sessions are possible at the moment.");
         }
         LaunchSpec spec = launchSpec(challengeSlug, stackProfile);   // before the transaction: it is slow
         UUID id = UuidV7.create();
         Session session = new Session(id, userId, mode, challengeSlug, spec.challengeVersionId(),
                 spec.stackProfile(), SessionStatus.PROVISIONING, null, spec.aiPolicy(), Instant.now(),
-                null, null, null);
+                mode == SessionMode.TIMED ? timeLimit(spec) : null, null, null, null);
         try {
             transaction.executeWithoutResult(tx -> {
-                sessions.insert(session);
+                sessions.insert(session, idempotencyKey);
                 publish(id, new SessionCreatedV1(id, userId, mode.name(), spec.challengeVersionId(),
                         spec.stackProfile(), spec.imageDigest(), spec.reservationMb(), spec.limitMb(),
                         spec.starterKey(), spec.starterSha256(), spec.visibleTestCommand()));
             });
         } catch (DuplicateKeyException e) {
+            // Perhaps the same request, at the same moment
+            existing = idempotencyKey == null ? Optional.empty() : sessions.findByKey(userId, idempotencyKey);
+            if (existing.isPresent()) {
+                return sameRequest(existing.get(), challengeSlug, stackProfile, mode);
+            }
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_ALREADY_OPEN", "Session already open",
                     "You have an open session for this challenge. Continue or end it first.");
         }
         return session;
+    }
+
+    private static Session sameRequest(Session session, String challengeSlug, String stackProfile, SessionMode mode) {
+        if (session.challengeSlug().equals(challengeSlug) && session.stackProfile().equals(stackProfile)
+                && session.mode() == mode) {
+            return session;
+        }
+        throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "IDEMPOTENCY_KEY_REUSED", "Key used before",
+                "This Idempotency-Key belongs to another request.");
+    }
+
+    private int timeLimit(LaunchSpec spec) {
+        return timedLimit != null ? (int) timedLimit.toSeconds() : spec.timeLimitMinutes() * 60;
+    }
+
+    /**
+     * Asks whether a submission is allowed now. MANUAL is for practice and changes nothing. FINAL
+     * stops the session: from now on only this permit can submit.
+     */
+    public Session permitSubmission(UUID id, UUID userId, UUID permit, boolean isFinal) {
+        Session session = get(id, userId);
+        boolean practice = session.mode() == SessionMode.PRACTICE;
+        if (practice == isFinal) {
+            throw new ApiException(HttpStatus.CONFLICT, "WRONG_SUBMISSION_KIND", "Wrong kind of submission",
+                    practice ? "Practice sessions have only MANUAL submissions."
+                            : "This session has only one submission, the FINAL one.");
+        }
+        boolean allowed = isFinal ? sessions.permitFinal(id, userId, permit)
+                : session.status() == SessionStatus.ACTIVE;
+        if (!allowed) {
+            throw new ApiException(HttpStatus.CONFLICT, "SESSION_NOT_ACTIVE", "Session is not active",
+                    "The session is " + get(id, userId).status() + ", so nothing can be submitted.");
+        }
+        return session;
+    }
+
+    public void releasePermit(UUID id, UUID permit) {
+        sessions.releasePermit(id, permit);
+    }
+
+    /** Call this inside a transaction. */
+    public void finalSubmissionStored(UUID id) {
+        if (sessions.completeAfterSubmission(id)) {
+            publish(id, new SessionCompletedV1(id, sessions.find(id).orElseThrow().userId()));
+        }
+    }
+
+    /** Call this inside a transaction. */
+    public void finalSubmissionRejected(UUID id, String reason) {
+        if (sessions.completeExpired(id, reason)) {
+            log.warn("Session {} ended without a submission: {}", id, reason);
+            publish(id, new SessionCompletedV1(id, sessions.find(id).orElseThrow().userId()));
+        }
+    }
+
+    /** Runs in every instance, without a common lock: see {@link SessionStore#expireDue}. */
+    @Scheduled(fixedDelay = 5_000)
+    public void expireSessions() {
+        transaction.executeWithoutResult(tx -> {
+            for (Session s : sessions.expireDue(50)) {
+                log.info("The time of session {} is over", s.id());
+                publish(s.id(), new SessionExpiredV1(s.id(), s.userId(), s.mode().name(), s.challengeVersionId(),
+                        s.stackProfile(), s.deadlineAt()));
+            }
+        });
+    }
+
+    @Scheduled(fixedDelay = 60_000)
+    void releaseForgottenPermits() {
+        int released = sessions.releaseForgottenPermits();
+        if (released > 0) {
+            log.warn("{} sessions were waiting too long for their final submission", released);
+        }
     }
 
     public Session get(UUID id, UUID userId) {

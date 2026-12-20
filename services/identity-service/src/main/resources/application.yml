@@ -42,6 +42,24 @@ spring:
               scopes: challenge.read
             token:
               access-token-time-to-live: 10m
+          submission-service:
+            registration:
+              client-id: submission-service
+              client-secret: "{noop}${SUBMISSION_CLIENT_SECRET}"
+              client-authentication-methods: client_secret_basic
+              authorization-grant-types: client_credentials
+              scopes: assessment.permits,workspace.snapshots,challenge.read
+            token:
+              access-token-time-to-live: 10m
+          challenge-cli:                       # dev/challenge.sh publish
+            registration:
+              client-id: challenge-cli
+              client-secret: "{noop}${CHALLENGE_CLI_SECRET}"
+              client-authentication-methods: client_secret_basic
+              authorization-grant-types: client_credentials
+              scopes: challenge.publish
+            token:
+              access-token-time-to-live: 10m
 server:
   port: 9000
   servlet:

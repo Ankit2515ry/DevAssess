@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event GradingStarted, version 1",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "phase": {
+      "enum": [
+        "build",
+        "tests"
+      ]
+    },
+    "graderHost": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "submissionId",
+    "attempt",
+    "phase",
+    "graderHost"
+  ]
+}

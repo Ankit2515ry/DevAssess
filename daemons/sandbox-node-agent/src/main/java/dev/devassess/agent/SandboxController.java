@@ -43,11 +43,17 @@ class SandboxController {
     record RunTests(@NotNull UUID runId, @NotBlank String command) {
     }
 
+    /** @param requestId the id of the submission */
+    record Snapshot(@NotNull UUID requestId, boolean freeze, boolean strict) {
+    }
+
     private final VisibleTests tests;
+    private final Snapshots snapshots;
     private final Sandboxes sandboxes;
     private final WorkspaceFiles files;
 
-    SandboxController(Sandboxes sandboxes, WorkspaceFiles files, VisibleTests tests) {
+    SandboxController(Sandboxes sandboxes, WorkspaceFiles files, VisibleTests tests, Snapshots snapshots) {
+        this.snapshots = snapshots;
         this.tests = tests;
         this.sandboxes = sandboxes;
         this.files = files;
@@ -68,6 +74,7 @@ class SandboxController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void destroy(@PathVariable UUID id) throws IOException {
         sandboxes.destroy(id);
+        snapshots.forget(id);
     }
 
     @GetMapping("/{id}/tree")
@@ -107,6 +114,11 @@ class SandboxController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void move(@PathVariable UUID id, @Valid @RequestBody Move request) throws IOException {
         files.move(id, request.from(), request.to());
+    }
+
+    @PostMapping("/{id}/snapshots")
+    Snapshots.Stored snapshot(@PathVariable UUID id, @Valid @RequestBody Snapshot request) throws IOException {
+        return snapshots.create(id, request.requestId(), request.freeze(), request.strict());
     }
 
     /** Answers at once. Output and result go to the open streams of the sandbox. */

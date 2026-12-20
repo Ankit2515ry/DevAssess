@@ -44,6 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"devassess.issuer=http://identity.test", "devassess.public-url=http://app.test",
                 "GATEWAY_CLIENT_SECRET=gateway-secret", "ASSESSMENT_CLIENT_SECRET=assessment-secret",
+                "SUBMISSION_CLIENT_SECRET=submission-secret", "CHALLENGE_CLI_SECRET=cli-secret",
                 "management.server.port=0"})
 class SignInFlowIT extends PostgresIntegrationTest {
 
@@ -203,6 +204,17 @@ class SignInFlowIT extends PostgresIntegrationTest {
 
         assertThat(post("/oauth2/token", "assessment-service:assessment-secret",
                 Map.of("grant_type", "client_credentials", "scope", "admin")).statusCode()).isEqualTo(400);
+
+        // Each program can do only its own part: the CLI publishes, submission-service asks for snapshots
+        assertThat(clientToken("challenge-cli:cli-secret", "challenge.publish")).isEqualTo(200);
+        assertThat(clientToken("challenge-cli:cli-secret", "workspace.snapshots")).isEqualTo(400);
+        assertThat(clientToken("submission-service:submission-secret",
+                "assessment.permits workspace.snapshots challenge.read")).isEqualTo(200);
+        assertThat(clientToken("submission-service:submission-secret", "challenge.publish")).isEqualTo(400);
+    }
+
+    private int clientToken(String client, String scope) throws Exception {
+        return post("/oauth2/token", client, Map.of("grant_type", "client_credentials", "scope", scope)).statusCode();
     }
 
     @Test

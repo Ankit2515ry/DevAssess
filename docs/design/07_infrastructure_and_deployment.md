@@ -694,9 +694,10 @@ eureka:
 | Item | RAM |
 |---|---|
 | Infrastructure containers (PostgreSQL, Valkey, Kafka, MongoDB, S3, Mailpit) | ≈ 2.5 GB |
-| 5 Spring services with `-Xmx256m` | ≈ 2 GB |
-| 1 Java sandbox | 3 GB |
-| **Total** | ≈ 7.5 GB |
+| 11 Java programs with `-Xmx256m` (9 with `PROFILE=local`) | ≈ 3 GB |
+| 1 Java sandbox, at most | 2 GB |
+| 1 grading job, at most ([ADR-029](10_decisions.md)) | 2 GB |
+| **Total** | ≈ 9.5 GB, if everything is busy at the same time |
 
 Run only the services you are working on; the rest can stay off.
 

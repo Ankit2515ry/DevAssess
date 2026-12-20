@@ -19,6 +19,7 @@ devassess:
     s3:
       region: us-east-1
       content-bucket: devassess-dev-content
+      workspaces-bucket: devassess-dev-workspaces
 ---
 # On this computer
 spring:

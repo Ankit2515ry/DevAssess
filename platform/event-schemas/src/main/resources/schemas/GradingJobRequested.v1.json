@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event GradingJobRequested, version 1",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "challengeSlug": {
+      "type": "string"
+    },
+    "stackProfile": {
+      "type": "string"
+    },
+    "imageDigest": {
+      "type": "string"
+    },
+    "starter": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "key",
+        "sha256"
+      ]
+    },
+    "archive": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "key",
+        "sha256"
+      ]
+    },
+    "hiddenTests": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "key",
+        "sha256"
+      ]
+    },
+    "graderRevision": {
+      "type": "integer"
+    },
+    "editable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "deny": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "commands": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "IN_PROCESS",
+            "BLACK_BOX",
+            "BOTH"
+          ]
+        },
+        "build": {
+          "type": "string"
+        },
+        "test": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reports": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeoutSeconds": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mode",
+        "build",
+        "timeoutSeconds"
+      ]
+    },
+    "runnerImageDigest": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "app": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "integer"
+            },
+            "healthPath": {
+              "type": "string"
+            },
+            "startTimeoutSeconds": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "port",
+            "healthPath",
+            "startTimeoutSeconds"
+          ]
+        }
+      ]
+    },
+    "expectedTests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "canaries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "submissionId",
+    "attempt",
+    "challengeSlug",
+    "stackProfile",
+    "imageDigest",
+    "starter",
+    "archive",
+    "hiddenTests",
+    "graderRevision",
+    "editable",
+    "deny",
+    "commands",
+    "expectedTests",
+    "canaries"
+  ]
+}

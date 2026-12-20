@@ -6,11 +6,18 @@ import { expect, test, vi } from 'vitest';
 import { createQueryClient } from '../api/queryClient';
 import { App } from '../App';
 
+const saveAll = vi.fn(async () => {});
 vi.mock('../ide/Ide', () => ({
-  Ide: ({ onEnd }: { onEnd: () => void }) => (
-    <button type="button" onClick={onEnd}>
-      the IDE
-    </button>
+  Ide: ({ onEnd, onSubmit, countdown }: Parameters<typeof import('../ide/Ide').Ide>[0]) => (
+    <>
+      <button type="button" onClick={onEnd}>
+        the IDE
+      </button>
+      <button type="button" onClick={() => onSubmit(saveAll)}>
+        submit
+      </button>
+      {countdown?.(saveAll)}
+    </>
   ),
 }));
 
@@ -35,6 +42,10 @@ const session = (status: string, failureReason: string | null = null) => ({
   failureReason,
   challengeSlug: 'todo',
   stackProfile: 'java@1',
+  mode: 'PRACTICE',
+  createdAt: '2026-01-01T10:00:00Z',
+  deadlineAt: null as string | null,
+  serverTime: '2026-01-01T10:00:00Z',
 });
 
 function open(path: string, answers: Record<string, (init?: RequestInit) => Response>) {
@@ -65,7 +76,8 @@ test('the challenge page shows the ticket, and "Start practice" leads to the IDE
   let status = 'PROVISIONING';
   open('/challenges/todo', {
     'POST /api/v1/sessions': (init) => {
-      expect(init?.body).toBe('{"challengeSlug":"todo","stackProfile":"java@1"}');
+      expect(init?.body).toBe('{"challengeSlug":"todo","stackProfile":"java@1","mode":"PRACTICE"}');
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
       return json(session(status), 201);
     },
     'GET /api/v1/sessions/s1': () => json(session(status)),
@@ -106,6 +118,7 @@ test('ending the session sends the CSRF token and leaves the IDE', async () => {
   let status = 'ACTIVE';
   open('/sessions/s1', {
     'GET /api/v1/sessions/s1': () => json(session(status)),
+    'GET /api/v1/sessions/s1/submissions': () => json({ items: [] }),
     'POST /api/v1/sessions/s1:end': (init) => {
       expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('token-1');
       status = 'COMPLETED';
@@ -115,4 +128,64 @@ test('ending the session sends the CSRF token and leaves the IDE', async () => {
   await userEvent.click(await screen.findByText('the IDE'));
 
   expect(await screen.findByRole('heading', { name: 'This session is over' })).toBeVisible();
+});
+
+test('after an unclear answer, the next click submits with the same key', async () => {
+  const keys: (string | null)[] = [];
+  open('/sessions/s1', {
+    'GET /api/v1/sessions/s1': () => json(session('ACTIVE')),
+    'GET /api/v1/sessions/s1/submissions': () => json({ items: [] }),
+    'POST /api/v1/sessions/s1/submissions': (init) => {
+      expect(init?.body).toBe('{"kind":"MANUAL"}');
+      keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+      return keys.length === 1
+        ? json({ code: 'SUBMISSION_DELAYED', detail: 'Your files are not stored yet.' }, 503)
+        : json({ id: 'x' }, 202);
+    },
+  });
+  await userEvent.click(await screen.findByText('submit'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your files are not stored yet.');
+  await userEvent.click(screen.getByText('submit'));
+  await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  await userEvent.click(screen.getByText('submit'));
+  await vi.waitFor(() => expect(keys).toHaveLength(3));
+
+  expect(saveAll).toHaveBeenCalledTimes(3);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]); // the second one was accepted, so this is new work
+});
+
+test('when the time is over, the files are saved and the editor makes room for the results', async () => {
+  saveAll.mockClear();
+  const timed = { ...session('ACTIVE'), mode: 'TIMED', deadlineAt: '2026-01-01T10:00:01Z' };
+  open('/sessions/s1', {
+    'GET /api/v1/sessions/s1': () => json(timed),
+    'GET /api/v1/sessions/s1/submissions': () => json({ items: [] }),
+  });
+  expect(await screen.findByRole('timer')).toHaveTextContent('00:01');
+
+  expect(await screen.findByRole('heading', { name: 'Your time is over' }, { timeout: 3000 })).toBeVisible();
+  expect(screen.queryByText('the IDE')).toBeNull();
+  expect(saveAll).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText('Waiting for your submission…')).toBeVisible();
+});
+
+test('a timed session starts only after the rules are accepted', async () => {
+  const modes: string[] = [];
+  open('/challenges/todo', {
+    'POST /api/v1/sessions': (init) => {
+      modes.push(JSON.parse(init!.body as string).mode);
+      return json(session('PROVISIONING'), 201);
+    },
+    'GET /api/v1/sessions/s1': () => json(session('PROVISIONING')),
+  });
+  await screen.findByRole('heading', { name: 'The task' });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Start timed' }));
+  expect(modes).toEqual([]);
+  expect(confirm.mock.calls[0]![0]).toContain('You have 60 minutes');
+  await userEvent.click(screen.getByRole('button', { name: 'Start timed' }));
+  expect(await screen.findByText('Preparing your workspace')).toBeVisible();
+  expect(modes).toEqual(['TIMED']);
 });

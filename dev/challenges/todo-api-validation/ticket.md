@@ -14,5 +14,5 @@ Customers complain about empty lines in their todo lists. Our API accepts everyt
 ## Good to know
 
 - Start in `src/main/java/dev/devassess/todo/TodoController.java`.
-- Run the visible tests with `mvn test`. Some of them fail until you solve the ticket.
+- Run the visible tests with the button in the tab **Tests**, or with `mvn test`. Some of them fail until you solve the ticket.
 - There is no internet in this workspace. The libraries you need are already installed.

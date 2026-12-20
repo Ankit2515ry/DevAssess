@@ -17,6 +17,7 @@ public record AgentProperties(String nodeId, String zone, URI url, URI workspace
         @DefaultValue("5s") Duration heartbeatInterval, S3 s3) {
 
     /** @param endpoint only for S3-compatible servers; null means AWS, with the role of the host */
-    public record S3(URI endpoint, String region, String accessKey, String secretKey, String contentBucket) {
+    public record S3(URI endpoint, String region, String accessKey, String secretKey, String contentBucket,
+            String workspacesBucket) {
     }
 }

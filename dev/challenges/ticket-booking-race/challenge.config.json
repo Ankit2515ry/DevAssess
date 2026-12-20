@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "slug": "ticket-booking-race",
+  "title": "Never sell the same seat twice",
+  "difficulty": "HARD",
+  "tags": [
+    "concurrency",
+    "rest"
+  ],
+  "timeLimitMinutes": 120,
+  "aiPolicy": "OFF",
+  "stacks": {
+    "java-spring-maven@1": {
+      "starterDir": "stacks/java/starter",
+      "referenceDir": "stacks/java/reference",
+      "editable": [
+        "src/main/**"
+      ],
+      "deny": [
+        "**/META-INF/services/**",
+        "**/junit-platform.properties",
+        "**/*.jar"
+      ],
+      "grading": {
+        "mode": "BLACK_BOX",
+        "buildCommand": "mvn -B -ntp package -DskipTests",
+        "startCommand": "exec java -Xmx512m -XX:ActiveProcessorCount=2 -jar target/ticket-booking-1.0.jar",
+        "timeoutSeconds": 120
+      }
+    }
+  },
+  "blackBox": {
+    "suiteDir": "blackbox",
+    "runnerProfile": "blackbox-junit@1",
+    "app": {
+      "port": 8080,
+      "healthPath": "/health",
+      "startTimeoutSeconds": 60
+    }
+  },
+  "scoring": {
+    "categories": {
+      "concurrency": 75,
+      "regression": 25
+    },
+    "rules": [
+      {
+        "match": "BookingApiTest#oneSeatIsSoldOnlyOnce",
+        "category": "concurrency",
+        "weight": 3
+      },
+      {
+        "match": "BookingApiTest#differentSeatsDoNotWaitForEachOther",
+        "category": "regression",
+        "weight": 3
+      },
+      {
+        "match": "BookingApiTest#aFailedPaymentLeavesTheSeatFree",
+        "category": "regression",
+        "weight": 1
+      },
+      {
+        "match": "*",
+        "category": "regression",
+        "weight": 1
+      }
+    ],
+    "canaries": [
+      "IntegrityCanaryTest#*"
+    ],
+    "displayNames": {
+      "BookingApiTest#oneSeatIsSoldOnlyOnce": "20 customers want the same seat: exactly one gets it",
+      "BookingApiTest#differentSeatsDoNotWaitForEachOther": "Bookings of different seats do not wait for each other",
+      "BookingApiTest#aFailedPaymentLeavesTheSeatFree": "After a failed payment, the seat is free again",
+      "BookingApiTest#aFreeSeatCanBeBooked": "A free seat can be booked",
+      "BookingApiTest#aTakenSeatIsRefused": "A taken seat is refused"
+    }
+  },
+  "validation": {
+    "referenceRuns": 5,
+    "maxGradingSeconds": 120,
+    "starterMaxScorePercent": 30
+  }
+}

@@ -474,9 +474,10 @@ sequenceDiagram
     SU->>SU: idempotency check (user, key)
     SU->>AS: request permit (FINAL)
     AS->>AS: UPDATE sessions SET status = SUBMITTING WHERE id = ? AND status = ACTIVE
-    AS-->>SU: permit {challengeVersionId, stackProfile, attemptNo}
+    AS-->>SU: permit {challengeVersionId, stackProfile}
     SU->>SU: insert submission SNAPSHOTTING (id = UUIDv7 made in Java)
-    SU->>WS: POST /internal/v1/sandboxes/by-session/{sid}/snapshots {purpose: SUBMISSION, submissionId}
+    Note over SU: files, image and rules of the challenge: GET /internal/v1/challenge-versions/{id}/grading
+    SU->>WS: POST /internal/v1/sandboxes/by-session/{sid}/snapshots {requestId = submissionId, freeze, strict}
     WS->>NA: snapshot
     NA->>NA: freeze container, tar.zst of /workspace (excludes), sha256
     NA->>S3: PUT workspaces/submissions/{submissionId}.tar.zst
@@ -494,13 +495,14 @@ sequenceDiagram
     K->>SU: GradingCompleted
     SU->>SU: score with weights, submission GRADED + outbox SubmissionGraded
     SU-->>B: SSE: graded, score per category
-    K->>AS: SubmissionGraded (FINAL: session COMPLETED)
+    K->>AS: SubmissionAccepted (FINAL: session COMPLETED, already when the files are stored)
 ```
 
 Why this order?
 
 - The snapshot is in S3 **before** the API answers `202`. "Accepted" therefore means "your work is safe", even if every grader is down. Grading can always happen later.
 - `QUEUED` and the job event are written in **one** transaction (outbox), so a crash cannot leave a queued submission without a job.
+- If the snapshot fails for now, the answer is `503 SUBMISSION_DELAYED`, not `202`. The reconciler goes on, and a request with the same `Idempotency-Key` continues the same submission.
 - The grader writes no database. It reads the job, reads S3 and publishes a result. Grader hosts can therefore be cheap Spot machines that disappear at any time ([04 §13](04_grading_engine.md)).
 
 ### 8.6 Timer expiry and auto-submit
@@ -535,7 +537,7 @@ Details that make this correct:
 
 - `FOR UPDATE SKIP LOCKED` lets every `assessment-service` instance run the job safely. Each row is claimed by exactly one instance; no ShedLock is needed.
 - **10-second grace** covers clock skew and the last in-flight file save. The browser locks the editor at the deadline and flushes pending saves a few seconds before it.
-- If the candidate pressed **Submit** in the same second, the partial unique index `one_final_per_session` rejects the second FINAL. Exactly one wins, and the other request returns the winner (`409` with a link to it).
+- If the candidate pressed **Submit** in the same second, the partial unique index `one_final_per_session` rejects the second FINAL. Exactly one wins; the other request gets `409`, and the page shows the winner.
 - `time_credit_seconds` extends the deadline if *the platform* lost the sandbox (see 8.8). Infrastructure failures never cost the candidate time.
 
 ### 8.7 Idle suspend and resume (practice only)
@@ -765,12 +767,12 @@ A *saga* is a business transaction that spans services and has no distributed lo
 | 1 | submission | Idempotency check, rate limit | 409 / 429 | none |
 | 2 | assessment | Permit; FINAL: `ACTIVE → SUBMITTING` | 403 / 409 / 503 | none |
 | 3 | submission | Insert `SNAPSHOTTING` | 500 | release permit: `SUBMITTING → ACTIVE` |
-| 4 | workspace + agent | Snapshot to S3 | retry 2×, then fail | FINAL with time left: release the permit, submission `REJECTED` ("Please try again"). FINAL at expiry: archive from the last autosave instead |
-| 5 | submission | `QUEUED` + outbox job | 500 | the reconciler re-queues `SNAPSHOTTING` rows older than 2 minutes that have an archive |
-| 6 | grader | Grade | infrastructure error | `release()` the job for redelivery; after 3 failed attempts → `FAILED` + alert |
+| 4 | workspace + agent | Snapshot to S3 | retry 2×, then fail | By the user: after 2 minutes `REJECTED` ("Please try again"), and a FINAL releases its permit. At expiry: after 10 minutes; from Phase 3 on, archive from the last autosave instead |
+| 5 | submission | `QUEUED` + outbox job | 500 | the reconciler repeats step 4 (the same `requestId` gives the same archive) and then this step |
+| 6 | grader | Grade | infrastructure error | the grader reports `GradingFailed`; submission-service sends a new attempt after 15 s, then 60 s; after 3 failed attempts → `FAILED` + alert. If the grader dies, Kafka gives the same attempt to another one |
 | 7 | submission | Score, `GRADED` + outbox | consumer retries | idempotent by `(submissionId, attempt)` |
 
-A **saga reconciler** runs every minute in `submission-service`. It finds submissions stuck in an intermediate state for too long and pushes each one forward or compensates it. Combined with the outbox, this means no submission can be silently forgotten.
+A **saga reconciler** runs every 2 seconds in `submission-service`. Every unfinished submission has a time, `next_attempt_at`, when somebody must look at it again. The reconciler claims due rows with `FOR UPDATE SKIP LOCKED` and pushes each one forward or compensates it. Combined with the outbox, this means no submission can be silently forgotten.
 
 ---
 

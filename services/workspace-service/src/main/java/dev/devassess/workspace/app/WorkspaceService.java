@@ -30,8 +30,12 @@ public class WorkspaceService {
 
     public Sandbox get(UUID sessionId, UUID userId) {
         return sandboxes.findBySession(sessionId).filter(s -> s.userId().equals(userId))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "WORKSPACE_NOT_FOUND",
-                        "Workspace not found", "You have no workspace for this session."));
+                .orElseThrow(WorkspaceService::notFound);
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "WORKSPACE_NOT_FOUND", "Workspace not found",
+                "You have no workspace for this session.");
     }
 
     public AgentClient.Tree tree(UUID sessionId, UUID userId) {
@@ -76,8 +80,17 @@ public class WorkspaceService {
         return tickets.create(sandbox, url(sandbox));
     }
 
+    /** For submission-service, which has already checked the owner. Can be repeated. */
+    public AgentClient.Snapshot snapshot(UUID sessionId, UUID requestId, boolean freeze, boolean strict) {
+        Sandbox sandbox = ready(sandboxes.findBySession(sessionId).orElseThrow(WorkspaceService::notFound));
+        return agent.snapshot(url(sandbox), sandbox.id(), requestId, freeze, strict);
+    }
+
     private Sandbox ready(UUID sessionId, UUID userId) {
-        Sandbox sandbox = get(sessionId, userId);
+        return ready(get(sessionId, userId));
+    }
+
+    private static Sandbox ready(Sandbox sandbox) {
         if (sandbox.state() != SandboxState.READY) {
             throw new ApiException(HttpStatus.CONFLICT, "WORKSPACE_NOT_READY", "Workspace not ready",
                     "The workspace is " + sandbox.state() + ", so its files are not available.");

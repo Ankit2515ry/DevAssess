@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event GradingFailed, version 1",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "graderHost": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "submissionId",
+    "attempt",
+    "reason",
+    "graderHost"
+  ]
+}

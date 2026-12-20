@@ -40,3 +40,18 @@
 - **Failure cases (automated tests and Claude's live run):** saving with an old ETag gives 412, `../../etc/passwd` gives 400, a symbolic link gives 409. With Kafka stopped, a session waits and becomes active when Kafka returns.
 - **What broke:** building while the services were running replaced their JAR files, and they stopped answering. Stop first, then build.
 - **Still open:** sign-in with real GitHub and a session started by hand.
+
+## 2026-12-19 · Batch 1C: browser IDE, end of the Phase 1 build
+- **Built:** stream-gateway, terminals and visible test runs in the node agent, the challenge page and the editor page with files, terminals and test results.
+- **Learned:** a WebSocket stays open in both directions, so the server can send terminal output at any time. A one-time ticket opens it, because the session cookie is not sent to another host. tmux keeps a shell running when nobody is connected.
+- **Failure cases (automated tests and Claude's live run):** a used ticket and another website are refused; after a restart of stream-gateway the page connects again; changes in the editor and in the terminal at the same time ask for a decision.
+- **What broke:** React creates components twice during development, so a terminal opened twice and stray characters appeared in the shell. Only the run in a real browser showed it.
+- **Still open:** sign-in with real GitHub, and the editor steps as a signed-in user. `dev/.env` has no GitHub keys yet.
+
+## 2026-12-20 · Batches 2A–2C: submit and grade, the MVP
+- **Built:** submission-service, grader-worker, the clean-room grading engine, the challenge CLI, three real challenges, timed sessions, and the Submit button with the Results tab.
+- **Learned:** a Kafka share group works like a job queue: a job that nobody confirms is delivered again. The grader starts from a clean project and copies in only the allowed files, so changed tests have no effect. In the challenge itself: `@NotBlank` and `@Size` only describe the rules, and `@Valid` switches the check on.
+- **Failure cases (by hand):** a deleted `;` gives 0 points with the compiler's message. After `kill -9` on the grader, the log shows `delivery 2` and there is one result.
+- **What broke:** two snapshots of one workspace at the same moment disturbed each other. A lock per workspace fixed it. Only the live run showed it.
+- **Also done:** sign-in with real GitHub, open since batch 1A.
+- **Still open by hand:** the timer, the same key twice, and Kafka stopped during a submit. They passed in the automated tests and in Claude's live run.

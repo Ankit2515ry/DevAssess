@@ -22,6 +22,7 @@
         <module>challenge-service</module>
         <module>assessment-service</module>
         <module>workspace-service</module>
+        <module>submission-service</module>
         <module>edge-gateway</module>
         <module>stream-gateway</module>
     </modules>

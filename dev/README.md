@@ -64,7 +64,7 @@ Two profiles:
 `dev/.env` needs three values:
 
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: on GitHub, open *Settings > Developer settings > OAuth Apps > New OAuth App*. Homepage URL: `http://localhost:5173`. Authorization callback URL: `http://localhost:9000/login/oauth2/code/github`.
-- `GATEWAY_CLIENT_SECRET`: any long random text, for example from `openssl rand -hex 24`.
+- `GATEWAY_CLIENT_SECRET`: a random password between our own programs. `dev/services.sh start` adds it, and the others like it, if they are missing. `dev/services.sh secrets` only adds them.
 
 Restart identity-service after changing the GitHub values. After changing `GATEWAY_CLIENT_SECRET`, restart edge-gateway too.
 
@@ -72,26 +72,29 @@ Restart identity-service after changing the GitHub values. After changing `GATEW
 
 ## Work with a session
 
-`dev/.env` needs two more values, each any long random text (`openssl rand -hex 24`):
-
-- `ASSESSMENT_CLIENT_SECRET`: assessment-service signs in to identity-service with it. After a change, restart both.
-- `AGENT_SECRET`: workspace-service, stream-gateway and the node agent recognize each other with it. After a change, restart all three.
-
-Once, and after changing `stacks/` or `dev/challenges/`, make the first challenge startable. This builds the sandbox image and uploads the ticket and the starter files:
-
-```bash
-dev/publish-challenge.sh
-```
-
-Then start the web page (next section), open **Reject invalid todo items** and click **Start practice**. In the editor:
+First publish the challenges (see "Challenges" below). Then start the web page, open **Reject invalid todo items** and click **Start practice**. In the editor:
 
 - **Files** save by themselves after a short pause in typing. `Ctrl+S` saves immediately. `M` means modified, `U` means new, and a lock means that changes to this file don't count for grading.
 - **Terminals** (up to 4) keep running when you reload or close the page. To select text with the mouse, hold `Shift`. The command `exit` ends a terminal.
 - **Run tests** in the tab **Tests** starts the visible tests next to your terminals and lists what passed and failed.
 - If a file changes in the terminal while you have unsaved changes, choose **Keep mine** or **Take disk version**.
+- **Submit** stores your files and grades them with hidden tests. The tab **Results** shows the progress and the points. In practice you can submit as often as you like, with at most 3 submissions waiting.
 - **End session** deletes the container and its files.
 
 The files are in `dev/.run/sandboxes/workspaces/`, and `docker ps --filter label=rj.sandbox` shows the containers. Only one sandbox runs at a time; the next one waits up to 3 minutes for memory. Sandboxes survive a restart of the services.
+
+### Timed sessions
+
+**Start timed** starts the timer when the workspace is ready. You submit once with **Submit and finish**. When the time is over, the server submits for you, even if the page is closed.
+
+To try it without waiting an hour, start assessment-service with a short limit for every timed session:
+
+```bash
+dev/services.sh stop assessment-service
+DEVASSESS_TIMED_LIMIT=3m dev/services.sh start assessment-service
+```
+
+Stop and start it without the variable to get the normal times back.
 
 ### The same through the API
 
@@ -103,9 +106,27 @@ The files are in `dev/.run/sandboxes/workspaces/`, and `docker ps --filter label
 | see my sessions | `dev/api.sh GET /api/v1/me/sessions` |
 | list the files | `dev/api.sh GET /api/v1/sessions/ID/tree` |
 | read a file | `dev/api.sh GET /api/v1/sessions/ID/files/pom.xml` |
+| submit; repeat it with the same key and you get the same submission | `dev/api.sh POST /api/v1/sessions/ID/submissions '{"kind":"MANUAL"}' -H "Idempotency-Key: $(uuidgen)"` |
+| see a result | `dev/api.sh GET /api/v1/submissions/SUBMISSION_ID` |
 | end the session, delete its container and files | `dev/api.sh POST /api/v1/sessions/ID:end` |
 
 **Run only your own code in a sandbox.** On this computer the containers use the normal Docker runtime, which is no safe border against hostile code.
+
+## Challenges
+
+A challenge is a folder in `dev/challenges/` (design 04 §2). The services must be running for `publish`; the other commands need only Docker.
+
+| I want to | Command |
+|---|---|
+| check a challenge: the starter must fail, the solution must pass 5 times | `dev/challenge.sh validate todo-api-validation` |
+| check, upload and show it in the catalog | `dev/challenge.sh publish todo-api-validation` |
+| do it for all challenges | `dev/challenge.sh publish all` |
+| grade a folder without the platform | `dev/challenge.sh grade todo-api-validation FOLDER` |
+| build the images again after changing `stacks/` | `dev/challenge.sh images` |
+
+Checking takes about two minutes per challenge. The result is kept in `dev/.build/`, so an unchanged challenge is not checked again. The first call also builds the images, which takes some minutes more.
+
+grader-worker runs one job at a time with 2 GB. `docker ps --filter label=rj.grader=true` shows its containers. `validate`, `grade` and `publish` use the same label, and a starting grader removes all of them, so do not restart it while one of these commands is running.
 
 ## The web page
 

@@ -150,7 +150,9 @@ CREATE TABLE challenge_versions (
     ai_policy          text NOT NULL CHECK (ai_policy IN ('OFF','CONCEPTS','HINTS','FULL')),
     source_commit      char(40) NOT NULL,                 -- commit in the challenges repo
     published_at       timestamptz,
-    UNIQUE (challenge_id, version)
+    content_hash       char(64),                          -- of everything that candidates can see
+    UNIQUE (challenge_id, version),
+    UNIQUE (challenge_id, content_hash)
 );
 
 CREATE TABLE challenge_stacks (
@@ -158,7 +160,7 @@ CREATE TABLE challenge_stacks (
     stack_profile        text NOT NULL REFERENCES stack_profiles(id),
     starter_key          text NOT NULL,
     starter_sha256       char(64) NOT NULL,
-    starter_manifest_key text NOT NULL,                   -- per-file hashes (autosave "src: starter")
+    starter_manifest_key text,                            -- per-file hashes (autosave "src: starter"), Phase 3
     grading_mode         text NOT NULL CHECK (grading_mode IN ('IN_PROCESS','BLACK_BOX','BOTH')),
     editable             text[] NOT NULL,
     deny                 text[] NOT NULL,
@@ -170,8 +172,8 @@ CREATE TABLE grader_revisions (
     revision              int  NOT NULL,
     hidden_tests_key      text NOT NULL,                  -- key in the KMS-protected hidden bucket
     hidden_tests_sha256   char(64) NOT NULL,
-    expected_tests        jsonb NOT NULL,                 -- ids produced by the validation gate
-    scoring               jsonb NOT NULL,                 -- categories, rules, canaries
+    expected_tests        jsonb NOT NULL,                 -- per stack: the tests that the validation gate found
+    scoring               jsonb NOT NULL,                 -- categories, rules, canaries, names
     validation_report_key text NOT NULL,
     reason                text NOT NULL,
     created_by            uuid NOT NULL,
@@ -229,6 +231,9 @@ CREATE TABLE sessions (
     ended_at             timestamptz,
     ai_policy            text NOT NULL,                     -- copied from the version at start
     rules_accepted_at    timestamptz,
+    submission_permit    uuid,                              -- who may make the final submission
+    submitting_since     timestamptz,
+    idempotency_key      uuid,
     version              int  NOT NULL DEFAULT 0,
     created_at           timestamptz NOT NULL DEFAULT now()
 );
@@ -239,6 +244,8 @@ CREATE UNIQUE INDEX sessions_one_open
 CREATE INDEX sessions_due  ON sessions (deadline_at) WHERE status = 'ACTIVE';   -- expiry job
 CREATE INDEX sessions_waiting ON sessions (created_at) WHERE status = 'PROVISIONING';   -- gives up after 3 min
 CREATE INDEX sessions_user ON sessions (user_id, id DESC);
+CREATE INDEX sessions_submitting ON sessions (submitting_since) WHERE status = 'SUBMITTING';  -- forgotten permits
+CREATE UNIQUE INDEX sessions_idem ON sessions (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 ```
 
 `NULLS NOT DISTINCT` (PostgreSQL 15+) makes two practice sessions with `contest_id = NULL` count as duplicates. Without it, NULLs are always distinct and the index would allow any number of them.
@@ -318,32 +325,41 @@ CREATE TABLE submissions (
     source               text NOT NULL CHECK (source IN ('USER','AUTO_EXPIRY','ADMIN')),
     status               text NOT NULL CHECK (status IN
                          ('SNAPSHOTTING','QUEUED','RUNNING','GRADED','REJECTED','FAILED')),
-    idempotency_key      text,
+    phase                text,                              -- while RUNNING: build or tests
+    failure_reason       text,                              -- for REJECTED and FAILED
+    idempotency_key      uuid,                              -- also the id of the permit
     archive_key          text,
     archive_sha256       char(64),
     archive_bytes        bigint,
     current_attempt      int NOT NULL DEFAULT 1,
+    next_attempt_at      timestamptz,                       -- when the reconciler has to look at it
     grader_revision      int,
     score                numeric(6,2),
     max_score            numeric(6,2),
-    category_scores      jsonb,                             -- {"correctness": 50.0, ...}
+    category_scores      jsonb,                             -- {"correctness": {"score": 50.0, "max": 60}, ...}
+    ignored_files        text[] NOT NULL DEFAULT '{}',      -- changes that were not graded
     integrity_flags      text[] NOT NULL DEFAULT '{}',
     submitted_at         timestamptz NOT NULL DEFAULT now(),
     graded_at            timestamptz,
     version              int NOT NULL DEFAULT 0
 );
-CREATE UNIQUE INDEX one_final_per_session ON submissions (session_id) WHERE kind = 'FINAL';
+CREATE UNIQUE INDEX one_final_per_session ON submissions (session_id)
+    WHERE kind = 'FINAL' AND status <> 'REJECTED';                     -- a rejected one was never accepted
 CREATE UNIQUE INDEX submissions_idem ON submissions (user_id, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
 CREATE INDEX submissions_session ON submissions (session_id, id DESC);
-CREATE INDEX submissions_stuck ON submissions (status, submitted_at)
+CREATE INDEX submissions_due ON submissions (next_attempt_at)
     WHERE status IN ('SNAPSHOTTING','QUEUED','RUNNING');               -- saga reconciler
 
 CREATE TABLE grading_attempts (
     submission_id   uuid NOT NULL REFERENCES submissions(id),
     attempt         int  NOT NULL,
     grader_revision int  NOT NULL,
-    outcome         text CHECK (outcome IN ('COMPLETED','BUILD_FAILED','HIDDEN_COMPILE_FAILED',
+    job             jsonb NOT NULL,                         -- the event, to send it again
+    expected_tests  jsonb NOT NULL,                         -- the rules of this revision, for the score
+    categories      jsonb NOT NULL,
+    build_log       text,                                   -- of the candidate's own code; they may see it
+    outcome         text CHECK (outcome IN ('COMPLETED','BUILD_FAILED','BUILD_TIMEOUT','HIDDEN_COMPILE_FAILED',
                                 'APP_START_TIMEOUT','JOB_TIMEOUT','INFRA_FAILED')),
     grader_host     text,
     image_digest    text,
@@ -360,7 +376,7 @@ CREATE TABLE submission_test_results (
     test_id       text NOT NULL,
     display_name  text,
     visibility    text NOT NULL CHECK (visibility IN ('VISIBLE','HIDDEN','CANARY')),
-    category      text NOT NULL,
+    category      text,                                     -- null for canaries
     weight        numeric(6,2) NOT NULL,
     status        text NOT NULL CHECK (status IN ('PASSED','FAILED','ERROR','SKIPPED','TIMEOUT','MISSING')),
     duration_ms   int,
@@ -475,7 +491,6 @@ ElastiCache for Valkey in AWS, `valkey/valkey` locally. Valkey speaks the Redis 
 | `stream:owner:{sessionId}` | string | 30 s, refreshed | stream-gateway | the connection that controls a session (FR-14) |
 | `sub:events:{submissionId}` | pub/sub channel | — | submission | fan-out to whichever instance holds the SSE connection |
 | `notify:user:{userId}` | pub/sub channel | — | notification | same, for the user's notification stream |
-| `idem:{userId}:{key}` | string (JSON) | 24 h | submission, assessment | idempotency records (§11) |
 | `lb:{contestId}` | sorted set | contest end + 7 d | leaderboard | public ranking (stops changing during the freeze) |
 | `lb:{contestId}:live` | sorted set | same | leaderboard | real ranking, including the freeze |
 | `lb:{contestId}:page:{n}` | string (JSON) | 5 s | leaderboard | cached leaderboard pages |
@@ -504,11 +519,11 @@ Bucket names must be globally unique; add your account id or a random suffix.
 
 | Bucket | Prefix | Writer | Reader | Encryption | Lifecycle |
 |---|---|---|---|---|---|
-| `devassess-<env>-content` | `challenges/{challengeId}/v{n}/ticket.md`, `.../{stack}/starter.tar.zst`, `.../{stack}/starter.manifest.json` | challenge-service (publish job) | node agents, graders, challenge-service | SSE-S3 | keep |
-| `devassess-<env>-hidden` | `challenges/{challengeId}/v{n}/r{revision}/hidden.tar.zst` | publish job | **graders only** | SSE-KMS, dedicated key; the key policy allows only the grader and publisher roles | keep |
+| `devassess-<env>-content` | `challenges/{slug}/ticket-{sha256}.md`, `challenges/{slug}/starter-{sha256}.tar.zst` | `challenge-cli` (publish job) | node agents, graders, challenge-service | SSE-S3 | keep |
+| `devassess-<env>-hidden` | `challenges/{slug}/hidden-{sha256}.tar.zst` | publish job | **graders only** | SSE-KMS, dedicated key; the key policy allows only the grader and publisher roles | keep |
 | `devassess-<env>-workspaces` | `sessions/{sessionId}/blobs/{sha256}`, `sessions/{sessionId}/manifests/{seq}.json` | node agents | node agents | SSE-S3 | expire 60 days after creation |
 |  | `submissions/{submissionId}.tar.zst` | node agents | graders, submission-service (diff) | SSE-S3 | 1 year (assessments: per contract) |
-| `devassess-<env>-artifacts` | `grading/{submissionId}/{attempt}/logs.txt.zst`, `validation/{versionId}/r{rev}/report.json`, `releases/{service}/{gitSha}.jar` | graders, Jenkins | reviewers (through services), Ansible | SSE-S3 | logs 1 year; releases 90 days |
+| `devassess-<env>-artifacts` | `grading/{submissionId}/{attempt}/log.txt.zst`, `validation/{slug}/{key}.json`, `releases/{service}/{gitSha}.jar` | graders, Jenkins | reviewers (through services), Ansible | SSE-S3 | logs 1 year; releases 90 days |
 | `devassess-<env>-frontend` | `releases/{gitSha}/...` | Jenkins | CloudFront (origin access control) | SSE-S3 | keep the last 20 releases |
 | `devassess-<env>-logs` | ALB and CloudFront access logs | AWS | Athena | SSE-S3 | 90 days |
 
@@ -560,17 +575,23 @@ Cluster defaults: replication factor 3, `min.insync.replicas=2`, producers with 
 }
 ```
 
+A job contains everything that the grader needs, because the grader asks no other service:
+
 ```json
 {
   "eventId": "...", "type": "GradingJobRequested", "version": 1, "producer": "submission-service",
   "aggregateType": "submission", "aggregateId": "01938a6e-...",
   "data": {
     "submissionId": "01938a6e-...", "attempt": 1,
-    "challengeVersionId": "...", "stackProfile": "java-spring-maven@2", "graderRevision": 2,
-    "gradingMode": "BLACK_BOX",
-    "archive": { "key": "submissions/01938a6e-....tar.zst", "sha256": "1ab4...", "bytes": 38211 },
+    "challengeSlug": "wallet-double-spend", "stackProfile": "java-spring-maven@2", "graderRevision": 2,
     "imageDigest": "...dkr.ecr.ap-south-1.amazonaws.com/devassess-stacks/java-spring-maven@sha256:...",
-    "deadlineSeconds": 360
+    "starter": { "key": "...", "sha256": "..." },
+    "archive": { "key": "submissions/01938a6e-....tar.zst", "sha256": "1ab4..." },
+    "hiddenTests": { "key": "...", "sha256": "..." },
+    "editable": ["src/main/**"], "deny": ["**/*.jar"],
+    "commands": { "mode": "BLACK_BOX", "build": "mvn ...", "test": null, "start": "java -jar ...", "reports": null, "timeoutSeconds": 240 },
+    "runnerImageDigest": "...", "app": { "port": 8080, "healthPath": "/health", "startTimeoutSeconds": 90 },
+    "expectedTests": ["TransferServiceTest#movesMoney"], "canaries": ["IntegrityCanaryTest#*"]
   }
 }
 ```
@@ -581,8 +602,8 @@ Java side, using records and Jackson 3 (`JacksonJsonSerializer` / `JacksonJsonDe
 public record EventEnvelope<T>(UUID eventId, String type, int version, Instant occurredAt,
                                String producer, String aggregateType, UUID aggregateId, T data) {}
 
-public record SessionExpiredV1(UUID sessionId, UUID userId, SessionMode mode,
-                               UUID contestId, Instant deadlineAt) {}
+public record SessionExpiredV1(UUID sessionId, UUID userId, String mode, UUID challengeVersionId,
+                               String stackProfile, Instant deadlineAt) {}
 ```
 
 The schemas live in the `platform/event-schemas` module as JSON Schema files, one per type and version. Producers and consumers both test against them ([§14](#14-evolving-schemas-safely)).
@@ -644,16 +665,16 @@ All require a signed-in session (cookie) and a CSRF header on unsafe methods, un
 | GET | `/api/v1/challenges?stack=&difficulty=&tag=&cursor=&limit=` | catalog (*public* in Phase 0) |
 | GET | `/api/v1/challenges/{slug}` | details, time limit, AI policy, and per stack the `editable` and `deny` patterns (padlocks in the file tree) |
 | GET | `/api/v1/challenges/{slug}/versions/{v}/ticket` | `text/markdown`; `404 TICKET_NOT_FOUND` if the challenge has no files yet |
-| POST | `/api/v1/admin/challenges/{slug}/versions` | AUTHOR / CI: register a validated version |
-| POST | `/api/v1/admin/challenge-versions/{id}:publish` · `:retire` | AUTHOR |
-| POST | `/api/v1/admin/challenge-versions/{id}/grader-revisions` | CI: add a validated revision |
+| POST | `/api/v1/admin/challenge-versions/{id}:retire` | AUTHOR |
+
+Publishing uses internal endpoints (§13).
 
 ### assessment-service
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/v1/sessions` | start `{challengeSlug, stackProfile, mode, contestId?}`; `Idempotency-Key` |
 | GET | `/api/v1/sessions/{id}` | status, `deadlineAt`, `serverTime` |
-| POST | `/api/v1/sessions/{id}:end` | practice only |
+| POST | `/api/v1/sessions/{id}:end` | ends the session without submitting |
 | GET | `/api/v1/me/sessions?cursor=` | my sessions |
 | GET | `/api/v1/contests`, `/api/v1/contests/{slug}` | contests |
 | POST | `/api/v1/contests/{slug}/registrations` | register |
@@ -678,7 +699,7 @@ All require a signed-in session (cookie) and a CSRF header on unsafe methods, un
 ### submission-service
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/v1/sessions/{id}/submissions` | `{kind}`, `Idempotency-Key` required → `202` |
+| POST | `/api/v1/sessions/{id}/submissions` | `{kind}` (`MANUAL` for practice, `FINAL` for the others), `Idempotency-Key` (a UUID) required → `202`; `503 SUBMISSION_DELAYED`: not stored yet, repeat with the same key; `429 TOO_MANY_SUBMISSIONS` with 3 unfinished ones |
 | GET | `/api/v1/sessions/{id}/submissions` | list |
 | GET | `/api/v1/submissions/{id}` | status and results, filtered by visibility ([04 §10](04_grading_engine.md)) |
 | GET | `/api/v1/submissions/{id}/events` | SSE progress (§12) |
@@ -749,19 +770,17 @@ Networks fail *after* the server did the work: the response is lost, the client 
 
 ```mermaid
 flowchart TB
-    R[POST with Idempotency-Key k] --> S{"SET idem:user:k IN_PROGRESS NX EX 86400"}
-    S -->|set| DO[do the work]
-    DO --> SAVE[store DONE + status + body + request hash]
-    SAVE --> RESP[respond]
-    S -->|exists| G{stored state}
-    G -->|IN_PROGRESS| C409[409 request in progress, retry later]
-    G -->|DONE, same request hash| REPLAY[return the stored response]
-    G -->|DONE, different request hash| C422[422 key reused for a different request]
+    R[POST with Idempotency-Key k] --> F{"row with (user, k)?"}
+    F -->|no| DO["do the work, and insert the row<br/>unique (user_id, idempotency_key)"]
+    DO -->|inserted| RESP[respond]
+    DO -->|somebody was faster| F
+    F -->|"yes, same request"| NOW[return its current state]
+    F -->|"yes, other request"| C422[422 IDEMPOTENCY_KEY_REUSED]
 ```
 
-- Required on: `POST /sessions`, `POST /sessions/{id}/submissions`, admin re-grades.
-- The **database is the backstop**: `submissions_idem` (unique `(user_id, idempotency_key)`) and `one_final_per_session`. Even if Redis loses the record, a duplicate cannot be created.
-- If the work fails with a 5xx, delete the record so a retry can run again. If it fails with a 4xx, store the 4xx: the same request will fail the same way.
+- Required on `POST /sessions/{id}/submissions`, later on admin re-grades. Optional on `POST /sessions`.
+- The unique index in **PostgreSQL** decides, in the same transaction as the work ([ADR-030](10_decisions.md)). `one_final_per_session` protects final submissions a second time.
+- After a 5xx or no answer, the client repeats the request with the same key. After a 4xx, nothing was stored, and the next try uses a new key.
 
 ---
 
@@ -774,7 +793,7 @@ GET /api/v1/submissions/0193…/events
 Accept: text/event-stream
 
 event: status
-data: {"status":"QUEUED","position":3}
+data: {"status":"QUEUED","phase":null}
 
 event: status
 data: {"status":"RUNNING","phase":"tests"}
@@ -782,7 +801,7 @@ data: {"status":"RUNNING","phase":"tests"}
 : keep-alive
 
 event: graded
-data: {"score":98.0,"maxScore":100.0,"categories":{"correctness":60,"concurrency":30,"regression":8}}
+data: {"status":"GRADED","score":98.0,"maxScore":100.0,"categories":{"correctness":{"score":60.0,"max":60}}}
 ```
 
 - **State-based, not log-based.** On every (re)connect the server first sends the *current* state, so a missed event never matters.
@@ -798,7 +817,10 @@ data: {"score":98.0,"maxScore":100.0,"categories":{"correctness":60,"concurrency
 | submission → assessment | `POST /internal/v1/sessions/{id}/submission-permits` | `assessment.permits` | permission to submit; FINAL moves the session to `SUBMITTING` |
 | submission → assessment | `POST /internal/v1/sessions/{id}/submission-permits/{permitId}:release` | `assessment.permits` | compensation: back to `ACTIVE` |
 | submission → workspace | `POST /internal/v1/sandboxes/by-session/{sessionId}/snapshots` | `workspace.snapshots` | create the submission archive (idempotent by `requestId`) |
-| submission → challenge | `GET /internal/v1/challenge-versions/{id}/grading` | `challenge.read` | manifest, grader revision, scoring (cached forever) |
+| submission → challenge | `GET /internal/v1/challenge-versions/{id}/grading?stack=` | `challenge.read` | files, images, commands, expected tests and scoring of the latest grader revision |
+| challenge-cli → challenge | `PUT /internal/v1/stack-profiles/{id}` | `challenge.publish` | image, memory and test command of a stack |
+| challenge-cli → challenge | `POST /internal/v1/challenges/{slug}/versions` | `challenge.publish` | register validated content: a new version, or only a new grader revision |
+| challenge-cli → challenge | `POST /internal/v1/challenge-versions/{id}:publish` | `challenge.publish` | show it in the catalog |
 | ai-assistant → workspace | `GET /internal/v1/sandboxes/by-session/{sessionId}/files/{path}`, `.../tree` | `workspace.read` | the assistant's read-only tools |
 | assessment → challenge | `GET /internal/v1/challenges/{slug}/stacks/{stackProfile}` | `challenge.read` | everything needed to start a session: version id, time limit, AI policy, image, starter files, memory |
 | node agent → workspace | `POST /internal/v1/nodes/{nodeId}/heartbeats` | mTLS on port 8483; certificate name = `nodeId` | capacity, sandboxes, activity, autosaves |

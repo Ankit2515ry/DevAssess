@@ -6,7 +6,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
-**Current phase: Phase 1 · Sign-in and a live workspace** ([09 §4](design/09_roadmap.md))
+**Current phase: Phase 3 · AWS staging** ([09 §4](design/09_roadmap.md))
 
 ---
 
@@ -195,7 +195,7 @@ Built in three batches. Plan: 09 §4.
   - sign in with GitHub and see your name; in DevTools the cookie `RJSESSION` is HttpOnly and there are no tokens;
   - `/api/v1/me` without a session gives 401; a POST without the CSRF header gives 403;
   - sign out; the old cookie no longer works.
-- **Notes:** Tested automatically with a stand-in for GitHub; the sign-in with real GitHub is still open (needs `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`). Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
+- **Notes:** Tested automatically with a stand-in for GitHub; the sign-in with real GitHub works since 2026-12-20. Every service now needs a token, so the catalog is no longer public. GitHub only for now. `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `GATEWAY_CLIENT_SECRET` are in `dev/.env`; the signing key is in `dev/.secrets/`.
 
 ### 1B Workspace backend: done 2026-12-19
 - **Goal:** start a session and read and save files in a real container, through the API.
@@ -209,7 +209,7 @@ Built in three batches. Plan: 09 §4.
   - ending the session removes the container.
 - **Notes:** Tested automatically and in a live run with a stand-in for GitHub. Still open by hand: sign-in with real GitHub, and a session started by a real user (part of the 1C test). Only `todo-api-validation` can be started, after `dev/publish-challenge.sh`. One sandbox at a time (2 GB). Locally a sandbox is not a security boundary: run only your own code.
 
-### 1C Browser IDE: doing
+### 1C Browser IDE: done 2026-12-19
 - **Goal:** solve the challenge in the browser.
 - **Design:** 02 §8.3–§8.4, §14; 03 §9–§10; 05 §9–§10
 - **Build:**
@@ -223,10 +223,39 @@ Built in three batches. Plan: 09 §4.
   - reload the page: the same terminal, with its history;
   - run the visible tests and see each test as passed or failed;
   - `../../etc/passwd` and a symbolic link are refused.
-- **Notes:** Built, waiting for the manual test. It includes the two open points of 1A and 1B: real GitHub, and a session started by a real user.
+- **Notes:** Tested automatically and in a live browser run with a stand-in for GitHub. Build, start and `dev/publish-challenge.sh` also ran by hand. Sign-in with real GitHub, starting a session and editing as a signed-in user were tested by hand on 2026-12-20.
 
 ## Phase 2 · Submit and grade (the MVP)
-Break into steps when Phase 1 is done. Plan: 09 §4.
+Plan: 09 §4. All three steps are built together and tested by hand once, at the end.
+
+### 2A Submit: done 2026-12-20
+- **Goal:** a submission is stored safely and never lost, whatever stops in between.
+- **Design:** 02 §8.5–§8.6, §9.3, §10–§11; 05 §2.5, §11–§13; ADR-030
+- **Build:**
+  - `services/submission-service` (8084): submit API with `Idempotency-Key`, the saga, its reconciler, results over SSE;
+  - snapshots in the node agent and workspace-service;
+  - permits, timed sessions and the expiry job in assessment-service;
+  - JSON Schemas for all events, with contract tests.
+- **Manual test:** acceptance points 2, 3 and 5 of Phase 2 in 09 §4.
+- **Notes:** Points 2 (timer), 3 (same key twice) and 5 (Kafka stopped) passed in the automated tests and in Claude's live run. **Not yet repeated by hand.**
+
+### 2B Grade: done 2026-12-20
+- **Goal:** every submission is graded in a clean room with hidden tests.
+- **Design:** 04 §2–§12; ADR-027 to ADR-029
+- **Build:**
+  - `grading/`: the manifest (`challenge-model`), the clean room (`grading-engine`) and `challenge-cli`;
+  - `daemons/grader-worker` (8092): takes jobs from a Kafka share group;
+  - publishing in challenge-service; `dev/challenge.sh` replaces `dev/publish-challenge.sh`;
+  - three challenges: `todo-api-validation`, `orders-n-plus-one`, `ticket-booking-race` (black-box).
+- **Manual test:** acceptance points 1, 4 and 6 of Phase 2 in 09 §4.
+- **Notes:** All three tested by hand with `todo-api-validation`: 20, then 100 points in about 15 seconds; a changed test file was ignored; code that doesn't compile gave 0 points; after `kill -9` the job came again (`delivery 2`) and was graded once. The other two challenges were graded only in Claude's live run.
+
+### 2C Results and timed mode in the browser: done 2026-12-20
+- **Goal:** submit, follow the grading and see the points; work against the clock.
+- **Design:** 02 §8.6, §14; 04 §10; 05 §12
+- **Build:** the **Submit** button, the **Results** tab, the page after a session, **Start timed** with the countdown and its warnings.
+- **Manual test:** part of the acceptance points 1 and 2.
+- **Notes:** Submit and results tested by hand. Timed mode: only in the automated tests and Claude's live run.
 
 ## Phase 3 · AWS staging
 Break into steps when Phase 2 is done. **Set up AWS Budgets before creating anything** (08 §9.1). Plan: 09 §4.
@@ -254,11 +283,13 @@ Plan: 09 §4.
 - Before running several copies of a service: keep the short sign-in session of identity-service in Valkey, and share the token renewal between gateways (`SharedTokenRenewal`).
 - Rate limits at the gateway (02 §7.3).
 - Publish `UserRegistered` events (the outbox exists since 1B).
-- Phase 2: `Idempotency-Key` when starting a session; JSON Schemas and contract tests for the events.
+- Submissions: show the difference to the starter (`/submissions/{id}/diff`); grade again with a new grader revision (04 §14); the page for integrity reviews.
+- Grading: keep hidden tests on the grader for 24 hours instead of loading them for each job (04 §12); `challenge.events.v1` with images pulled before the first job; the alert after 3 failed attempts (Phase 3, with monitoring).
+- Phase 3: challenges move to a private repository with new hidden tests (ADR-027); `runsc` and 4 slots for the graders (ADR-029).
 - Phase 3: node agent as root with `chown` and disk quotas (ADR-024); mTLS and port 8483 (ADR-025).
 - Phase 4: live previews in the editor; one tab controls a session (FR-14, `session.takeover`); reset a workspace to the starter files (FR-13); sandbox network for previews (ADR-026); `LOST` and restore after a host fails; suspend idle sandboxes.
-- The Docker tests of the node agent (`SandboxAgentIT`, `StreamIT`) are skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host.
-- Phase 5: record terminal commands and test runs for the timeline (with `activity-service`); the countdown with the server's time, for contests.
+- The Docker tests of the node agent (`SandboxAgentIT`, `StreamIT`) are skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host. The same is true for `GradingEngineIT` and `GraderWorkerIT`.
+- Phase 5: record terminal commands and test runs for the timeline (with `activity-service`).
 
 ## Decisions made while building
 
@@ -266,3 +297,7 @@ Plan: 09 §4.
 - [ADR-024](design/10_decisions.md#adr-024--the-local-node-agent-runs-without-root): the local node agent runs without root
 - [ADR-025](design/10_decisions.md#adr-025--a-shared-secret-instead-of-mtls-on-one-computer): a shared secret instead of mTLS on one computer
 - [ADR-026](design/10_decisions.md#adr-026--no-sandbox-network-until-live-previews): no sandbox network until live previews
+- [ADR-027](design/10_decisions.md#adr-027--challenges-stay-in-this-repository-until-phase-3): challenges stay in this repository until Phase 3
+- [ADR-028](design/10_decisions.md#adr-028--the-challenge-cli-is-a-client-of-the-platform): the challenge CLI is a client of the platform
+- [ADR-029](design/10_decisions.md#adr-029--one-grading-job-at-a-time-on-the-laptop): one grading job at a time on the laptop
+- [ADR-030](design/10_decisions.md#adr-030--idempotency-keys-in-postgresql-only): idempotency keys in PostgreSQL only

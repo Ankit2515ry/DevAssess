@@ -24,6 +24,8 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -141,7 +143,8 @@ class Sandboxes {
     List<Running> list() {
         return docker.listContainersCmd().withShowAll(true)
                 .withLabelFilter(Map.of("rj.node", agent.nodeId())).exec().stream()
-                .map(c -> new Running(UUID.fromString(c.getLabels().get(LABEL)), "running".equals(c.getState()),
+                .map(c -> new Running(UUID.fromString(c.getLabels().get(LABEL)),
+                        "running".equals(c.getState()) || "paused".equals(c.getState()),
                         Instant.ofEpochSecond(c.getCreated())))
                 .toList();
     }
@@ -192,9 +195,37 @@ class Sandboxes {
 
     boolean isRunning(UUID id) {
         try {
-            return Boolean.TRUE.equals(docker.inspectContainerCmd(name(id)).exec().getState().getRunning());
+            var state = docker.inspectContainerCmd(name(id)).exec().getState();
+            return Boolean.TRUE.equals(state.getRunning()) && !Boolean.TRUE.equals(state.getPaused());
         } catch (NotFoundException e) {
             return false;
+        }
+    }
+
+    /** Stops all programs of the sandbox in the middle of what they do, until {@link #resume}. */
+    void pause(UUID id) {
+        if (isRunning(id)) {
+            docker.pauseContainerCmd(name(id)).exec();
+        }
+    }
+
+    void resume(UUID id) {
+        try {
+            if (Boolean.TRUE.equals(docker.inspectContainerCmd(name(id)).exec().getState().getPaused())) {
+                docker.unpauseContainerCmd(name(id)).exec();
+            }
+        } catch (NotFoundException e) {
+            // it was removed meanwhile
+        }
+    }
+
+    /** If this agent was stopped in the middle of a snapshot, the sandbox would stay paused forever. */
+    @EventListener(ApplicationReadyEvent.class)
+    void resumeLeftovers() {
+        for (Running sandbox : list()) {
+            if (!files.isFrozen(sandbox.id())) {
+                resume(sandbox.id());
+            }
         }
     }
 

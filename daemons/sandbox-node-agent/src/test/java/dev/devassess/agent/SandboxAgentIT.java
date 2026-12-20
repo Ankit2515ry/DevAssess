@@ -6,7 +6,9 @@ import static org.awaitility.Awaitility.await;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.model.Frame;
+import com.github.luben.zstd.ZstdInputStream;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -15,9 +17,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +43,8 @@ import software.amazon.awssdk.services.s3.S3Client;
         properties = {"devassess.agent.secret=" + SandboxAgentIT.SECRET, "devassess.agent.node-id=agent-it",
                 "devassess.agent.url=http://localhost:1", "devassess.agent.runtime=runc",
                 "devassess.agent.capacity-mb=1024", "devassess.agent.heartbeat-interval=1s",
-                "devassess.agent.s3.content-bucket=content", "devassess.agent.s3.access-key=a",
+                "devassess.agent.s3.content-bucket=content",
+                "devassess.agent.s3.workspaces-bucket=content", "devassess.agent.s3.access-key=a",
                 "devassess.agent.s3.secret-key=b", "management.server.port=0"})
 @AutoConfigureRestTestClient
 @DisabledIf(value = "insideAContainer", disabledReason = "Docker mounts folders of the host. A folder inside "
@@ -172,6 +177,89 @@ class SandboxAgentIT {
     }
 
     @Test
+    void snapshotContainsTheFilesAndTheSandboxContinues() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+        inContainer("mkdir -p src/ä target && echo code > src/ä/A.java && chmod +x src/ä/A.java "
+                + "&& echo x > target/x && ln -s /etc/passwd link");
+        UUID request = UUID.randomUUID();
+
+        String first = snapshot(request, false, true).expectStatus().isOk().expectBody(String.class)
+                .returnResult().getResponseBody();
+        assertThat(first).contains("submissions/" + request + ".tar.zst");
+        Map<String, String> content = unpack(request);
+        assertThat(content).containsOnlyKeys("README.md", "src/ä/A.java").containsEntry("src/ä/A.java", "code\n");
+        assertThat(first).contains(WorkspaceFiles.sha256(stored(request)));
+
+        // The candidate can go on, and the same request gives the same archive
+        assertThat(inContainer("echo later > README.md && cat README.md")).isEqualTo("later\n");
+        snapshot(request, false, true).expectStatus().isOk().expectBody(String.class).isEqualTo(first);
+    }
+
+    @Test
+    void snapshotsAtTheSameTimeDoNotDisturbEachOther() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+        UUID repeated = UUID.randomUUID();
+        List<UUID> requests = List.of(repeated, repeated, UUID.randomUUID(), UUID.randomUUID());
+
+        List<String> answers = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (UUID request : requests) {
+                threads.execute(() -> answers.add(snapshot(request, false, true).expectBody(String.class)
+                        .returnResult().getResponseBody()));
+            }
+        }
+
+        assertThat(answers).hasSize(4).allMatch(answer -> answer.contains("sha256"));
+        assertThat(inContainer("echo still-works")).isEqualTo("still-works\n");
+    }
+
+    @Test
+    void finalSnapshotFreezesTheWorkspace() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+
+        snapshot(UUID.randomUUID(), true, true).expectStatus().isOk();
+
+        assertThat(docker.inspectContainerCmd("rj-" + id).exec().getState().getPaused()).isTrue();
+        assertThat(sandboxes.list()).anyMatch(s -> s.id().equals(id) && s.running());
+        client.put().uri("/v1/sandboxes/{id}/files/new.txt", id).header("Authorization", "Bearer " + SECRET)
+                .body("x").exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("WORKSPACE_FROZEN");
+        call("GET", "/files/README.md").expectStatus().isOk();
+        sandboxes.resumeLeftovers();   // a restart of the agent does not end the freeze
+        assertThat(docker.inspectContainerCmd("rj-" + id).exec().getState().getPaused()).isTrue();
+        destroy().expectStatus().isNoContent();
+        assertThat(sandboxes.list()).noneMatch(s -> s.id().equals(id));
+    }
+
+    @Test
+    void tooLargeFilesAreRefusedOrLeftOut() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        hydrate().expectStatus().isNoContent();
+        inContainer("head -c 6000000 /dev/zero > big.bin");
+
+        snapshot(UUID.randomUUID(), true, true).expectStatus().isEqualTo(422)
+                .expectBody().jsonPath("$.code").isEqualTo("SUBMISSION_TOO_LARGE")
+                .jsonPath("$.detail").value(detail -> assertThat(detail.toString()).contains("big.bin"));
+        assertThat(inContainer("echo still-works")).isEqualTo("still-works\n");   // not frozen after a failure
+        call("DELETE", "/files/README.md").expectStatus().isEqualTo(428);
+
+        UUID afterDeadline = UUID.randomUUID();
+        snapshot(afterDeadline, true, false).expectStatus().isOk();
+        assertThat(unpack(afterDeadline)).containsOnlyKeys("README.md");
+    }
+
+    @Test
+    void sandboxThatWasPausedByACrashContinues() throws Exception {
+        create(IMAGE).expectStatus().isOk();
+        docker.pauseContainerCmd("rj-" + id).exec();
+        sandboxes.resumeLeftovers();
+        assertThat(inContainer("echo awake")).isEqualTo("awake\n");
+    }
+
+    @Test
     void needsTheSecret() {
         client.get().uri("/v1/sandboxes/{id}/tree", id).exchange().expectStatus().isUnauthorized();
         client.get().uri("/v1/sandboxes/{id}/tree", id).header("Authorization", "Bearer wrong").exchange()
@@ -214,6 +302,26 @@ class SandboxAgentIT {
         return client.post().uri("/v1/sandboxes/{id}/hydrate", id).header("Authorization", "Bearer " + SECRET)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("starterKey", key, "sha256", sha256)).exchange();
+    }
+
+    private RestTestClient.ResponseSpec snapshot(UUID request, boolean freeze, boolean strict) {
+        return client.post().uri("/v1/sandboxes/{id}/snapshots", id).header("Authorization", "Bearer " + SECRET)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("requestId", request, "freeze", freeze, "strict", strict)).exchange();
+    }
+
+    private byte[] stored(UUID request) {
+        return s3.getObjectAsBytes(b -> b.bucket("content").key("submissions/" + request + ".tar.zst")).asByteArray();
+    }
+
+    private Map<String, String> unpack(UUID request) throws IOException {
+        Map<String, String> files = new java.util.HashMap<>();
+        try (var tar = new TarArchiveInputStream(new ZstdInputStream(new ByteArrayInputStream(stored(request))))) {
+            for (var entry = tar.getNextEntry(); entry != null; entry = tar.getNextEntry()) {
+                files.put(entry.getName(), new String(tar.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return files;
     }
 
     private RestTestClient.ResponseSpec destroy() {

@@ -37,6 +37,10 @@ devassess/
 │   ├── workspace-service/       submission-service/    leaderboard-service/   activity-service/
 │   ├── ai-assistant-service/    notification-service/  stream-gateway/        preview-proxy/
 │   └── config-server/           discovery-server/
+├── grading/                     used by services, daemons and the command line (ADR-028)
+│   ├── challenge-model/         challenge.config.json, rules, score (04 §2)
+│   ├── grading-engine/          the clean room (04 §6–§10)
+│   └── challenge-cli/           package, validate and publish a challenge (04 §4)
 ├── daemons/
 │   ├── sandbox-node-agent/      runs on sandbox hosts as a systemd service (03 §2)
 │   └── grader-worker/           runs on grader hosts as a systemd service (04 §12)
@@ -49,7 +53,6 @@ devassess/
 ├── e2e/                         Playwright end-to-end tests
 ├── load-tests/                  Gatling simulations (08 §8.5)
 ├── tools/
-│   ├── challenge-cli/           package and validate a challenge locally (04 §4)
 │   └── dlt-replay/              re-publish dead letters (08 §6)
 ├── infra/
 │   ├── terraform/               07 §7

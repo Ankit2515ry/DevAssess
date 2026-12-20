@@ -35,6 +35,10 @@ public class AgentClient {
     public record Tree(List<Entry> entries, boolean truncated) {
     }
 
+    /** @param key in the workspaces bucket */
+    public record Snapshot(String key, String sha256, long bytes) {
+    }
+
     private record Created(String containerId) {
     }
 
@@ -96,6 +100,13 @@ public class AgentClient {
         call(() -> http.post().uri(uri(agentUrl, sandbox.toString(), "visible-tests:run"))
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("runId", runId, "command", command))
                 .retrieve().toBodilessEntity());
+    }
+
+    public Snapshot snapshot(String agentUrl, UUID sandbox, UUID requestId, boolean freeze, boolean strict) {
+        return call(() -> http.post().uri(uri(agentUrl, sandbox.toString(), "snapshots"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("requestId", requestId, "freeze", freeze, "strict", strict))
+                .retrieve().body(Snapshot.class));
     }
 
     private static void ifMatch(HttpHeaders headers, String value) {
