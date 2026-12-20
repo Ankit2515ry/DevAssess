@@ -9,7 +9,7 @@ export type SessionStatus =
   | 'FAILED'
   | 'ABANDONED';
 
-export type SessionMode = 'PRACTICE' | 'TIMED';
+export type SessionMode = 'PRACTICE' | 'TIMED' | 'CONTEST';
 
 export interface Session {
   id: string;
@@ -24,6 +24,7 @@ export interface Session {
   timeCreditSeconds: number;
   /** The workspace is moved to another computer, and this time does not count. */
   clockStopped: boolean;
+  contestSlug: string | null;
   serverTime: string;
 }
 
@@ -68,8 +69,14 @@ export const isOpen = (session: Session) => !['COMPLETED', 'FAILED', 'ABANDONED'
 export const fetchSession = (id: string, signal?: AbortSignal) => getJson<Session>(base(id), signal);
 export const fetchMySessions = (signal?: AbortSignal) =>
   getJson<{ items: Session[] }>('/api/v1/me/sessions?limit=50', signal);
-export const startSession = (challengeSlug: string, stackProfile: string, mode: SessionMode, key: string) =>
-  postJson<Session>('/api/v1/sessions', { challengeSlug, stackProfile, mode }, key);
+/** @param contestId only for the mode CONTEST */
+export const startSession = (
+  challengeSlug: string,
+  stackProfile: string,
+  mode: SessionMode,
+  key: string,
+  contestId?: string,
+) => postJson<Session>('/api/v1/sessions', { challengeSlug, stackProfile, mode, contestId }, key);
 export const endSession = (id: string) => postJson<void>(`${base(id)}:end`);
 export const fetchWorkspace = (id: string, signal?: AbortSignal) =>
   getJson<Workspace>(`${base(id)}/workspace`, signal);

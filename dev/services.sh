@@ -3,6 +3,7 @@
 #   dev/services.sh start [service]    all services, or one
 #   dev/services.sh stop  [service]
 #   dev/services.sh status
+#   dev/services.sh start contests     rankings and notifications; needed only for contests
 #   dev/services.sh start second-node  a second computer for sandboxes, simulated on this one
 #   dev/services.sh secrets            adds missing random passwords to dev/.env (start does it too)
 # With PROFILE=local in front, it runs without Eureka and the Config Server.
@@ -11,10 +12,12 @@ cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids, logs and the running JARs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072 [leaderboard-service]=8085 [notification-service]=8088)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073 [leaderboard-service]=8085 [notification-service]=8088)
 BASE=(discovery-server config-server)
 APPS=(identity-service challenge-service assessment-service workspace-service submission-service sandbox-node-agent grader-worker stream-gateway preview-proxy edge-gateway)
+OPTIONAL=(second-node leaderboard-service notification-service)   # they start only when asked for
+CONTESTS=(leaderboard-service notification-service)
 ORDER=("${BASE[@]}" "${APPS[@]}")
 [ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
@@ -70,7 +73,8 @@ launch() {
 wait_until_healthy() {
   for _ in $(seq 120); do
     if healthy "$1"; then echo "$1 is ready on port ${PORT[$1]}"; return 0; fi
-    if ! pid_of "$1" > /dev/null; then break; fi
+    # Not pid_of: for a moment after the start, the process is still called bash and not java.
+    if ! kill -0 "$(cat "$RUN/$1.pid" 2>/dev/null)" 2>/dev/null; then break; fi
     sleep 0.5
   done
   echo "$1 did not start. Last log lines ($RUN/$1.log):"; tail -n 5 "$RUN/$1.log" | cut -c1-600
@@ -91,25 +95,28 @@ stop_one() {
   echo "$1 (process $pid) is still running after 40 seconds"; return 1
 }
 
-if [ -n "${2:-}" ] && [ -z "${PORT[$2]:-}" ]; then
-  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]} second-node"; exit 1
+if [ -n "${2:-}" ] && [ "$2" != contests ] && [ -z "${PORT[$2]:-}" ]; then
+  echo "Unknown service '$2'. Choose one of: ${BASE[*]} ${APPS[*]} ${OPTIONAL[*]} contests"; exit 1
 fi
 case "${1:-}" in
   start)
-    if [ -n "${2:-}" ]; then start_group "$2"
+    if [ "${2:-}" = contests ]; then start_group "${CONTESTS[@]}"
+    elif [ -n "${2:-}" ]; then start_group "$2"
     elif [ "$PROFILE" = local ]; then start_group "${ORDER[@]}"
     else start_group "${BASE[@]}" && start_group "${APPS[@]}"
     fi ;;
   stop)
-    if [ -n "${2:-}" ]; then stop_one "$2"
-    else failed=0; if pid_of second-node > /dev/null; then stop_one second-node || failed=1; fi
+    failed=0
+    if [ "${2:-}" = contests ]; then for s in "${CONTESTS[@]}"; do stop_one "$s" || failed=1; done; exit $failed
+    elif [ -n "${2:-}" ]; then stop_one "$2"
+    else for s in "${OPTIONAL[@]}"; do if pid_of "$s" > /dev/null; then stop_one "$s" || failed=1; fi; done
           for ((i = ${#ORDER[@]} - 1; i >= 0; i--)); do stop_one "${ORDER[i]}" || failed=1; done; exit $failed
     fi ;;
   status)
-    if pid_of second-node > /dev/null; then ORDER+=(second-node); fi
+    for s in "${OPTIONAL[@]}"; do if pid_of "$s" > /dev/null; then ORDER+=("$s"); fi; done
     for s in "${ORDER[@]}"; do
       if ! pid_of "$s" > /dev/null; then state=stopped; elif healthy "$s"; then state=healthy; else state="running, not healthy"; fi
-      printf '%-18s %-5s %s\n' "$s" "${PORT[$s]}" "$state"
+      printf '%-21s %-5s %s\n' "$s" "${PORT[$s]}" "$state"
     done ;;
   secrets) ;;
   *) echo "Usage: dev/services.sh start|stop|status [service], or secrets"; exit 1 ;;

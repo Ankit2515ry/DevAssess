@@ -87,6 +87,8 @@ spring:
     url: jdbc:postgresql://localhost:5432/identity
     username: identity_svc
     password: ${SERVICE_DB_PASSWORD}
+  kafka:                           # signing in works without Kafka; the events wait in the outbox
+    bootstrap-servers: localhost:9092
 devassess:
   issuer: http://localhost:9000
   public-url: http://localhost:5173                       # where the browser opens the application

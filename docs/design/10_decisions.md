@@ -560,3 +560,27 @@ What other ADRs and documents postpone "until Phase 3" because of AWS or other u
 - ❌ Comparing reads the file list every 30 seconds, about as much as one `git status`.
 
 **Alternatives.** The same id with a counter for each container (every message and every key would need the counter); the Redis list (two places that can disagree).
+
+---
+
+## ADR-034 · Contest rules, and a ranking that is always calculated
+
+**Context.** The design left rules open: how often may people submit in a contest, what decides the freeze, and when is a ranking final? It also stored only the best result of each user and problem, and changed it with every event. That gives wrong numbers if events arrive in another order, or if a submission is graded again.
+
+**Decision.**
+- **Several submissions.** A contest session accepts "Submit" (`MANUAL`) as often as the candidate wants, and ends with "Submit and finish" (`FINAL`) or at its deadline. Every graded submission counts. After a finished session, the problem can be opened again with the starter files.
+- **Deadline:** the time limit of the challenge or the end of the contest, whichever is earlier.
+- **Registration** is open until the start. The problems stay hidden until then, also in the API.
+- **The challenge version is fixed** when the contest is created.
+- **All submissions are stored, not only the best.** One SQL query with window functions calculates the ranking from them ([05 §2.6](05_data_and_apis.md)). The sorted sets in Redis are a copy, updated after each result and rebuilt every minute.
+- **The freeze goes by the time of submitting.** A result that arrives during the freeze counts in public if it was submitted before.
+- **Closing.** When no session of a contest is open any more, or 30 minutes after the end, `ContestClosed` names the number of accepted submissions. `leaderboard-service` waits until it has a result for each of them, also for at most 30 minutes, and then stores the final ranking.
+- **`UserUpdated` is sent at every sign-in**, so a service that starts later gets the names again.
+
+**Consequences.**
+- ✅ The order of events does not matter, and a re-grade only needs the query again.
+- ✅ Without Redis, the ranking is slower but still right.
+- ❌ The query reads every submission of a contest. Fine for thousands, not for millions.
+- ❌ A participant can see the challenge in the normal catalog before the contest, if it was published there before. Hiding such challenges comes later.
+
+**Alternatives.** One submission per problem (fewer mistakes, but no progress to watch); `user_problem_best` as designed (faster, but hard to correct).

@@ -26,7 +26,7 @@ class InternalPermitController {
     record PermitRequest(@NotNull UUID permitId, @NotNull UUID userId, @NotNull Kind kind) {
     }
 
-    record Permit(UUID permitId, UUID challengeVersionId, String stackProfile) {
+    record Permit(UUID permitId, UUID challengeVersionId, String stackProfile, UUID contestId) {
     }
 
     private final SessionService sessions;
@@ -39,7 +39,8 @@ class InternalPermitController {
     Permit permit(@PathVariable UUID id, @Valid @RequestBody PermitRequest request) {
         Session session = sessions.permitSubmission(id, request.userId(), request.permitId(),
                 request.kind() == Kind.FINAL);
-        return new Permit(request.permitId(), session.challengeVersionId(), session.stackProfile());
+        return new Permit(request.permitId(), session.challengeVersionId(), session.stackProfile(),
+                session.contestId());
     }
 
     @PostMapping("/internal/v1/sessions/{id}/submission-permits/{permitId}:release")

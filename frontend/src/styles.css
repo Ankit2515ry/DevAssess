@@ -184,3 +184,41 @@ main.wide > p, .message-page { padding: 2rem 1.5rem; }
 .numbers { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 0; }
 .numbers dt { color: var(--muted); font-size: 0.85rem; }
 .numbers dd { margin: 0; font-size: 1.4rem; }
+
+.site-header nav { display: flex; gap: 1rem; margin-right: auto; }
+.site-header nav a { color: var(--text); text-decoration: none; }
+.site-header nav a:hover { color: var(--accent); text-decoration: underline; }
+.contest-group { margin: 1.5rem 0; }
+.contest-group > h2 { font-size: 1.2rem; margin-bottom: 0.6rem; }
+.contest-group > ul:not(.challenges) { padding-left: 1.4rem; }
+.contest-clock { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.start { flex-wrap: wrap; }
+.problem-start { margin: 0.75rem 0 0; }
+.frozen { color: var(--medium); font-weight: 600; }
+.ranking { overflow-x: auto; }
+.ranking table { border-collapse: collapse; width: 100%; margin: 0.6rem 0; }
+.ranking th, .ranking td { padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; }
+.ranking th { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
+.ranking .number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ranking .name { width: 100%; overflow-wrap: anywhere; }
+.ranking .me td { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-weight: 600; }
+.ranking small { color: var(--muted); font-weight: 400; }
+
+.contest-form { display: grid; gap: 1rem; max-width: 34rem; }
+.contest-form > label { display: grid; gap: 0.25rem; }
+.contest-form input:not([type='checkbox']) { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; }
+.contest-form fieldset { border: 1px solid var(--line); border-radius: 8px; }
+.contest-form .choice { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; min-height: 2.6rem; }
+.contest-form .choice input[type='number'] { width: 6rem; }
+.contest-form > button { justify-self: start; }
+
+.bell { position: relative; }
+.bell > button { display: flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.6rem; }
+.bell .count { font-size: 0.8rem; font-weight: 700; color: var(--hard); }
+.news { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 30; width: min(24rem, 90vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem; box-shadow: 0 8px 24px rgb(0 0 0 / 25%); }
+.news ul { list-style: none; margin: 0; padding: 0; }
+.news li button { width: 100%; text-align: left; border: 0; background: none; border-radius: 6px; padding: 0.5rem; }
+.news li button:hover { background: var(--page); }
+.news li button.new { font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+.news small { display: block; color: var(--muted); font-weight: 400; }
+.news-actions { display: grid; gap: 0.6rem; justify-items: start; border-top: 1px solid var(--line); margin-top: 0.5rem; padding-top: 0.6rem; font-size: 0.9rem; }

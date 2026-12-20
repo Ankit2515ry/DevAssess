@@ -200,7 +200,7 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
         permit(id, UUID.randomUUID(), "FINAL").expectStatus().isEqualTo(409);   // too late for the button
 
         EventEnvelope<?> accepted = submissionEvent("SubmissionAccepted", id, new SubmissionAcceptedV1(
-                UUID.randomUUID(), id, user, UUID.randomUUID(), "FINAL", "AUTO_EXPIRY", Instant.now()));
+                UUID.randomUUID(), id, user, UUID.randomUUID(), "FINAL", "AUTO_EXPIRY", Instant.now(), null));
         send(Topics.SUBMISSION_EVENTS, id, accepted);
         send(Topics.SUBMISSION_EVENTS, id, accepted);
         awaitStatus(id, "COMPLETED");

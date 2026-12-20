@@ -48,6 +48,11 @@ public final class TestIdentityProvider {
 
     /** Adds another endpoint, for example /oauth2/token. */
     public static void handle(String path, HttpHandler handler) {
+        try {
+            SERVER.removeContext(path);   // another test class may have used the same path
+        } catch (IllegalArgumentException e) {
+            // it was free
+        }
         SERVER.createContext(path, handler);
     }
 

@@ -4,6 +4,7 @@ import dev.devassess.challenge.domain.CatalogFilter;
 import dev.devassess.challenge.domain.ChallengeCatalog;
 import dev.devassess.challenge.domain.ChallengeDetails;
 import dev.devassess.challenge.domain.ChallengeSummary;
+import dev.devassess.challenge.domain.CurrentVersion;
 import dev.devassess.challenge.domain.LaunchSpec;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -99,5 +100,17 @@ class JpaChallengeCatalog implements ChallengeCatalog {
     @Override
     public Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile) {
         return stacks.findLaunchSpec(slug, stackProfile);
+    }
+
+    @Override
+    public Optional<LaunchSpec> findLaunchSpec(UUID versionId, String stackProfile) {
+        return stacks.findLaunchSpec(versionId, stackProfile);
+    }
+
+    @Override
+    public Optional<CurrentVersion> findCurrentVersion(String slug) {
+        return versions.findCurrentBySlug(slug).map(v -> new CurrentVersion(v.id(), v.challenge().slug(),
+                v.challenge().title(), v.timeLimitMinutes(), stacks.findByVersionIds(List.of(v.id())).stream()
+                        .map(s -> s.stackProfile().id()).toList()));
     }
 }

@@ -29,6 +29,13 @@
     "deadlineAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "contestId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
     }
   },
   "required": [

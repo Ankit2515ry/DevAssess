@@ -30,7 +30,7 @@ class SessionEventsListener {
         if (event.type().equals("SessionExpired") && processed.firstTime(event.eventId())) {
             SessionExpiredV1 expired = reader.data(event, SessionExpiredV1.class);
             submissions.submitExpired(expired.sessionId(), expired.userId(), expired.challengeVersionId(),
-                    expired.stackProfile());
+                    expired.stackProfile(), expired.contestId());
         }
     }
 }

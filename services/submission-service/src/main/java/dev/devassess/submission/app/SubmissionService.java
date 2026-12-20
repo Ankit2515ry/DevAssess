@@ -90,7 +90,7 @@ public class SubmissionService {
         Permit permit = call("assessment-service", () ->
                 assessment.permit(sessionId, new AssessmentClient.PermitRequest(key, userId, kind.name())));
         Submission submission = create(sessionId, userId, permit.challengeVersionId(), permit.stackProfile(), kind,
-                SubmissionSource.USER, key);
+                SubmissionSource.USER, key, permit.contestId());
         if (!submissions.insert(submission, REQUEST_TIME)) {
             // The same request at the same moment, or the session has a final submission already
             return submissions.findByKey(userId, key).map(s -> repeated(s, sessionId, kind))
@@ -101,9 +101,10 @@ public class SubmissionService {
     }
 
     /** Called when a timer is over. Only writes down what to do; the reconciler does it at once. */
-    public void submitExpired(UUID sessionId, UUID userId, UUID challengeVersionId, String stackProfile) {
+    public void submitExpired(UUID sessionId, UUID userId, UUID challengeVersionId, String stackProfile,
+            UUID contestId) {
         submissions.insert(create(sessionId, userId, challengeVersionId, stackProfile, SubmissionKind.FINAL,
-                SubmissionSource.AUTO_EXPIRY, null), Duration.ZERO);
+                SubmissionSource.AUTO_EXPIRY, null, contestId), Duration.ZERO);
     }
 
     public Submission get(UUID id, UUID userId) {
@@ -163,7 +164,7 @@ public class SubmissionService {
             sendJob(job);
             outbox.add(Topics.SUBMISSION_EVENTS, s.sessionId(), "submission", s.id(), new SubmissionAcceptedV1(s.id(),
                     s.sessionId(), s.userId(), s.challengeVersionId(), s.kind().name(), s.source().name(),
-                    s.submittedAt()));
+                    s.submittedAt(), s.contestId()));
         });
         return submissions.find(s.id()).orElseThrow();
     }
@@ -194,10 +195,10 @@ public class SubmissionService {
     }
 
     private static Submission create(UUID sessionId, UUID userId, UUID versionId, String stack, SubmissionKind kind,
-            SubmissionSource source, UUID key) {
+            SubmissionSource source, UUID key, UUID contestId) {
         return new Submission(UuidV7.create(), sessionId, userId, versionId, stack, kind, source,
                 SubmissionStatus.SNAPSHOTTING, null, null, key, 1, null, null, null, List.of(), List.of(),
-                Instant.now(), null);
+                Instant.now(), null, contestId);
     }
 
     private static GradingJobRequestedV1 job(Submission s, GradingSpec spec, Snapshot archive) {

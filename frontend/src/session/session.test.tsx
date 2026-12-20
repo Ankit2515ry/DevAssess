@@ -8,7 +8,7 @@ import { App } from '../App';
 
 const saveAll = vi.fn(async () => {});
 vi.mock('../ide/Ide', () => ({
-  Ide: ({ onEnd, onSubmit, onReset, moving, workspace, countdown }: Parameters<typeof import('../ide/Ide').Ide>[0]) => (
+  Ide: ({ session, onEnd, onSubmit, onReset, moving, workspace, countdown }: Parameters<typeof import('../ide/Ide').Ide>[0]) => (
     <>
       <input aria-label="unsaved text" />
       <span>{moving ? 'is moving' : `works in ${workspace.sandboxId}`}</span>
@@ -18,7 +18,7 @@ vi.mock('../ide/Ide', () => ({
       <button type="button" onClick={onEnd}>
         the IDE
       </button>
-      <button type="button" onClick={() => onSubmit(saveAll)}>
+      <button type="button" onClick={() => onSubmit(saveAll, session.mode === 'PRACTICE' ? 'MANUAL' : 'FINAL')}>
         submit
       </button>
       {countdown?.(saveAll)}

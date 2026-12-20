@@ -10,6 +10,7 @@ function open(roles: string[]) {
   const sent: string[] = [];
   const answers: Record<string, unknown> = {
     '/api/v1/me': { id: '1', displayName: 'Asha', email: null, roles },
+    '/api/v1/me/notifications?limit=20': { items: [], unread: 0 },
     '/api/v1/admin/nodes': [
       { id: 'local', az: 'z', state: 'DOWN', capacityMb: 2048, reservedMb: 1536, usedMb: 1, lastHeartbeatAt: null },
     ],
@@ -44,6 +45,9 @@ function open(roles: string[]) {
       return new Response(null, { status: 204 });
     }
     return Response.json(answers[url] ?? {});
+  });
+  vi.stubGlobal('EventSource', class extends EventTarget {
+    close() {}
   });
   render(
     <QueryClientProvider client={createQueryClient(false)}>

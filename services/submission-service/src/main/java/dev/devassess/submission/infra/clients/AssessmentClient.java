@@ -14,7 +14,7 @@ public interface AssessmentClient {
     record PermitRequest(UUID permitId, UUID userId, String kind) {
     }
 
-    record Permit(UUID challengeVersionId, String stackProfile) {
+    record Permit(UUID challengeVersionId, String stackProfile, UUID contestId) {
     }
 
     @PostExchange("/{id}/submission-permits")

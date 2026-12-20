@@ -92,7 +92,8 @@ class EdgeGatewayIT {
         String instances = "spring.cloud.discovery.client.simple.instances.";
         int servicePort = SERVICE.getAddress().getPort();
         registry.add(instances + "challenge-service[0].uri", () -> "http://localhost:" + servicePort);
-        for (String service : List.of("assessment-service", "workspace-service", "submission-service")) {
+        for (String service : List.of("assessment-service", "workspace-service", "submission-service",
+                "leaderboard-service", "notification-service")) {
             registry.add(instances + service + "[0].uri", () -> startNamedService(service));
         }
         registry.add(instances + "identity-service[0].uri", () -> "http://localhost:" + servicePort);
@@ -223,7 +224,9 @@ class EdgeGatewayIT {
     @Test
     void sessionPathsReachTheRightService() {
         WebTestClient browser = signedIn();
-        for (String path : List.of("/api/v1/sessions", "/api/v1/sessions/1", "/api/v1/me/sessions")) {
+        for (String path : List.of("/api/v1/sessions", "/api/v1/sessions/1", "/api/v1/me/sessions",
+                "/api/v1/contests", "/api/v1/contests/cup", "/api/v1/contests/cup/registrations",
+                "/api/v1/admin/contests", "/api/v1/admin/contests/cup:cancel")) {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("assessment-service " + path);
         }
         for (String path : List.of("/api/v1/sessions/1/workspace", "/api/v1/sessions/1/tree",
@@ -239,6 +242,14 @@ class EdgeGatewayIT {
         for (String path : List.of("/api/v1/sessions/1/submissions", "/api/v1/submissions/1",
                 "/api/v1/submissions/1/events", "/api/v1/admin/grading-queue")) {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("submission-service " + path);
+        }
+        for (String path : List.of("/api/v1/contests/cup/leaderboard?page=1", "/api/v1/contests/cup/leaderboard/me")) {
+            browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("leaderboard-service " + path);
+        }
+        for (String path : List.of("/api/v1/me/notifications", "/api/v1/me/notifications/1:read",
+                "/api/v1/me/notifications:readAll", "/api/v1/me/notifications/stream",
+                "/api/v1/me/notification-preferences")) {
+            browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("notification-service " + path);
         }
     }
 

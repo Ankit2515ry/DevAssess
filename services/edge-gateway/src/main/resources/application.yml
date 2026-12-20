@@ -50,10 +50,24 @@ spring:
                 - Path=/api/v1/sessions/*/submissions,/api/v1/submissions/**
               metadata:
                 response-timeout: 90000        # submitting packs the workspace first
+            - id: leaderboard-service          # before assessment-service, which has the contests
+              uri: lb://leaderboard-service
+              predicates:
+                - Path=/api/v1/contests/*/leaderboard,/api/v1/contests/*/leaderboard/me
             - id: assessment-service
               uri: lb://assessment-service
               predicates:
-                - Path=/api/v1/sessions,/api/v1/sessions/**,/api/v1/me/sessions
+                - Path=/api/v1/sessions,/api/v1/sessions/**,/api/v1/me/sessions,/api/v1/contests,/api/v1/contests/**,/api/v1/admin/contests,/api/v1/admin/contests/**
+            - id: notification-stream          # stays open as long as the page
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/v1/me/notifications/stream
+              metadata:
+                response-timeout: -1
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/v1/me/notifications,/api/v1/me/notifications/**,/api/v1/me/notifications:readAll,/api/v1/me/notification-preferences
             - id: identity-service
               uri: lb://identity-service
               predicates:
@@ -137,5 +151,9 @@ spring:
               - uri: http://localhost:8083
             submission-service:
               - uri: http://localhost:8084
+            leaderboard-service:
+              - uri: http://localhost:8085
+            notification-service:
+              - uri: http://localhost:8088
             identity-service:
               - uri: http://localhost:9000

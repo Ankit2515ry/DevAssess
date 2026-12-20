@@ -91,7 +91,7 @@ function OneSession({ id }: { id: string }) {
           ending={end.isPending}
           onEnd={() => end.mutate()}
           submitting={submit.isPending}
-          onSubmit={(saveAll) => submit.mutate(saveAll)}
+          onSubmit={(saveAll, kind) => submit.mutate({ saveAll, kind })}
           countdown={
             session.data.deadlineAt
               ? (saveAll) =>
@@ -242,7 +242,11 @@ function NoEditor({
 }
 
 function NotActive({ session, timeIsOver }: { session: Session; timeIsOver: boolean }) {
-  const back = <Link to={`/challenges/${session.challengeSlug}`}>Back to the challenge</Link>;
+  const back = session.contestSlug ? (
+    <Link to={`/contests/${session.contestSlug}`}>Back to the contest</Link>
+  ) : (
+    <Link to={`/challenges/${session.challengeSlug}`}>Back to the challenge</Link>
+  );
   if (session.status === 'PROVISIONING') {
     return (
       <div className="message-page">

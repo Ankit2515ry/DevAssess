@@ -15,8 +15,8 @@ This is the reference sheet: every table, key, bucket, topic and endpoint, with 
 | PostgreSQL `assessment` | assessment-service | sessions, contests, problems, registrations |
 | PostgreSQL `workspace` | workspace-service | nodes, sandboxes, snapshot requests |
 | PostgreSQL `submission` | submission-service | submissions, attempts, test results |
-| PostgreSQL `leaderboard` | leaderboard-service | best scores per problem, final standings |
-| PostgreSQL `notification` | notification-service | notifications, preferences, contact read model, email log |
+| PostgreSQL `leaderboard` | leaderboard-service | submissions of contests, final standings |
+| PostgreSQL `notification` | notification-service | notifications with the state of their email, preferences, contact read model |
 | PostgreSQL `ai` | ai-assistant-service | chat memory, transcripts, usage |
 | MongoDB `activity` | activity-service | activity buckets |
 | Valkey/Redis | several, by key prefix (§4) | sessions, routes, tickets, pools, leaderboards, budgets |
@@ -195,12 +195,19 @@ CREATE TABLE contests (
     status           text NOT NULL CHECK (status IN
                      ('SCHEDULED','RUNNING','FROZEN','ENDED','FINALIZED','CANCELLED')),
     max_participants int,
+    accepted_submissions int NOT NULL DEFAULT 0,            -- leaderboard-service waits for as many results
+    closed_at        timestamptz,                           -- since then, no session is open
+    created_by       uuid NOT NULL,
+    created_at       timestamptz NOT NULL DEFAULT now(),
     CHECK (ends_at > starts_at)
 );
 
 CREATE TABLE contest_problems (
     contest_id           uuid NOT NULL REFERENCES contests(id),
-    challenge_version_id uuid NOT NULL,
+    challenge_version_id uuid NOT NULL,                     -- fixed (ADR-034)
+    challenge_slug       text NOT NULL,
+    title                text NOT NULL,
+    stacks               text[] NOT NULL,
     label                text NOT NULL,                     -- 'A', 'B', ...
     points               int  NOT NULL,
     PRIMARY KEY (contest_id, challenge_version_id)
@@ -218,6 +225,7 @@ CREATE TABLE sessions (
     user_id              uuid NOT NULL,
     mode                 text NOT NULL CHECK (mode IN ('PRACTICE','TIMED','CONTEST','ASSESSMENT')),
     contest_id           uuid REFERENCES contests(id),
+    contest_slug         text,                              -- only for the link back
     challenge_slug       text NOT NULL,                     -- only for showing lists
     challenge_version_id uuid NOT NULL,
     stack_profile        text NOT NULL,
@@ -405,16 +413,21 @@ CREATE TABLE submission_test_results (
 
 ```sql
 -- leaderboard: PostgreSQL is the source of truth; Redis is a fast, rebuildable view
-CREATE TABLE user_problem_best (
+CREATE TABLE contest_submissions (                          -- every accepted submission, not only the best
+    submission_id        uuid PRIMARY KEY,
     contest_id           uuid NOT NULL,
     user_id              uuid NOT NULL,
     challenge_version_id uuid NOT NULL,
-    best_points          numeric(7,2) NOT NULL,
-    best_submission_id   uuid NOT NULL,
-    best_at              timestamptz NOT NULL,              -- when this score was first reached
-    attempts_before_best int NOT NULL,
-    PRIMARY KEY (contest_id, user_id, challenge_version_id)
+    submitted_at         timestamptz NOT NULL,
+    state                text NOT NULL DEFAULT 'WAITING',   -- WAITING, GRADED, FAILED
+    score                numeric(6,2),
+    max_score            numeric(6,2)
 );
+CREATE TABLE contest_results (                              -- from ContestClosed
+    contest_id uuid PRIMARY KEY, expected_submissions int NOT NULL,
+    closed_at timestamptz NOT NULL DEFAULT now(), finalized_at timestamptz
+);
+-- plus copies from events: contests, contest_problems, players (names)
 CREATE TABLE final_standings (
     contest_id uuid NOT NULL, user_id uuid NOT NULL,
     rank int NOT NULL, points numeric(8,2) NOT NULL, penalty_seconds int NOT NULL,
@@ -423,9 +436,12 @@ CREATE TABLE final_standings (
 
 -- notification
 CREATE TABLE notifications (
-    id uuid PRIMARY KEY DEFAULT uuidv7(), user_id uuid NOT NULL, type text NOT NULL,
-    payload jsonb NOT NULL, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+    id uuid PRIMARY KEY, user_id uuid NOT NULL, type text NOT NULL,
+    payload jsonb NOT NULL, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+    email_state text NOT NULL,                              -- NONE, DUE, SENT, FAILED
+    email_attempts int NOT NULL DEFAULT 0, email_next_at timestamptz NOT NULL DEFAULT now()
 );
+-- plus contests and contest_registrations (with reminded_at) from events, for the reminder 15 minutes before
 CREATE INDEX notifications_user ON notifications (user_id, id DESC);
 CREATE TABLE user_contacts (                                -- read model from identity.user-events.v1
     user_id uuid PRIMARY KEY, email text, display_name text NOT NULL, updated_at timestamptz NOT NULL
@@ -520,11 +536,11 @@ score = points_x100 × 10^7 + (10^7 − 1 − penalty_seconds)
 ```
 
 - `points_x100` is the total points × 100, an integer that keeps 2 decimals.
-- `penalty_seconds` is the time from the contest start to each problem's best submission, plus 5 minutes per earlier non-improving attempt.
+- `penalty_seconds` is the time from the contest start to each problem's best submission, plus 5 minutes per earlier non-improving attempt. A problem with 0 points costs nothing.
 - The maximum is about 10^5 × 10^7 = 10^12, well below 2^53, so it is exact as a Redis double.
 - `ZREVRANGE lb:{id} 0 99 WITHSCORES` gives the top 100; `ZREVRANK` gives "my rank".
 
-If Redis is lost, `leaderboard-service` rebuilds every set from `user_problem_best`.
+If Redis is lost, `leaderboard-service` rebuilds every set from `contest_submissions`, at the latest after one minute. Until then it reads the ranking from PostgreSQL.
 
 ---
 
@@ -554,14 +570,15 @@ Cluster defaults: replication factor 3, `min.insync.replicas=2`, producers with 
 |---|---|---|---|---|---|---|
 | `challenge.events.v1` | challengeId | 6 | 30 d | challenge-service | workspace-service, grader hosts (`grader-prepull-<host>`), assessment-service | `ChallengeVersionPublished`, `ChallengeVersionRetired`, `GraderRevisionAdded`, `StackProfilePublished` |
 | `assessment.session-events.v1` | sessionId | 12 | 7 d | assessment-service | workspace, submission, activity, notification | `SessionCreated`, `SessionActivated`, `SessionExpired`, `SessionCompleted`, `SessionAbandoned`, `SessionFailed` |
-| `assessment.contest-events.v1` | contestId | 3 | 30 d | assessment-service | leaderboard, notification, workspace (pre-warm) | `ContestScheduled`, `ContestStarted`, `ContestFrozen`, `ContestEnded`, `RegistrationCreated` |
+| `assessment.contest-events.v1` | contestId | 3 | 30 d | assessment-service | leaderboard, notification, workspace (pre-warm) | `ContestScheduled`, `ContestStarted`, `ContestFrozen`, `ContestEnded`, `ContestClosed`, `ContestCancelled`, `RegistrationCreated` |
+| `leaderboard.events.v1` | contestId | 3 | 30 d | leaderboard-service | assessment | `ContestFinalized` |
 | `workspace.sandbox-events.v1` | sessionId | 12 | 7 d | workspace-service | assessment, activity | `SandboxReady`, `SandboxLost`, `SandboxRestored`, `SandboxSuspended`, `SandboxFailed`, `AutosaveCompleted` (`SandboxSuspended` and `AutosaveCompleted` come with activity-service) |
 | `grading.jobs.v1` | submissionId | 12 | 3 d | submission-service | **share group** `graders` | `GradingJobRequested` |
 | `grading.results.v1` | submissionId | 12 | 7 d | grader-worker | submission-service | `GradingStarted`, `GradingCompleted`, `GradingFailed` |
 | `submission.events.v1` | sessionId | 12 | 30 d | submission-service | assessment, leaderboard, notification, activity | `SubmissionAccepted`, `SubmissionGraded`, `SubmissionRejected`, `SubmissionFailed`, `SubmissionRegraded` |
 | `activity.events.v1` | sessionId | 24 | 3 d | activity-service (ingest API), stream-gateway, ai-assistant | activity-service (writer) | activity batches |
 | `notification.commands.v1` | userId | 6 | 3 d | any service | notification-service | `SendNotification` (a command, not an event) |
-| `identity.user-events.v1` | userId | 6 | 30 d | identity-service | notification, every service holding personal data | `UserRegistered`, `UserUpdated`, `UserDeletionRequested`, `UserDeleted` |
+| `identity.user-events.v1` | userId | 6 | 30 d | identity-service | notification, leaderboard, later every service holding personal data | `UserRegistered`, `UserUpdated` (at every later sign-in), `UserDeletionRequested`, `UserDeleted` |
 
 **Dead-letter topics** follow the pattern `<topic>.<consumer-group>.dlt`, for example `submission.events.v1.leaderboard-service.dlt`. The names are set explicitly in a `DeadLetterPublishingRecoverer` destination resolver, not left to defaults. Each consumer retries with backoff (1 s, 5 s, 25 s), then publishes to its DLT and alerts. A small admin page replays DLT records after a fix.
 
@@ -691,9 +708,9 @@ Publishing uses internal endpoints (§13).
 | GET | `/api/v1/sessions/{id}` | status, `deadlineAt`, `serverTime` |
 | POST | `/api/v1/sessions/{id}:end` | ends a practice session; the others end with their submission (`409`) |
 | GET | `/api/v1/me/sessions?cursor=` | my sessions |
-| GET | `/api/v1/contests`, `/api/v1/contests/{slug}` | contests |
-| POST | `/api/v1/contests/{slug}/registrations` | register |
-| POST | `/api/v1/admin/contests` | ADMIN |
+| GET | `/api/v1/contests`, `/api/v1/contests/{slug}` | contests; the problems only after the start (admins: always) |
+| POST | `/api/v1/contests/{slug}/registrations` | register, only before the start; twice is the same as once |
+| POST | `/api/v1/admin/contests`, `/api/v1/admin/contests/{slug}:cancel` | ADMIN; cancel only before the start |
 
 ### workspace-service
 | Method | Path | Notes |
@@ -738,8 +755,8 @@ Publishing uses internal endpoints (§13).
 | POST | `/api/v1/sessions/{id}/assistant/messages` | SSE-streamed answer; 403 if the policy is `OFF` |
 | GET | `/api/v1/sessions/{id}/assistant/messages` | transcript (owner; reviewers via review API) |
 | GET | `/api/v1/me/notifications?cursor=` | |
-| POST | `/api/v1/me/notifications/{id}:read` | |
-| GET | `/api/v1/me/notifications/stream` | SSE |
+| POST | `/api/v1/me/notifications/{id}:read`, `/api/v1/me/notifications:readAll` | |
+| GET | `/api/v1/me/notifications/stream` | SSE: `unread` with the number of unread ones; the page then loads the list |
 | GET / PUT | `/api/v1/me/notification-preferences` | |
 
 ---
@@ -843,6 +860,8 @@ data: {"status":"GRADED","score":98.0,"maxScore":100.0,"categories":{"correctnes
 | challenge-cli → challenge | `POST /internal/v1/challenges/{slug}/versions` | `challenge.publish` | register validated content: a new version, or only a new grader revision |
 | challenge-cli → challenge | `POST /internal/v1/challenge-versions/{id}:publish` | `challenge.publish` | show it in the catalog |
 | ai-assistant → workspace | `GET /internal/v1/sandboxes/by-session/{sessionId}/files/{path}`, `.../tree` | `workspace.read` | the assistant's read-only tools |
+| assessment → challenge | `GET /internal/v1/challenges/{slug}` | `challenge.read` | current version, title and stacks, when a contest is created |
+| assessment → challenge | `GET /internal/v1/challenge-versions/{id}/stacks/{stackProfile}` | `challenge.read` | like the next one, for the fixed version of a contest |
 | assessment → challenge | `GET /internal/v1/challenges/{slug}/stacks/{stackProfile}` | `challenge.read` | everything needed to start a session: version id, time limit, AI policy, image, starter files, memory |
 | node agent → workspace | `POST /internal/v1/nodes/{nodeId}/heartbeats` | mTLS on port 8483; certificate name = `nodeId` | capacity, sandboxes, activity, autosaves |
 | workspace / stream-gateway / preview-proxy → node agent | see [03 §16](03_sandbox_runtime.md) | mTLS | runtime commands |

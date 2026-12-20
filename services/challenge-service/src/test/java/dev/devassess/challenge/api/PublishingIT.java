@@ -72,6 +72,17 @@ class PublishingIT extends ServiceIntegrationTest {
         publish(second);
         assertThat(send(HttpMethod.GET, "/internal/v1/challenges/" + slug + "/stacks/java-spring-maven@1", READ,
                 null, 200).get("timeLimitMinutes").asInt()).isEqualTo(80);
+
+        // A contest asks for the current version once and keeps it
+        JsonNode current = send(HttpMethod.GET, "/internal/v1/challenges/" + slug, READ, null, 200);
+        assertThat(current.get("challengeVersionId")).isEqualTo(second.get("versionId"));
+        assertThat(current.at("/stacks/0").asString()).isEqualTo("java-spring-maven@1");
+        String pinned = "/internal/v1/challenge-versions/" + first.get("versionId").asString()
+                + "/stacks/java-spring-maven@1";
+        assertThat(send(HttpMethod.GET, pinned, READ, null, 200).get("timeLimitMinutes").asInt()).isEqualTo(70);
+        send(HttpMethod.GET, pinned, PUBLISH, null, 403);
+        send(HttpMethod.GET, "/internal/v1/challenge-versions/" + register("c", "1", 90, 200).get("versionId")
+                .asString() + "/stacks/java-spring-maven@1", READ, null, 404);   // not published yet
     }
 
     @Test

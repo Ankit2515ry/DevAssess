@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: notification-service
+  threads:
+    virtual:
+      enabled: true
+  mail:
+    properties:                    # in milliseconds; without them, a silent mail server blocks us forever
+      "[mail.smtp.connectiontimeout]": 3000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+  cloud:
+    config:
+      enabled: false               # only the "dev" profile uses the Config Server
+server:
+  port: 8088
+management:
+  health:
+    mail:
+      enabled: false               # without a mail server, the notifications on the page still work
+devassess:
+  mail-from: DevAssess <no-reply@devassess.local>
+eureka:
+  client:
+    enabled: false
+---
+# On this computer. Valkey is at localhost:6379, the default.
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://localhost:5432/notification
+    username: notification_svc
+    password: ${SERVICE_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: localhost:9092
+  mail:                            # Mailpit catches every email: http://localhost:8025
+    host: localhost
+    port: 1025
+  security:
+    oauth2:
+      resourceserver:
+        jwt:                       # tokens must come from identity-service
+          issuer-uri: http://localhost:9000
+          jwk-set-uri: http://localhost:9000/oauth2/jwks
+devassess:
+  public-url: http://localhost:5173   # for the links in emails
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

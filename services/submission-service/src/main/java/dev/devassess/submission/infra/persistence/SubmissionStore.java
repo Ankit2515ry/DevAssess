@@ -28,7 +28,8 @@ public class SubmissionStore {
     private static final String COLUMNS = """
             id, session_id, user_id, challenge_version_id, stack_profile, kind, source, status, phase,
             failure_reason, idempotency_key, current_attempt, score, max_score,
-            category_scores::text AS category_scores, ignored_files, integrity_flags, submitted_at, graded_at
+            category_scores::text AS category_scores, ignored_files, integrity_flags, submitted_at, graded_at,
+            contest_id
             """;
 
     private static final RowMapper<Submission> ROWS = rows();
@@ -46,14 +47,15 @@ public class SubmissionStore {
     public boolean insert(Submission s, Duration wait) {
         return jdbc.sql("""
                 INSERT INTO submissions (id, session_id, user_id, challenge_version_id, stack_profile, kind, source,
-                                         status, idempotency_key, next_attempt_at)
-                VALUES (:id, :session, :user, :version, :stack, :kind, :source, 'SNAPSHOTTING', :key,
+                                         status, idempotency_key, contest_id, next_attempt_at)
+                VALUES (:id, :session, :user, :version, :stack, :kind, :source, 'SNAPSHOTTING', :key, :contest,
                         now() + :wait * interval '1 second')
                 ON CONFLICT DO NOTHING
                 """).param("id", s.id()).param("session", s.sessionId()).param("user", s.userId())
                 .param("version", s.challengeVersionId()).param("stack", s.stackProfile())
                 .param("kind", s.kind().name()).param("source", s.source().name())
-                .param("key", s.idempotencyKey(), Types.OTHER).param("wait", wait.toSeconds()).update() == 1;
+                .param("key", s.idempotencyKey(), Types.OTHER).param("contest", s.contestId(), Types.OTHER)
+                .param("wait", wait.toSeconds()).update() == 1;
     }
 
     public Optional<Submission> find(UUID id) {

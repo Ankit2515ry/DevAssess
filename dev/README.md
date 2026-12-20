@@ -113,6 +113,25 @@ DEVASSESS_IDLE_LIMIT=1m dev/services.sh start workspace-service
 
 Stop and start it without the variable to get 20 minutes back.
 
+## Contests
+
+Contests need two more services, which are not part of the normal start. Start them **before** you create a contest:
+
+```bash
+dev/services.sh start contests
+```
+
+They are `leaderboard-service` (8085) and `notification-service` (8088), and need about 500 MB together. Without them, the rest of DevAssess works, and the bell next to your name is missing. `dev/services.sh stop contests` stops them.
+
+- An administrator creates a contest under **Contests > New contest**. `dev/make-admin.sh` makes you one (see "The operations page").
+- Everybody registers **before** the start. The problems appear at the start.
+- **Submit** can be used as often as you like. **Submit and finish** closes the workspace of the problem. At the end, open workspaces are submitted by themselves.
+- Emails go to Mailpit, <http://localhost:8025>, and never to a real address. Registered people get a reminder 15 minutes before the start.
+
+`dev/contest-rehearsal.sh CONTEST` fills a running contest with 30 invented people and their results. `CONTEST` is the last part of the address of its page. After the final ranking, `dev/contest-rehearsal.sh check CONTEST` calculates it again in Python and compares.
+
+`docker compose down` empties Kafka. A contest that was created while the two services were stopped is then unknown to them, so create a new one.
+
 ## The operations page
 
 Administrators see the computers, sandboxes, warm sandboxes and the grading queue under **Operations** in the menu of their name. `dev/make-admin.sh` lists the users; `dev/make-admin.sh USER_ID` makes one an administrator, and `dev/make-admin.sh USER_ID remove` takes the role away. Sign out and in again afterwards.

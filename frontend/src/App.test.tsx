@@ -27,6 +27,9 @@ function answerWith(answer: (query: URLSearchParams) => Response, me: () => Resp
     if (path === '/api/v1/me') {
       return me();
     }
+    if (path.startsWith('/api/v1/me/notifications')) {
+      return json({ code: 'SERVICE_UNAVAILABLE' }, 503, 'application/problem+json'); // it is optional
+    }
     if (path === '/logout') {
       requests.push(`${init?.method} ${path} ${new Headers(init?.headers).get('X-XSRF-TOKEN')}`);
       return new Response(null, { status: 204 });

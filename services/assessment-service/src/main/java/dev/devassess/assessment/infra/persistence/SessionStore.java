@@ -26,14 +26,17 @@ public class SessionStore {
     public void insert(Session session, UUID idempotencyKey) {
         jdbc.sql("""
                 INSERT INTO sessions (id, user_id, mode, challenge_slug, challenge_version_id, stack_profile,
-                                      status, ai_policy, time_limit_seconds, idempotency_key)
-                VALUES (:id, :userId, :mode, :slug, :versionId, :stack, 'PROVISIONING', :aiPolicy, :limit, :key)
+                                      status, ai_policy, time_limit_seconds, idempotency_key, contest_id, contest_slug)
+                VALUES (:id, :userId, :mode, :slug, :versionId, :stack, 'PROVISIONING', :aiPolicy, :limit, :key,
+                        :contestId, :contestSlug)
                 """)
                 .param("id", session.id()).param("userId", session.userId()).param("mode", session.mode().name())
                 .param("slug", session.challengeSlug()).param("versionId", session.challengeVersionId())
                 .param("stack", session.stackProfile()).param("aiPolicy", session.aiPolicy())
                 .param("limit", session.timeLimitSeconds(), java.sql.Types.INTEGER)
                 .param("key", idempotencyKey, java.sql.Types.OTHER)
+                .param("contestId", session.contestId(), java.sql.Types.OTHER)
+                .param("contestSlug", session.contestSlug(), java.sql.Types.VARCHAR)
                 .update();
     }
 
@@ -60,10 +63,12 @@ public class SessionStore {
                 .query(Session.class).list();
     }
 
+    /** The clock starts now. In a contest, its end is also the end of the session: least() ignores a null. */
     public boolean activate(UUID id) {
         return jdbc.sql("""
                 UPDATE sessions SET status = 'ACTIVE', started_at = now(), version = version + 1,
-                       deadline_at = now() + time_limit_seconds * interval '1 second'
+                       deadline_at = least(now() + time_limit_seconds * interval '1 second',
+                                           (SELECT ends_at FROM contests c WHERE c.id = contest_id))
                 WHERE id = :id AND status = 'PROVISIONING'
                 """).param("id", id).update() == 1;
     }

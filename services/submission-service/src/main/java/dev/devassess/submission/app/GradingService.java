@@ -89,7 +89,8 @@ public class GradingService {
         attempts.finished(result, expected);
         outbox.add(Topics.SUBMISSION_EVENTS, s.sessionId(), "submission", s.id(), new SubmissionGradedV1(s.id(),
                 s.sessionId(), s.userId(), s.challengeVersionId(), s.kind().name(), result.attempt(), score.total(),
-                score.max(), !result.canariesPassed().isEmpty(), Instant.now()));
+                score.max(), !result.canariesPassed().isEmpty(), Instant.now(),
+                s.contestId()));
         streams.changed(s.id());
         log.info("Submission {}: {}, {} of {}", s.id(), result.outcome(), score.total(), score.max());
     }

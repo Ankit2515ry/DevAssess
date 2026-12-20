@@ -28,4 +28,15 @@ interface ChallengeStackRepository extends JpaRepository<ChallengeStackEntity, C
               and p.status = StackProfileStatus.ACTIVE
             """)
     Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile);
+
+    /** One fixed version, even if a newer one is published or the challenge left the catalog. */
+    @Query("""
+            select new dev.devassess.challenge.domain.LaunchSpec(v.id, v.timeLimitMinutes, v.aiPolicy, p.id,
+                p.imageDigest, p.reservationMb, p.limitMb, s.starterKey, s.starterSha256,
+                p.visibleTestCommand)
+            from ChallengeStackEntity s join s.version v join s.stackProfile p
+            where v.id = :versionId and p.id = :stackProfile and p.status = StackProfileStatus.ACTIVE
+              and v.status in (VersionStatus.PUBLISHED, VersionStatus.RETIRED)
+            """)
+    Optional<LaunchSpec> findLaunchSpec(UUID versionId, String stackProfile);
 }

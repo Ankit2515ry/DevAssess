@@ -583,11 +583,13 @@ A heartbeat can also be missing because `workspace-service` itself was away. Aft
 ### 8.9 Contest leaderboard update
 
 1. `SubmissionGraded` (with `contestId`) → `leaderboard-service`.
-2. If the score improves the user's best for that problem, update PostgreSQL `user_problem_best` (source of truth). Then update the Redis sorted set `lb:{contestId}` with the composite score ([05 §4](05_data_and_apis.md)).
-3. During the freeze (the last 30 minutes), updates go to `lb:{contestId}:live` only. The public set `lb:{contestId}` is not updated, so the public view stops changing.
+2. Store the result in PostgreSQL `contest_submissions` (source of truth). Calculate the total of this user again and write it into the Redis sorted sets with the composite score ([05 §4](05_data_and_apis.md)).
+3. `lb:{contestId}:live` gets every result. The public set `lb:{contestId}` gets only submissions made before the freeze, so the public view stops changing ([ADR-034](10_decisions.md)).
 4. Browsers **poll** `GET /api/v1/contests/{slug}/leaderboard` every 10 seconds. Responses are cached for 5 seconds and carry an `ETag`.
 
-Polling a cached endpoint scales better than pushing to every browser, because 500 browsers × 1 request every 10 s is only 50 cheap requests per second. It is also simpler to operate. Pushing is kept for *personal* events: your own result, your own rank change.
+Polling a cached endpoint scales better than pushing to every browser, because 500 browsers × 1 request every 10 s is only 50 cheap requests per second. It is also simpler to operate. Pushing is kept for *personal* events: your own result, the start of your contest, your final place.
+
+**The end.** `assessment-service` ends the contest on time and publishes `ContestEnded`. The open sessions expire and submit by themselves (§8.6). When none is open any more, `ContestClosed` says how many submissions were accepted. `leaderboard-service` waits for all their results, stores `final_standings`, and publishes `ContestFinalized` and one `SendNotification` per participant.
 
 ---
 
@@ -663,6 +665,23 @@ stateDiagram-v2
 ```
 
 "Candidate code does not compile" is **not** `FAILED`. It is `GRADED` with score 0 and a visible build log. `FAILED` means *the platform* could not grade, which is our bug, not the candidate's.
+
+### 9.4 Contest (owned by `assessment-service`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> SCHEDULED
+    SCHEDULED --> RUNNING : start time
+    SCHEDULED --> CANCELLED : by an admin
+    RUNNING --> FROZEN : freeze time (optional)
+    RUNNING --> ENDED : end time
+    FROZEN --> ENDED : end time
+    ENDED --> FINALIZED : ContestFinalized from leaderboard-service
+    FINALIZED --> [*]
+    CANCELLED --> [*]
+```
+
+A job changes the status some seconds after the time. Whether somebody may register or start a session is decided by the time itself, not by the status.
 
 ---
 

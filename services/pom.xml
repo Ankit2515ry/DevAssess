@@ -23,6 +23,8 @@
         <module>assessment-service</module>
         <module>workspace-service</module>
         <module>submission-service</module>
+        <module>leaderboard-service</module>
+        <module>notification-service</module>
         <module>edge-gateway</module>
         <module>stream-gateway</module>
         <module>preview-proxy</module>

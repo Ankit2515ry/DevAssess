@@ -226,11 +226,11 @@ With a start on Monday 4 January 2027, the MVP demo falls in early March and the
 **Goal:** the features that turn a sandbox into a product.
 
 **Build:**
-- [ ] Contests, registrations, problem sets, freeze; `assessment.contest-events.v1` ([05 §6](05_data_and_apis.md)).
-- [ ] `leaderboard-service`: Redis sorted sets with the composite score, standings in PostgreSQL ([02 §8.9](02_architecture.md), [05 §4](05_data_and_apis.md)).
+- [x] Contests, registrations, problem sets, freeze; `assessment.contest-events.v1` ([05 §6](05_data_and_apis.md)).
+- [x] `leaderboard-service`: Redis sorted sets with the composite score, standings in PostgreSQL ([02 §8.9](02_architecture.md), [05 §4](05_data_and_apis.md)).
 - [ ] `activity-service`: MongoDB buckets, playback timeline, integrity signals ([05 §3](05_data_and_apis.md), [06 §12](06_security.md)).
 - [ ] `ai-assistant-service`: Spring AI with policies, workspace-only tools, budgets, transcripts ([02 §16](02_architecture.md), [06 §9](06_security.md)). Ollama locally.
-- [ ] `notification-service`: SES email and in-app notifications over SSE.
+- [x] `notification-service`: email (locally Mailpit, SES with AWS) and in-app notifications over SSE.
 - [ ] The challenge validation pipeline in Jenkins; grader revisions and re-grading ([04 §3](04_grading_engine.md), [04 §14](04_grading_engine.md)).
 - [ ] Reviewer screens: playback, diff, test details, AI transcript, signals.
 

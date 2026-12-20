@@ -6,9 +6,12 @@ import { UserMenu } from './auth/UserMenu';
 import { CatalogPage } from './catalog/CatalogPage';
 import { ChallengePage } from './catalog/ChallengePage';
 import { ErrorBox } from './components/ErrorBox';
+import { ContestPage } from './contests/ContestPage';
+import { ContestsPage } from './contests/ContestsPage';
 
 // The editor is large. The browser loads it only when a session is opened.
 const SessionPage = lazy(() => import('./session/SessionPage'));
+const NewContestPage = lazy(() => import('./contests/NewContestPage'));
 const AdminPage = lazy(() => import('./admin/AdminPage'));
 
 export function App() {
@@ -20,6 +23,12 @@ export function App() {
         <Link to="/" className="brand">
           DevAssess
         </Link>
+        {user.data && (
+          <nav aria-label="Pages">
+            <Link to="/">Challenges</Link>
+            <Link to="/contests">Contests</Link>
+          </nav>
+        )}
         {user.data && <UserMenu user={user.data} />}
       </header>
       <main className={session && user.data ? 'wide' : undefined}>
@@ -45,6 +54,18 @@ export function App() {
                 </Suspense>
               }
             />
+            <Route path="/contests" element={<ContestsPage />} />
+            <Route path="/contests/:slug" element={<ContestPage />} />
+            {isAdmin(user.data) && (
+              <Route
+                path="/admin/contests/new"
+                element={
+                  <Suspense fallback={<p role="status">Loading…</p>}>
+                    <NewContestPage />
+                  </Suspense>
+                }
+              />
+            )}
             {isAdmin(user.data) && (
               <Route
                 path="/admin"

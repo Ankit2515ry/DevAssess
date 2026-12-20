@@ -70,3 +70,9 @@
 - **Failure cases:** with nothing running, the preview says so. A request without its header gives 400. A second tab takes over, and the first one offers to take control back.
 - **What broke:** the health check of `preview-proxy` answered 404, because its own "every path" rule came first. Timed sessions had an "End session" button that the server always refused.
 - **Still open:** suspend, the operations page and the loss of a host were tested only by Claude in a separate copy.
+
+## 2026-12-20 · Batch 5A: contests, ranking and notifications
+- **Built:** contests with registration, start, freeze and end; two new services, `leaderboard-service` and `notification-service`; the pages Contests and New contest; the bell; emails to Mailpit; a script that plays 30 people and checks the final ranking.
+- **Learned:** a Valkey sorted set is like `std::set<pair<score, user>>` that also knows the place of each member. It is only a fast copy: PostgreSQL has the results, and the final ranking is calculated from there. So events may arrive twice or in another order.
+- **Failure cases:** a start in the past is refused. With the two services stopped, contests still open, only without the ranking and the bell.
+- **What broke:** notification-service needed over 30 seconds to stop, because open pages kept their connection. It now closes them itself. `dev/services.sh` could say "did not start" in the first moment of a normal start.

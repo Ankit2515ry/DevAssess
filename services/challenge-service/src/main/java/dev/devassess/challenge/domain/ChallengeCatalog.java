@@ -23,4 +23,9 @@ public interface ChallengeCatalog {
     Optional<String> findTicketKey(String slug, int version);
 
     Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile);
+
+    /** A contest keeps the version that it was created with. */
+    Optional<LaunchSpec> findLaunchSpec(UUID versionId, String stackProfile);
+
+    Optional<CurrentVersion> findCurrentVersion(String slug);
 }

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event RegistrationCreated, version 1",
+  "type": "object",
+  "properties": {
+    "contestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "registeredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "contestId",
+    "userId",
+    "registeredAt"
+  ]
+}

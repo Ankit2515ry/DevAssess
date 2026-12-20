@@ -7,6 +7,7 @@ import { Markdown } from '../components/Markdown';
 import { fetchMySessions, isOpen, startSession, type SessionMode } from '../session/api';
 import { fetchChallenge, fetchTicket, label, STACKS } from './api';
 
+const MODES = { PRACTICE: 'Practice', TIMED: 'Timed', CONTEST: 'Contest' };
 const AI_POLICIES = {
   OFF: 'no AI assistant',
   CONCEPTS: 'the AI assistant explains concepts',
@@ -34,7 +35,7 @@ export function ChallengePage() {
     queryFn: ({ signal }) => fetchMySessions(signal),
     staleTime: 0,
   });
-  const open = sessions.data?.items.find((session) => session.challengeSlug === slug && isOpen(session));
+  const open = sessions.data?.items.find((session) => session.challengeSlug === slug && session.mode !== 'CONTEST' && isOpen(session));
   const stack = chosen || challenge.data?.stacks[0]?.profile || '';
   const earlier = sessions.data?.items
     .filter((session) => session.challengeSlug === slug && session.status === 'COMPLETED')
@@ -141,7 +142,7 @@ export function ChallengePage() {
             {earlier.map((session) => (
               <li key={session.id}>
                 <Link to={`/sessions/${session.id}`}>
-                  {session.mode === 'TIMED' ? 'Timed' : 'Practice'}, {new Date(session.createdAt).toLocaleString()}
+                  {MODES[session.mode]}, {new Date(session.createdAt).toLocaleString()}
                 </Link>
               </li>
             ))}

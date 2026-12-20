@@ -65,6 +65,7 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
     }
 
     private static final UUID VERSION = UUID.fromString("01980000-0000-7000-9000-000000000001");
+    private static final UUID CONTEST = UUID.fromString("01980000-0000-7000-9000-000000000002");
     private static final String SHA = "a".repeat(64);
     private static final List<String> REQUESTS = new CopyOnWriteArrayList<>();
     /** Answer of workspace-service: 200, 422 or 503. */
@@ -117,7 +118,8 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
         if (!"Bearer service-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
             answer(exchange, 401, "{}");
         } else if (path.endsWith("/submission-permits")) {
-            answer(exchange, 200, "{\"challengeVersionId\": \"" + VERSION + "\", \"stackProfile\": \"java@1\"}");
+            answer(exchange, 200, "{\"challengeVersionId\": \"" + VERSION + "\", \"stackProfile\": \"java@1\", \"contestId\": \""
+                    + CONTEST + "\"}");
         } else if (path.endsWith(":release")) {
             answer(exchange, 204, "");
         } else if (path.endsWith("/snapshots")) {
@@ -157,6 +159,7 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
         assertThat(job.at("/commands/mode").asString()).isEqualTo("IN_PROCESS");
         assertThat(job.get("graderRevision").asInt()).isEqualTo(2);
         assertThat(event(id, "SubmissionAccepted", 0).at("/data/kind").asString()).isEqualTo("MANUAL");
+        assertThat(event(id, "SubmissionAccepted", 0).at("/data/contestId").asString()).isEqualTo(CONTEST.toString());
         assertThat(REQUESTS).anyMatch(r -> r.contains("/by-session/" + session + "/snapshots")
                 && r.contains("\"freeze\":false") && r.contains("\"strict\":true"));
 
@@ -176,13 +179,16 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
         String answer = get("/api/v1/submissions/" + id);
         JsonNode details = json.readTree(answer);
         assertThat(details.at("/submission/score").decimalValue()).isEqualByComparingTo("80");
+        assertThat(event(id, "SubmissionGraded", 0).at("/data/contestId").asString()).isEqualTo(CONTEST.toString());
         assertThat(details.at("/categories/validation/score").decimalValue()).isEqualByComparingTo("60");
         assertThat(details.at("/categories/validation/max").decimalValue()).isEqualByComparingTo("80");
+        assertThat(event(id, "SubmissionGraded", 0).at("/data/contestId").asString()).isEqualTo(CONTEST.toString());
         assertThat(details.get("tests").size()).isEqualTo(3);
         assertThat(details.get("ignoredFiles").get(0).asString()).isEqualTo("pom.xml");
         assertThat(answer).contains("Friendly name", "ATest#visible")
                 .doesNotContain("secretName", "secret-value", "anary", "logs-key");
         assertThat(event(id, "SubmissionGraded", 0).at("/data/score").decimalValue()).isEqualByComparingTo("80");
+        assertThat(event(id, "SubmissionGraded", 0).at("/data/contestId").asString()).isEqualTo(CONTEST.toString());
     }
 
     @Test
@@ -217,7 +223,7 @@ class SubmissionsIT extends ServiceIntegrationTest implements KafkaTestContainer
 
     @Test
     void theTimerSubmitsExactlyOnce() {
-        SessionExpiredV1 expired = new SessionExpiredV1(session, user, "TIMED", VERSION, "java@1", Instant.now());
+        SessionExpiredV1 expired = new SessionExpiredV1(session, user, "TIMED", VERSION, "java@1", Instant.now(), null);
         send(Topics.SESSION_EVENTS, session, "SessionExpired", session, expired);
         send(Topics.SESSION_EVENTS, session, "SessionExpired", session, expired);   // another event id
         await().atMost(Duration.ofSeconds(30)).until(() -> items().size() == 1

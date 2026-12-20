@@ -4,6 +4,7 @@ import dev.devassess.challenge.domain.CatalogFilter;
 import dev.devassess.challenge.domain.ChallengeCatalog;
 import dev.devassess.challenge.domain.ChallengeDetails;
 import dev.devassess.challenge.domain.ChallengeSummary;
+import dev.devassess.challenge.domain.CurrentVersion;
 import dev.devassess.challenge.domain.LaunchSpec;
 import dev.devassess.platform.web.ApiException;
 import java.util.List;
@@ -46,6 +47,18 @@ public class CatalogService {
         return catalog.findLaunchSpec(slug, stackProfile)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND",
                         "Challenge not found", "There is no published challenge with this slug and stack."));
+    }
+
+    public LaunchSpec launchSpec(UUID versionId, String stackProfile) {
+        return catalog.findLaunchSpec(versionId, stackProfile)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND",
+                        "Challenge not found", "There is no such version with this stack."));
+    }
+
+    public CurrentVersion currentVersion(String slug) {
+        return catalog.findCurrentVersion(slug)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND",
+                        "Challenge not found", "There is no published challenge with this slug."));
     }
 
     public ChallengeDetails get(String slug) {

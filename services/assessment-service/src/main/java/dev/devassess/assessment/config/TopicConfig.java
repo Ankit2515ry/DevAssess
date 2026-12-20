@@ -14,4 +14,15 @@ class TopicConfig {
     NewTopic sessionEvents() {
         return TopicBuilder.name(Topics.SESSION_EVENTS).partitions(12).build();
     }
+
+    @Bean
+    NewTopic contestEvents() {
+        return TopicBuilder.name(Topics.CONTEST_EVENTS).partitions(3).build();
+    }
+
+    /** Written by leaderboard-service. It may start later than this service, which listens to the topic. */
+    @Bean
+    NewTopic leaderboardEvents() {
+        return TopicBuilder.name(Topics.LEADERBOARD_EVENTS).partitions(3).build();
+    }
 }

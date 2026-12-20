@@ -297,6 +297,23 @@ Plan: 09 §4.
 ## Phase 5 · Contests, AI and review
 Plan: 09 §4.
 
+### 5A Contests: done 2026-12-20
+- **Goal:** run a contest from registration to the final ranking, and tell people about it.
+- **Design:** 02 §8.9, §9.4; 05 §2.3, §2.6, §4, §6; FR-20, FR-21, FR-25; ADR-034
+- **Build:** contests and registrations in `assessment-service`; new services `leaderboard-service` (8085) and `notification-service` (8088); the pages Contests and New contest; the bell; `dev/contest-rehearsal.sh`.
+- **Manual test:** a short contest with one own submission and 30 invented people; freeze, final ranking, recount, emails in Mailpit.
+- **Notes:** The manual test passed. The services `leaderboard-service` and `notification-service` start only with `dev/services.sh start contests`.
+
+### 5B Review
+- **Goal:** replay a session and judge it fairly.
+- **Design:** 05 §3; 06 §12; 04 §14
+- **Build:** `activity-service` with MongoDB; timeline, changes of each submission, signals such as large pastes; grade again with a new grader revision.
+
+### 5C AI tutor
+- **Goal:** a tutor next to the editor that gives hints and no solutions.
+- **Design:** 02 §16; 06 §9
+- **Build:** `ai-assistant-service` with Spring AI and Ollama; policies, budgets, transcripts for reviewers.
+
 ## Phase 6 · Hardening and launch
 Plan: 09 §4.
 
@@ -313,7 +330,6 @@ Plan: 09 §4.
 - Sign-in, still missing from design 06 §3: Google; revoking the whole chain when an old refresh token is used again (today the old token is only refused); signing keys with rotation.
 - Before running several copies of a service: keep the short sign-in session of identity-service in Valkey, and share the token renewal between gateways (`SharedTokenRenewal`).
 - Rate limits at the gateway (02 §7.3).
-- Publish `UserRegistered` events (the outbox exists since 1B).
 - Submissions: show the difference to the starter (`/submissions/{id}/diff`); grade again with a new grader revision (04 §14); the page for integrity reviews.
 - Grading: keep hidden tests on the grader for 24 hours instead of loading them for each job (04 §12); `challenge.events.v1` with images pulled before the first job; the alert after 3 failed attempts (Phase 3, with monitoring).
 - Phase 3: challenges move to a private repository with new hidden tests (ADR-027); `runsc` and 4 slots for the graders (ADR-029).
@@ -324,6 +340,7 @@ Plan: 09 §4.
 - Warm pools: calculate the target from the number of starts (03 §7), with the metrics of Phase 6.
 - Admin actions such as ending a sandbox: ask for a recent sign-in, and write an audit log (06 §3, §13).
 - The Docker tests of the node agent (`SandboxAgentIT`, `StreamIT`) are skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host. The same is true for `GradingEngineIT` and `GraderWorkerIT`.
+- Contests: hide a challenge from the catalog until its contest is over; leave a contest after registering; show the real ranking to administrators during the freeze; keep workspaces warm before the start; a mail with a link to unsubscribe (06 §10).
 - Phase 5: record terminal commands and test runs for the timeline (with `activity-service`).
 
 ## Decisions made while building
@@ -339,3 +356,4 @@ Plan: 09 §4.
 - [ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last): everything on the laptop first, AWS last
 - [ADR-032](design/10_decisions.md#adr-032--previews-through-a-tunnel-sandboxes-stay-without-a-network): previews through a tunnel, sandboxes stay without a network
 - [ADR-033](design/10_decisions.md#adr-033--a-workspace-continues-in-a-new-sandbox): a workspace continues in a new sandbox
+- [ADR-034](design/10_decisions.md#adr-034--contest-rules-and-a-ranking-that-is-always-calculated): contest rules, and a ranking that is always calculated

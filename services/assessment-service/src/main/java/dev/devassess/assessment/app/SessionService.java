@@ -1,9 +1,9 @@
 package dev.devassess.assessment.app;
 
+import dev.devassess.assessment.app.ContestService.ContestEntry;
 import dev.devassess.assessment.domain.Session;
 import dev.devassess.assessment.domain.SessionMode;
 import dev.devassess.assessment.domain.SessionStatus;
-import dev.devassess.assessment.infra.clients.ChallengeClient;
 import dev.devassess.assessment.infra.clients.ChallengeClient.LaunchSpec;
 import dev.devassess.assessment.infra.persistence.SessionStore;
 import dev.devassess.platform.events.SessionActivatedV1;
@@ -18,6 +18,7 @@ import dev.devassess.platform.web.ApiException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -27,11 +28,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClientException;
 
 /** Every change of a session and its event are stored in one transaction. */
 @Service
@@ -40,12 +38,13 @@ public class SessionService {
     private static final Logger log = LoggerFactory.getLogger(SessionService.class);
 
     private final SessionStore sessions;
-    private final ChallengeClient challenges;
+    private final ChallengeGateway challenges;
+    private final ContestService contests;
     private final Outbox outbox;
     private final TransactionOperations transaction;
     private final Duration timedLimit;
 
-    SessionService(SessionStore sessions, ChallengeClient challenges, Outbox outbox,
+    SessionService(SessionStore sessions, ChallengeGateway challenges, ContestService contests, Outbox outbox,
             TransactionOperations transaction, @Value("${devassess.timed-limit:#{null}}") Duration timedLimit) {
         this.timedLimit = timedLimit;   // only for trying out the timer on a developer's computer
         if (timedLimit != null) {
@@ -53,27 +52,34 @@ public class SessionService {
         }
         this.sessions = sessions;
         this.challenges = challenges;
+        this.contests = contests;
         this.outbox = outbox;
         this.transaction = transaction;
     }
 
-    /** @param idempotencyKey the same key always gives the same session; may be null */
+    /**
+     * @param contestId only for the mode CONTEST
+     * @param idempotencyKey the same key always gives the same session; may be null
+     */
     public Session start(UUID userId, String challengeSlug, String stackProfile, SessionMode mode,
-            UUID idempotencyKey) {
+            UUID contestId, UUID idempotencyKey) {
         Optional<Session> existing = idempotencyKey == null ? Optional.empty()
                 : sessions.findByKey(userId, idempotencyKey);
         if (existing.isPresent()) {
-            return sameRequest(existing.get(), challengeSlug, stackProfile, mode);
+            return sameRequest(existing.get(), challengeSlug, stackProfile, mode, contestId);
         }
-        if (mode != SessionMode.PRACTICE && mode != SessionMode.TIMED) {
+        if (mode == SessionMode.ASSESSMENT || (mode == SessionMode.CONTEST) != (contestId != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MODE_NOT_AVAILABLE", "Mode not available",
-                    "Only PRACTICE and TIMED sessions are possible at the moment.");
+                    "Use PRACTICE, TIMED, or CONTEST together with the id of a contest.");
         }
-        LaunchSpec spec = launchSpec(challengeSlug, stackProfile);   // before the transaction: it is slow
+        ContestEntry entry = contestId == null ? null : contests.entry(contestId, userId, challengeSlug);
+        LaunchSpec spec = entry == null ? challenges.launchSpec(challengeSlug, stackProfile)
+                : challenges.launchSpec(entry.challengeVersionId(), stackProfile);   // not in the transaction: slow
         UUID id = UuidV7.create();
         Session session = new Session(id, userId, mode, challengeSlug, spec.challengeVersionId(),
                 spec.stackProfile(), SessionStatus.PROVISIONING, null, spec.aiPolicy(), Instant.now(),
-                mode == SessionMode.TIMED ? timeLimit(spec) : null, null, null, null, 0, null);
+                mode == SessionMode.PRACTICE ? null : timeLimit(spec), null, null, null, 0, null, contestId,
+                entry == null ? null : entry.slug());
         try {
             transaction.executeWithoutResult(tx -> {
                 sessions.insert(session, idempotencyKey);
@@ -85,7 +91,7 @@ public class SessionService {
             // Perhaps the same request, at the same moment
             existing = idempotencyKey == null ? Optional.empty() : sessions.findByKey(userId, idempotencyKey);
             if (existing.isPresent()) {
-                return sameRequest(existing.get(), challengeSlug, stackProfile, mode);
+                return sameRequest(existing.get(), challengeSlug, stackProfile, mode, contestId);
             }
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_ALREADY_OPEN", "Session already open",
                     "You have an open session for this challenge. Continue or end it first.");
@@ -93,9 +99,10 @@ public class SessionService {
         return session;
     }
 
-    private static Session sameRequest(Session session, String challengeSlug, String stackProfile, SessionMode mode) {
+    private static Session sameRequest(Session session, String challengeSlug, String stackProfile, SessionMode mode,
+            UUID contestId) {
         if (session.challengeSlug().equals(challengeSlug) && session.stackProfile().equals(stackProfile)
-                && session.mode() == mode) {
+                && session.mode() == mode && Objects.equals(session.contestId(), contestId)) {
             return session;
         }
         throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "IDEMPOTENCY_KEY_REUSED", "Key used before",
@@ -107,19 +114,20 @@ public class SessionService {
     }
 
     /**
-     * Asks whether a submission is allowed now. MANUAL is for practice and changes nothing. FINAL
-     * stops the session: from now on only this permit can submit.
+     * Asks whether a submission is allowed now. MANUAL changes nothing: it is for practice, and for
+     * contests, where every submission counts. FINAL stops the session: from now on only this permit
+     * can submit.
      */
     public Session permitSubmission(UUID id, UUID userId, UUID permit, boolean isFinal) {
         Session session = get(id, userId);
-        boolean practice = session.mode() == SessionMode.PRACTICE;
-        if (practice == isFinal) {
+        if (isFinal ? session.mode() == SessionMode.PRACTICE : session.mode() == SessionMode.TIMED) {
             throw new ApiException(HttpStatus.CONFLICT, "WRONG_SUBMISSION_KIND", "Wrong kind of submission",
-                    practice ? "Practice sessions have only MANUAL submissions."
+                    isFinal ? "Practice sessions have only MANUAL submissions."
                             : "This session has only one submission, the FINAL one.");
         }
         boolean allowed = isFinal ? sessions.permitFinal(id, userId, permit)
-                : session.status() == SessionStatus.ACTIVE;
+                : session.status() == SessionStatus.ACTIVE
+                        && (session.deadlineAt() == null || Instant.now().isBefore(session.deadlineAt()));
         if (!allowed) {
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_NOT_ACTIVE", "Session is not active",
                     "The session is " + get(id, userId).status() + ", so nothing can be submitted.");
@@ -153,7 +161,7 @@ public class SessionService {
             for (Session s : sessions.expireDue(50)) {
                 log.info("The time of session {} is over", s.id());
                 publish(s.id(), new SessionExpiredV1(s.id(), s.userId(), s.mode().name(), s.challengeVersionId(),
-                        s.stackProfile(), s.deadlineAt()));
+                        s.stackProfile(), s.deadlineAt(), s.contestId()));
             }
         });
     }
@@ -230,19 +238,6 @@ public class SessionService {
 
     private void publish(UUID sessionId, Record event) {
         outbox.add(Topics.SESSION_EVENTS, sessionId, "session", sessionId, event);
-    }
-
-    private LaunchSpec launchSpec(String slug, String stackProfile) {
-        try {
-            return challenges.launchSpec(slug, stackProfile);
-        } catch (HttpClientErrorException.NotFound e) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_FOUND", "Challenge not found",
-                    "There is no published challenge with this slug and stack.");
-        } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
-            log.warn("challenge-service did not answer: {}", e.toString());
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", "Service Unavailable",
-                    "The service is not available right now. Please try again soon.");
-        }
     }
 
     private static ApiException notFound() {

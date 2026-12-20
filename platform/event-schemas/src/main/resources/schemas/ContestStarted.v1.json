@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data of the event ContestStarted, version 1",
+  "type": "object",
+  "properties": {
+    "contestId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "contestId"
+  ]
+}

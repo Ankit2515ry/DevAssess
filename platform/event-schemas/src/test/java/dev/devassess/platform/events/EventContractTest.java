@@ -116,8 +116,8 @@ class EventContractTest {
         if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
             return List.of(value("", list.getActualTypeArguments()[0]));
         }
-        if (type instanceof ParameterizedType) {
-            return Map.of("build", 12L);
+        if (type instanceof ParameterizedType map) {
+            return map.getActualTypeArguments()[1] == String.class ? Map.of("title", "text") : Map.of("build", 12L);
         }
         if (type == String.class) {
             return name.toLowerCase().endsWith("sha256") ? "a".repeat(64) : "text";

@@ -45,7 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
         properties = {"devassess.issuer=http://identity.test", "devassess.public-url=http://app.test",
                 "GATEWAY_CLIENT_SECRET=gateway-secret", "ASSESSMENT_CLIENT_SECRET=assessment-secret",
                 "SUBMISSION_CLIENT_SECRET=submission-secret", "CHALLENGE_CLI_SECRET=cli-secret",
-                "management.server.port=0"})
+                "management.server.port=0",
+                "spring.kafka.bootstrap-servers=localhost:1"})   // no Kafka: signing in must work without it
 class SignInFlowIT extends PostgresIntegrationTest {
 
     private static final String CALLBACK = "http://app.test/login/oauth2/code/rj";
@@ -111,6 +112,19 @@ class SignInFlowIT extends PostgresIntegrationTest {
         assertThat(me.statusCode()).isEqualTo(200);
         assertThat(json.readTree(me.body()).get("displayName").asString()).isEqualTo("Asha");
         assertThat(json.readTree(me.body()).get("email").asString()).isEqualTo("asha@example.test");
+    }
+
+    @Test
+    void otherServicesLearnAboutThePerson() throws Exception {
+        signIn();
+        gitHubAccount(1, "Asha K", "asha@example.test", true);
+        signIn();
+
+        assertThat(jdbc.sql("""
+                SELECT event_type || ' ' || (payload #>> '{data,displayName}') || ' ' || (payload #>> '{data,email}')
+                FROM outbox WHERE msg_key = (SELECT id::text FROM users) ORDER BY seq
+                """).query(String.class).list())
+                .containsExactly("UserRegistered Asha asha@example.test", "UserUpdated Asha K asha@example.test");
     }
 
     @Test

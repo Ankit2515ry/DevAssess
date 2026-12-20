@@ -8,7 +8,8 @@ import java.util.UUID;
  *
  * @param kind MANUAL or FINAL
  * @param source USER or AUTO_EXPIRY
+ * @param contestId null outside of contests
  */
 public record SubmissionAcceptedV1(UUID submissionId, UUID sessionId, UUID userId, UUID challengeVersionId,
-        String kind, String source, Instant submittedAt) {
+        String kind, String source, Instant submittedAt, UUID contestId) {
 }

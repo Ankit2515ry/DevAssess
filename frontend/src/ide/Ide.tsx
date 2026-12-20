@@ -10,12 +10,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { Link } from 'react-router';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { ApiError } from '../api/http';
 import { USER_KEY } from '../api/queryClient';
 import { fetchChallenge, fetchTicket } from '../catalog/api';
 import { ErrorBox } from '../components/ErrorBox';
 import { Markdown } from '../components/Markdown';
+import type { Submission } from '../results/api';
 import { Results } from '../results/Results';
 import { createStreamTicket, fetchWorkspace, type Session, type Workspace } from '../session/api';
 import { Documents } from './documents';
@@ -41,7 +43,7 @@ interface Props {
   onEnd: () => void;
   submitting: boolean;
   /** @param saveAll stores the open files, or throws */
-  onSubmit: (saveAll: () => Promise<void>) => void;
+  onSubmit: (saveAll: () => Promise<void>, kind: Submission['kind']) => void;
   /** Shows the remaining time. It gets a function that stores the open files. */
   countdown?: (saveAll: () => Promise<void>) => ReactNode;
 }
@@ -78,10 +80,11 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
   const saveAll = useCallback(() => documents.flushAll(), [documents]);
   const tests = useTests(stream, id, saveAll);
   const [submitted, setSubmitted] = useState(0);
-  const timed = session.mode === 'TIMED';
+  const practice = session.mode === 'PRACTICE';
 
-  function submit() {
-    if (timed && !window.confirm('Submit your work? This ends the session, and you cannot change anything after it.')) {
+  /** @param kind MANUAL can be repeated, FINAL ends the session */
+  function submit(kind: Submission['kind']) {
+    if (kind === 'FINAL' && !window.confirm('Submit your work? This ends the session, and you cannot change anything after it.')) {
       return;
     }
     setSubmitted((n) => n + 1);
@@ -90,7 +93,7 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
       if (documents.hasUnsaved()) {
         throw new Error('A file is not saved yet. Look at the open files, then submit again.');
       }
-    });
+    }, kind);
   }
 
   const tree = useQuery({ queryKey: treeKey, queryFn: ({ signal }) => api.tree(signal), staleTime: 0 });
@@ -177,9 +180,17 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
           </span>
         )}
         {countdown?.(saveAll)}
-        <button type="button" className="primary" disabled={submitting || ending} onClick={submit}>
-          {submitting ? 'Submitting…' : timed ? 'Submit and finish' : 'Submit'}
-        </button>
+        {session.contestSlug && <Link to={`/contests/${session.contestSlug}`}>Contest</Link>}
+        {session.mode !== 'TIMED' && (
+          <button type="button" className="primary" disabled={submitting || ending} onClick={() => submit('MANUAL')}>
+            {submitting ? 'Submitting…' : 'Submit'}
+          </button>
+        )}
+        {!practice && (
+          <button type="button" className="primary" disabled={submitting || ending} onClick={() => submit('FINAL')}>
+            {submitting && session.mode === 'TIMED' ? 'Submitting…' : 'Submit and finish'}
+          </button>
+        )}
         <button
           type="button"
           disabled={ending || submitting || moving}
@@ -191,7 +202,7 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
         >
           Start over
         </button>
-        {!timed && ( // a timed session ends with its one submission
+        {practice && ( // the others end with their final submission
           <button
             type="button"
             disabled={ending || submitting}
@@ -212,7 +223,7 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
             {workspace.movedSavedAt
               ? `Files that were not open here are from ${time(workspace.movedSavedAt)}.`
               : 'Files that were not open here are the starter files.'}
-            {timed && ' You got the lost time back.'} Programs in the terminals have to be started again.
+            {!practice && ' You got the lost time back.'} Programs in the terminals have to be started again.
           </span>
           <button type="button" onClick={() => setSeenMove(workspace.movedAt)}>
             OK
@@ -224,7 +235,7 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
           <h2>Moving your workspace</h2>
           <p>
             The computer that ran it has a problem. Your work is saved and comes back in a moment.
-            {timed && ' The clock stands still.'}
+            {!practice && ' The clock stands still.'}
           </p>
         </Cover>
       )}
