@@ -83,3 +83,10 @@
 - **Failure cases:** without the administrator role there is no "Administration" link. A second regrade with the same grader changes nothing (25 → 25), and the history keeps every result.
 - **What broke:** events could change their order, because the clock was corrected once per batch; the page now does it once. The terminal's own colour replies were recorded as commands. `dev/services.sh` said "did not start" although the service was only slow; it now waits up to 3 minutes.
 - **Still open by hand:** "Grade all again", similar code, and the new ranking after a regrade in a contest.
+
+## 2026-12-21 · Batch 5C: AI tutor, end of Phase 5
+- **Built and verified:** `ai-assistant-service` (8087) with Spring AI and local Ollama (`0.40.25`, `qwen3:4b-instruct`), `Policy` prompts, `CodeLimiter` (hard 5-line cap), read-only `WorkspaceTools` (`listFiles`, `readFile`), Tutor chat in the editor and review, `dev/ollama.sh`, and `AI_ASSISTANT_CLIENT_SECRET` added to `dev/.env`.
+- **Learned:** running a 4B model locally with `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` fits mostly on an RTX 3050 (4 GB VRAM): 2.9 GB loaded at `num_ctx: 8192` (`19% CPU / 81% GPU`), ~20 s cold load and 1–8 s warm answers (19–21 tokens/s). Prompts are soft rules; `CodeLimiter` and withholding tools in `CONCEPTS` mode are the hard ones.
+- **By hand:** `HINTS` read `TodoController.java` and pointed to line 35 (`NewTodo` / `create`); jailbreak refused in 1 s; `CONCEPTS` explained N+1 without reading files; **Stop** saved a partial answer and allowed a follow-up right after; `OFF` (`ticket-booking-race`) hid the Tutor; stopping Ollama gave a clean error without deducting a question.
+- **Watch out:** small models sometimes misspell paths from `listFiles`, guess method names if they skip `readFile`, or make small factual slips (e.g., claiming Java records generate `compareTo()`).
+- **Still open by hand:** the tutor chat inside a review page, and `CodeLimiter(5)` cutting real-model output (the model refused on its own).

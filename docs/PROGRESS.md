@@ -6,7 +6,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
-**Current phase: Phase 5 · Contests, AI and review** ([09 §4](design/09_roadmap.md)). Phase 4 is finished. Order since 2026-12-20: Phase 4, Phase 5, the local parts of 3 and 6, then AWS ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
+**Current phase: Phase 5 done; next: local parts of Phases 3 and 6** ([09 §4](design/09_roadmap.md)). Phase 4 and Phase 5 are finished. Order since 2026-12-20: Phase 4, Phase 5, the local parts of 3 and 6, then AWS ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
 
 ---
 
@@ -311,11 +311,12 @@ Plan: 09 §4.
 - **Manual test:** a recorded timed session and its replay; a changed grader published as revision 2, the same submission graded again (20 → 25), the score history, the message to the candidate, and the audit log.
 - **Notes:** The manual test passed. `activity-service` starts only with `dev/services.sh start review`. Tested only by Claude or by automated tests, not by hand: "Grade all again", similar code in a contest, and the new ranking after a regrade in a contest.
 
-### 5C AI tutor
+### 5C AI tutor: done 2026-12-21
 - **Goal:** a tutor next to the editor that gives hints and no solutions.
 - **Design:** 02 §16; 06 §9; ADR-036
-- **Build:** new service `ai-assistant-service` (8087) with Spring AI and Ollama; policies, limits, the chat next to the editor, and in the review.
-- **Status:** built and tested with a stand-in for the model. Not yet tried with the real model.
+- **Build:** new service `ai-assistant-service` (8087) with Spring AI and Ollama (`qwen3:4b-instruct`); policies, limits, `CodeLimiter`, `WorkspaceTools` (`listFiles`, `readFile`), the chat next to the editor and in the review, `dev/ollama.sh`, `dev/README.md`.
+- **Manual test:** confirmed by hand on the laptop with real Ollama `0.40.25` and `qwen3:4b-instruct` (RTX 3050 4 GB VRAM): `HINTS` read `TodoController.java` and pointed to line 35 (`NewTodo` / `create`); jailbreak refused in 1 s with no code; `CONCEPTS` gave a 3-line conceptual example without reading files; **Stop** stopped the answer cleanly and a follow-up question worked 8 s later; `OFF` (`ticket-booking-race`) hid the Tutor; stopping Ollama showed an error without spending a question.
+- **Notes:** `./mvnw verify` passed (360 tests, 0 failed, 0 skipped) and all 13 services (`dev/services.sh start` + `start tutor`) became healthy. Not yet checked by hand: the chat inside a review page (needs `ADMIN` and a timed session), and `CodeLimiter(5)` cutting real-model output (the model refused the jailbreak on its own). `ai-assistant-service` starts only with `dev/services.sh start tutor`, together with `dev/ollama.sh start`.
 
 ## Phase 6 · Hardening and launch
 Plan: 09 §4.
