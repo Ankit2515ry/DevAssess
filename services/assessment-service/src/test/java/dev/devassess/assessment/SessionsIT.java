@@ -277,6 +277,22 @@ class SessionsIT extends ServiceIntegrationTest implements KafkaTestContainer {
     }
 
     @Test
+    void theTutorGetsThePolicyOfASession() {
+        UUID id = start();
+        assertThat(get(id).get("aiPolicy").asString()).isEqualTo("HINTS");
+        asService("/internal/v1/sessions/" + id, "assessment.read").expectStatus().isOk().expectBody()
+                .jsonPath("$.userId").isEqualTo(user.toString()).jsonPath("$.mode").isEqualTo("PRACTICE")
+                .jsonPath("$.aiPolicy").isEqualTo("HINTS").jsonPath("$.recorded").isEqualTo(false);
+        asService("/internal/v1/sessions/" + id, "assessment.permits").expectStatus().isForbidden();
+        asService("/internal/v1/sessions/" + UUID.randomUUID(), "assessment.read").expectStatus().isNotFound();
+    }
+
+    private RestTestClient.ResponseSpec asService(String path, String scope) {
+        String token = TestIdentityProvider.token(UUID.randomUUID(), c -> c.claim("scope", scope));
+        return client.get().uri(path).header("Authorization", "Bearer " + token).exchange();
+    }
+
+    @Test
     void sameKeyGivesTheSameSession() {
         UUID key = UUID.randomUUID();
         List<String> ids = IntStream.range(0, 6).parallel().mapToObj(i -> startWithKey(key, "PRACTICE")

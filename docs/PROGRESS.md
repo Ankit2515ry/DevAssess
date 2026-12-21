@@ -304,17 +304,18 @@ Plan: 09 §4.
 - **Manual test:** a short contest with one own submission and 30 invented people; freeze, final ranking, recount, emails in Mailpit.
 - **Notes:** The manual test passed. The services `leaderboard-service` and `notification-service` start only with `dev/services.sh start contests`.
 
-### 5B Review
+### 5B Review: done 2026-12-20
 - **Goal:** replay a session and judge it fairly.
-- **Design:** 05 §3; 06 §12; 04 §14
-- **Design too:** 06 §11, §13; ADR-035
+- **Design:** 05 §3; 06 §11–§13; 04 §14; ADR-035
 - **Build:** new service `activity-service` (8086) with MongoDB; rules before timed sessions and contests; replay, changes of each submission, signals such as large pastes; grade again with a new grader revision; audit log.
-- **Status:** built, waiting for the manual test.
+- **Manual test:** a recorded timed session and its replay; a changed grader published as revision 2, the same submission graded again (20 → 25), the score history, the message to the candidate, and the audit log.
+- **Notes:** The manual test passed. `activity-service` starts only with `dev/services.sh start review`. Tested only by Claude or by automated tests, not by hand: "Grade all again", similar code in a contest, and the new ranking after a regrade in a contest.
 
 ### 5C AI tutor
 - **Goal:** a tutor next to the editor that gives hints and no solutions.
-- **Design:** 02 §16; 06 §9
-- **Build:** `ai-assistant-service` with Spring AI and Ollama; policies, budgets, transcripts for reviewers.
+- **Design:** 02 §16; 06 §9; ADR-036
+- **Build:** new service `ai-assistant-service` (8087) with Spring AI and Ollama; policies, limits, the chat next to the editor, and in the review.
+- **Status:** built and tested with a stand-in for the model. Not yet tried with the real model.
 
 ## Phase 6 · Hardening and launch
 Plan: 09 §4.
@@ -343,6 +344,7 @@ Plan: 09 §4.
 - Admin actions: ask for a recent sign-in (06 §3). Audit entries for role changes (`dev/make-admin.sh`), ended sandboxes, contests, published challenges and sign-ins (06 §13).
 - Validate challenges in Jenkins (04 §4).
 - Reviews: role REVIEWER (Phase 7); record files that change only in the terminal.
+- Tutor: daily cap, spending alarm and circuit breaker (02 §7.3) together with a paid model; metrics `rj_ai_*` (Phase 6).
 - The Docker tests of the node agent (`SandboxAgentIT`, `StreamIT`) are skipped in Jenkins, because Jenkins runs in a container and the test needs folders of the host. The same is true for `GradingEngineIT` and `GraderWorkerIT`.
 - Contests: hide a challenge from the catalog until its contest is over; leave a contest after registering; show the real ranking to administrators during the freeze; keep workspaces warm before the start; a mail with a link to unsubscribe (06 §10).
 
@@ -361,3 +363,4 @@ Plan: 09 §4.
 - [ADR-033](design/10_decisions.md#adr-033--a-workspace-continues-in-a-new-sandbox): a workspace continues in a new sandbox
 - [ADR-034](design/10_decisions.md#adr-034--contest-rules-and-a-ranking-that-is-always-calculated): contest rules, and a ranking that is always calculated
 - [ADR-035](design/10_decisions.md#adr-035--recordings-reviews-and-the-audit-log): recordings, reviews and the audit log
+- [ADR-036](design/10_decisions.md#adr-036--the-tutor-runs-on-a-small-local-model-with-firm-limits-around-it): the tutor runs on a small local model, with firm limits around it

@@ -98,6 +98,11 @@ class JpaChallengeCatalog implements ChallengeCatalog {
     }
 
     @Override
+    public Optional<String> findTicketKey(UUID versionId) {
+        return versions.findTicketKey(versionId);
+    }
+
+    @Override
     public Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile) {
         return stacks.findLaunchSpec(slug, stackProfile);
     }

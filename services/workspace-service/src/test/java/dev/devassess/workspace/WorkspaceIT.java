@@ -213,6 +213,29 @@ class WorkspaceIT extends ServiceIntegrationTest implements KafkaTestContainer {
                 .expectStatus().isForbidden();   // a user, not a service
     }
 
+    @Test
+    void theTutorCanReadFilesAndNothingElse() {
+        UUID session = startSession();
+        awaitReady(session);
+        String files = "/internal/v1/sandboxes/by-session/" + session;
+
+        asService(HttpMethod.GET, files + "/tree", "workspace.read").expectStatus().isOk()
+                .expectBody().jsonPath("$.entries[0].path").isEqualTo("pom.xml");
+        asService(HttpMethod.GET, files + "/file?path=src/My App.java", "workspace.read").expectStatus().isOk()
+                .expectBody(String.class).value(text -> assertThat(text).endsWith("/files/src/My App.java"));
+
+        asService(HttpMethod.GET, files + "/tree", "workspace.snapshots").expectStatus().isForbidden();
+        call(HttpMethod.GET, files + "/file?path=pom.xml").expectStatus().isForbidden();   // a user, not a service
+        asService(HttpMethod.PUT, files + "/file?path=pom.xml", "workspace.read").expectStatus().isEqualTo(405);
+        asService(HttpMethod.GET, "/internal/v1/sandboxes/by-session/" + UUID.randomUUID() + "/tree",
+                "workspace.read").expectStatus().isNotFound();
+    }
+
+    private RestTestClient.ResponseSpec asService(HttpMethod method, String path, String scope) {
+        String token = TestIdentityProvider.token(UUID.randomUUID(), c -> c.claim("scope", scope));
+        return client.method(method).uri(path).header("Authorization", "Bearer " + token).exchange();
+    }
+
     private RestTestClient.ResponseSpec snapshot(UUID session, UUID submission, String scope) {
         String token = TestIdentityProvider.token(UUID.randomUUID(), c -> c.claim("scope", scope));
         return client.post().uri("/internal/v1/sandboxes/by-session/" + session + "/snapshots")

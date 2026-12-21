@@ -22,6 +22,8 @@ public interface ChallengeCatalog {
     /** Where the text of the ticket is stored. */
     Optional<String> findTicketKey(String slug, int version);
 
+    Optional<String> findTicketKey(UUID versionId);
+
     Optional<LaunchSpec> findLaunchSpec(String slug, String stackProfile);
 
     /** A contest keeps the version that it was created with. */

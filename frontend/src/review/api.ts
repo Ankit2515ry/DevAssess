@@ -27,7 +27,7 @@ export interface SessionResult {
 }
 
 /** What the editor reported, and what the server saw in the terminals. */
-export type ReplayEvent = Omit<ActivityEvent, 'type'> & { type: ActivityEvent['type'] | 'TERMINAL' | 'TESTS' };
+export type ReplayEvent = Omit<ActivityEvent, 'type'> & { type: ActivityEvent['type'] | 'TERMINAL' | 'TESTS' | 'AI_EXCHANGE' };
 
 export interface Signal {
   type: 'LARGE_PASTE' | 'SUDDEN_TEXT' | 'CHANGED_OUTSIDE' | 'AWAY' | 'GAP';

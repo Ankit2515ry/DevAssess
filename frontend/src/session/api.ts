@@ -27,6 +27,8 @@ export interface Session {
   contestSlug: string | null;
   /** The person agreed that the work is recorded for a review. Never in practice. */
   recorded: boolean;
+  /** How much the tutor may help, as the challenge says. */
+  aiPolicy: 'OFF' | 'CONCEPTS' | 'HINTS' | 'FULL';
   serverTime: string;
 }
 

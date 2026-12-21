@@ -5,6 +5,7 @@
 #   dev/services.sh status
 #   dev/services.sh start contests     rankings and notifications; needed only for contests
 #   dev/services.sh start review       recordings of timed sessions and contests, for reviews
+#   dev/services.sh start tutor        the AI tutor; it also needs dev/ollama.sh start
 #   dev/services.sh start second-node  a second computer for sandboxes, simulated on this one
 #   dev/services.sh secrets            adds missing random passwords to dev/.env (start does it too)
 # With PROFILE=local in front, it runs without Eureka and the Config Server.
@@ -13,12 +14,12 @@ cd "$(dirname "$0")/.."
 
 PROFILE=${PROFILE:-dev}
 RUN=dev/.run                         # process ids, logs and the running JARs, ignored by Git
-declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072 [leaderboard-service]=8085 [notification-service]=8088 [activity-service]=8086)
-declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073 [leaderboard-service]=8085 [notification-service]=8088 [activity-service]=8086)
+declare -A PORT=([discovery-server]=8761 [config-server]=8888 [identity-service]=9000 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7070 [grader-worker]=8092 [stream-gateway]=8090 [preview-proxy]=8091 [edge-gateway]=8080 [second-node]=7072 [leaderboard-service]=8085 [notification-service]=8088 [activity-service]=8086 [ai-assistant-service]=8087)
+declare -A HEALTH=([discovery-server]=8761 [config-server]=8888 [identity-service]=9001 [challenge-service]=8081 [assessment-service]=8082 [workspace-service]=8083 [submission-service]=8084 [sandbox-node-agent]=7071 [grader-worker]=8092 [stream-gateway]=9190 [preview-proxy]=9191 [edge-gateway]=9080 [second-node]=7073 [leaderboard-service]=8085 [notification-service]=8088 [activity-service]=8086 [ai-assistant-service]=8087)
 BASE=(discovery-server config-server)
 APPS=(identity-service challenge-service assessment-service workspace-service submission-service sandbox-node-agent grader-worker stream-gateway preview-proxy edge-gateway)
-OPTIONAL=(second-node leaderboard-service notification-service activity-service)   # they start only when asked for
-declare -A GROUP=([contests]="leaderboard-service notification-service" [review]="activity-service")
+OPTIONAL=(second-node leaderboard-service notification-service activity-service ai-assistant-service)   # they start only when asked for
+declare -A GROUP=([contests]="leaderboard-service notification-service" [review]="activity-service" [tutor]="ai-assistant-service")
 ORDER=("${BASE[@]}" "${APPS[@]}")
 [ "$PROFILE" = local ] && ORDER=("${APPS[@]}")
 mkdir -p "$RUN"
@@ -42,7 +43,7 @@ add_secrets() {
   local name
   [ -f dev/.env ] || { echo "dev/.env is missing. See dev/README.md"; return 1; }
   [ -z "$(tail -c1 dev/.env)" ] || echo >> dev/.env
-  for name in GATEWAY_CLIENT_SECRET ASSESSMENT_CLIENT_SECRET SUBMISSION_CLIENT_SECRET CHALLENGE_CLI_SECRET AGENT_SECRET; do
+  for name in GATEWAY_CLIENT_SECRET ASSESSMENT_CLIENT_SECRET SUBMISSION_CLIENT_SECRET CHALLENGE_CLI_SECRET AI_ASSISTANT_CLIENT_SECRET AGENT_SECRET; do
     if ! grep -q "^$name=" dev/.env; then
       echo "$name=$(openssl rand -hex 24)" >> dev/.env && echo "Added $name to dev/.env"
     fi

@@ -98,6 +98,18 @@ public class WorkspaceService {
         return tickets.create(sandbox, url(sandbox));
     }
 
+    /** For ai-assistant-service, which has already checked the owner. */
+    public AgentClient.Tree tree(UUID sessionId) {
+        Sandbox sandbox = ready(sandboxes.findBySession(sessionId).orElseThrow(WorkspaceService::notFound));
+        return agent.tree(url(sandbox), sandbox.id());
+    }
+
+    /** The same for one file. */
+    public byte[] read(UUID sessionId, String path) {
+        Sandbox sandbox = ready(sandboxes.findBySession(sessionId).orElseThrow(WorkspaceService::notFound));
+        return agent.read(url(sandbox), sandbox.id(), path).getBody();
+    }
+
     /** For submission-service, which has already checked the owner. Can be repeated. */
     public AgentClient.Snapshot snapshot(UUID sessionId, UUID requestId, boolean freeze, boolean strict) {
         Sandbox sandbox = ready(sandboxes.findBySession(sessionId).orElseThrow(WorkspaceService::notFound));

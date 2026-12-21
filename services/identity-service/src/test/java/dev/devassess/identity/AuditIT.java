@@ -25,7 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {"GATEWAY_CLIENT_SECRET=a", "ASSESSMENT_CLIENT_SECRET=b", "SUBMISSION_CLIENT_SECRET=c",
-        "CHALLENGE_CLI_SECRET=d", "devassess.issuer=http://localhost:9000", "devassess.public-url=http://app.test"})
+        "CHALLENGE_CLI_SECRET=d", "AI_ASSISTANT_CLIENT_SECRET=e", "devassess.issuer=http://localhost:9000", "devassess.public-url=http://app.test"})
 class AuditIT extends PostgresIntegrationTest implements KafkaTestContainer {
 
     @Autowired

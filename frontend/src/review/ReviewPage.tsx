@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorBox } from '../components/ErrorBox';
+import { fetchChat } from '../tutor/api';
+import { Messages } from '../tutor/Messages';
 import { AdminNav } from './AdminNav';
 import { fetchOverviews, fetchSession, fetchSignals, fetchTimeline, type Overview, type Signal } from './api';
 import { Player } from './Player';
@@ -34,6 +36,12 @@ function Review({ id }: { id: string }) {
     staleTime: 0,
     refetchInterval: ({ state }) =>
       state.data?.some(({ submission }) => ['QUEUED', 'RUNNING', 'SNAPSHOTTING'].includes(submission.status)) ? 2000 : false,
+  });
+  const chat = useQuery({
+    queryKey: ['tutor-chat', id],
+    queryFn: ({ signal }) => fetchChat(id, signal),
+    staleTime: Infinity, // also written to the audit log
+    gcTime: 0,
   });
   const data = session.data?.session;
   const start = data ? Date.parse(data.startedAt ?? data.createdAt) : 0;
@@ -99,6 +107,20 @@ function Review({ id }: { id: string }) {
             Load the newest events
           </button>
         )}
+      </section>
+
+      <section aria-label="Tutor">
+        <h2>Chat with the tutor</h2>
+        {chat.isError && (
+          <ErrorBox
+            title="The chat is not available. The service for the tutor may not be running"
+            error={chat.error}
+            busy={chat.isFetching}
+            onRetry={() => chat.refetch()}
+          />
+        )}
+        {chat.data?.length === 0 && <p>No questions to the tutor.</p>}
+        {chat.data && chat.data.length > 0 && <Messages messages={chat.data} person={session.data?.userName ?? 'Candidate'} />}
       </section>
 
       <section aria-label="Submissions">

@@ -10,7 +10,8 @@
     "source": {
       "enum": [
         "EDITOR",
-        "STREAM"
+        "STREAM",
+        "TUTOR"
       ]
     },
     "events": {
@@ -31,7 +32,8 @@
               "VISIBLE",
               "GAP",
               "TERMINAL",
-              "TESTS"
+              "TESTS",
+              "AI_EXCHANGE"
             ]
           },
           "path": {

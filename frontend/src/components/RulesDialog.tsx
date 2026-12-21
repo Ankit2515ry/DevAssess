@@ -23,7 +23,8 @@ export function RulesDialog({ title, children, accept, onAccept, onCancel }: Pro
         <li>the files that you open in the editor, and each change in them,</li>
         <li>which changes you pasted,</li>
         <li>when you leave this page and when you come back,</li>
-        <li>the commands that you type in the terminals, the test runs, and what you submit.</li>
+        <li>the commands that you type in the terminals, the test runs, and what you submit,</li>
+        <li>your chat with the AI tutor, if the challenge has one.</li>
       </ul>
       <p>
         Do not type real passwords in a terminal: they could be recorded too. Nothing outside of this page is recorded.

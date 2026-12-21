@@ -20,6 +20,7 @@ import { Markdown } from '../components/Markdown';
 import type { Submission } from '../results/api';
 import { Results } from '../results/Results';
 import { createStreamTicket, fetchWorkspace, type Session, type Workspace } from '../session/api';
+import { TutorPanel } from '../tutor/TutorPanel';
 import { Documents } from './documents';
 import { fileApi, matches, type FileApi } from './files';
 import { FileTree } from './FileTree';
@@ -189,7 +190,17 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
     void documents.open(path);
   }
 
-  const columns = useDefaultLayout({ id: 'ide-columns', storage: localStorage });
+  const hasTutor = session.aiPolicy !== 'OFF';
+  const [tutorOpen, setTutorOpen] = useState(() => hasTutor && localStorage.getItem('tutor-open') === 'true');
+  function toggleTutor() {
+    localStorage.setItem('tutor-open', String(!tutorOpen));
+    setTutorOpen(!tutorOpen);
+  }
+  const columns = useDefaultLayout({
+    id: 'ide-columns',
+    panelIds: ['ticket', 'files', 'editor', ...(tutorOpen ? ['tutor'] : [])], // each combination has its own sizes
+    storage: localStorage,
+  });
   const rows = useDefaultLayout({ id: 'ide-rows', storage: localStorage });
 
   return (
@@ -211,6 +222,11 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
           </span>
         )}
         {countdown?.(saveAll)}
+        {hasTutor && (
+          <button type="button" aria-pressed={tutorOpen} onClick={toggleTutor}>
+            Tutor
+          </button>
+        )}
         {session.contestSlug && <Link to={`/contests/${session.contestSlug}`}>Contest</Link>}
         {session.mode !== 'TIMED' && (
           <button type="button" className="primary" disabled={submitting || ending} onClick={() => submit('MANUAL')}>
@@ -333,6 +349,14 @@ export function Ide({ session, workspace, moving, onReset, ending, onEnd, submit
                 />
               </Suspense>
             </Panel>
+            {tutorOpen && (
+              <>
+                <Separator className="separator" />
+                <Panel id="tutor" defaultSize="25%" minSize="15%">
+                  <TutorPanel sessionId={id} saveAll={saveAll} />
+                </Panel>
+              </>
+            )}
           </Group>
         </Panel>
         <Separator className="separator" />

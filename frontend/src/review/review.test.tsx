@@ -72,7 +72,21 @@ const reviewAnswers = {
   'GET /api/v1/review/sessions/s1/timeline?cursor=5.0': { events: events.slice(2), next: null },
   'GET /api/v1/review/sessions/s1/integrity': [{ type: 'LARGE_PASTE', at: at(60), path: 'src/A.java', amount: 600 }],
   'GET /api/v1/review/sessions/s1/submissions': [submission()],
+  'GET /api/v1/review/sessions/s1/assistant/messages': [
+    { id: 'm1', role: 'USER', content: 'What is wrong?', createdAt: at(30) },
+    { id: 'm2', role: 'TOOL', content: 'src/A.java', createdAt: at(31) },
+    { id: 'm3', role: 'ASSISTANT', content: 'What happens with an empty title?', createdAt: at(32) },
+  ],
 };
+
+test('shows the chat with the tutor', async () => {
+  open('/admin/reviews/s1', reviewAnswers);
+  const chat = await screen.findByRole('region', { name: 'Tutor' });
+  expect(await within(chat).findByText('What is wrong?')).toBeVisible();
+  expect(chat).toHaveTextContent('Asha');
+  expect(chat).toHaveTextContent('The tutor read src/A.java');
+  expect(describeEvent({ at: at(30), type: 'AI_EXCHANGE', text: 'What is wrong?' })).toBe('Asked the tutor: What is wrong?');
+});
 
 test('the replay shows the code at every moment', async () => {
   open('/admin/reviews/s1', reviewAnswers);

@@ -76,3 +76,10 @@
 - **Learned:** a Valkey sorted set is like `std::set<pair<score, user>>` that also knows the place of each member. It is only a fast copy: PostgreSQL has the results, and the final ranking is calculated from there. So events may arrive twice or in another order.
 - **Failure cases:** a start in the past is refused. With the two services stopped, contests still open, only without the ranking and the bell.
 - **What broke:** notification-service needed over 30 seconds to stop, because open pages kept their connection. It now closes them itself. `dev/services.sh` could say "did not start" in the first moment of a normal start.
+
+## 2026-12-20 · Batch 5B: review, replay and grading again
+- **Built:** new service `activity-service` with MongoDB; recording of timed sessions and contests, with the rules shown first; replay; the changes of each submission; signals such as large pastes; grading again with a corrected grader; the audit log.
+- **Learned:** the bucket pattern keeps one document per session and minute, so a replay reads a few documents and not thousands. A replay is the first text of a file plus every change after it, in order. The audit entry is saved before the answer is sent, so nobody can look without a trace.
+- **Failure cases:** without the administrator role there is no "Administration" link. A second regrade with the same grader changes nothing (25 → 25), and the history keeps every result.
+- **What broke:** events could change their order, because the clock was corrected once per batch; the page now does it once. The terminal's own colour replies were recorded as commands. `dev/services.sh` said "did not start" although the service was only slow; it now waits up to 3 minutes.
+- **Still open by hand:** "Grade all again", similar code, and the new ranking after a regrade in a contest.

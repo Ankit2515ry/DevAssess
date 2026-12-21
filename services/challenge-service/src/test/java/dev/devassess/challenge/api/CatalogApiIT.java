@@ -130,6 +130,12 @@ class CatalogApiIT extends ServiceIntegrationTest {
                 .expectHeader().contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8"))
                 .expectBody(byte[].class).value(b -> assertThat(new String(b, StandardCharsets.UTF_8))
                         .isEqualTo("# Tïcket"));
+        UUID version = UUID.fromString(json.readTree(
+                internal("/internal/v1/challenges/todo-api-validation/stacks/java-spring-maven@1", "challenge.read")
+                        .expectBody(String.class).returnResult().getResponseBody()).get("challengeVersionId").asString());
+        String internalPath = "/internal/v1/challenge-versions/" + version + "/ticket";
+        internal(internalPath, "challenge.read").expectStatus().isOk().expectBody().jsonPath("$.text").isNotEmpty();
+        internal(internalPath, "workspace.read").expectStatus().isForbidden();
         assertThat(get(PATH + "/url-shortener/versions/1/ticket", 404).get("code").asString())
                 .isEqualTo("TICKET_NOT_FOUND");
         for (String hidden : List.of("/todo-api-validation/versions/2", "/draft-search-api/versions/1")) {

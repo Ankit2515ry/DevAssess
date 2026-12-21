@@ -65,7 +65,7 @@ The one rule behind everything: **the candidate's workspace and the grading envi
 | `submission-service` | 8084 | 2 | submit API, the grading saga, scores, results |
 | `leaderboard-service` | 8085 | 5 | live rankings (Valkey), final standings (PostgreSQL) |
 | `activity-service` | 8086 | 5 | activity events (MongoDB), playback, integrity signals |
-| `ai-assistant-service` | 8087 | 5 | the scoped AI tutor (Spring AI, Claude), budgets, transcripts |
+| `ai-assistant-service` | 8087 | 5 | the scoped AI tutor (Spring AI; Ollama locally, Claude later), limits, transcripts |
 | `notification-service` | 8088 | 5 | email (SES) and in-app notifications |
 | `stream-gateway` | 8090 | 1 | WebSockets for terminals, file events and test output |
 | `preview-proxy` | 8091 | 4 | live previews on a separate domain |

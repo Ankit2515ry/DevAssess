@@ -262,3 +262,17 @@ main.roomy { max-width: 80rem; }
 .submission-review pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 24rem; overflow: auto; }
 .changes.in-page { position: relative; inset: auto; height: 28rem; border: 1px solid var(--line); border-radius: 6px; }
 @media (max-width: 60rem) { .player-body { flex-direction: column; height: 44rem; } .events { flex: 0 0 14rem; border-left: 0; border-top: 1px solid var(--line); } }
+
+/* The tutor */
+.hud button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.tutor { height: 100%; display: flex; flex-direction: column; background: var(--panel); font-size: 0.9rem; }
+.chat-body { flex: 1; min-height: 0; overflow: auto; padding: 0.75rem; }
+.chat { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+.chat li { min-width: 0; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; }
+.chat .question { background: var(--page); margin-left: 1.5rem; }
+.chat .read { border: 0; padding: 0 0.7rem; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.chat small { color: var(--muted); }
+.chat .asked { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tutor form { padding: 0.6rem 0.75rem; border-top: 1px solid var(--line); }
+.tutor textarea { display: block; box-sizing: border-box; width: 100%; resize: vertical; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.5rem; }
+.tutor .toolbar { display: flex; justify-content: space-between; align-items: center; margin-top: 0.4rem; color: var(--muted); }

@@ -93,7 +93,7 @@ class EdgeGatewayIT {
         int servicePort = SERVICE.getAddress().getPort();
         registry.add(instances + "challenge-service[0].uri", () -> "http://localhost:" + servicePort);
         for (String service : List.of("assessment-service", "workspace-service", "submission-service",
-                "leaderboard-service", "notification-service", "activity-service")) {
+                "leaderboard-service", "notification-service", "activity-service", "ai-assistant-service")) {
             registry.add(instances + service + "[0].uri", () -> startNamedService(service));
         }
         registry.add(instances + "identity-service[0].uri", () -> "http://localhost:" + servicePort);
@@ -257,6 +257,10 @@ class EdgeGatewayIT {
         for (String path : List.of("/api/v1/sessions/1/activity:batch", "/api/v1/review/sessions?contest=cup",
                 "/api/v1/review/sessions/1", "/api/v1/review/sessions/1/timeline", "/api/v1/review/sessions/1/integrity")) {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("activity-service " + path);
+        }
+        for (String path : List.of("/api/v1/sessions/1/assistant/messages",
+                "/api/v1/review/sessions/1/assistant/messages")) {
+            browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("ai-assistant-service " + path);
         }
         browser.get().uri("/api/v1/admin/audit").exchange().expectBody(String.class).isEqualTo("/api/v1/admin/audit");
     }

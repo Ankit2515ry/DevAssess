@@ -1,0 +1,113 @@
+spring:
+  application:
+    name: ai-assistant-service
+  threads:
+    virtual:
+      enabled: true
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: qwen3:4b-instruct      # change it here; it must be able to use tools
+        think: false
+        temperature: 0.3              # low: the tutor should be exact, not creative
+        num-ctx: 8192                 # tokens for everything together; more needs more graphics memory
+        num-predict: 800              # tokens of one answer
+        keep-alive: 10m               # then Ollama frees the graphics memory
+    tools:
+      limits:
+        max-total-tool-calls: 8
+        on-limit-exceeded: return-error-response   # the model then answers with what it knows
+  http:
+    serviceclient:
+      assessment-service:             # its address comes from Eureka
+        connect-timeout: 1s
+        read-timeout: 3s
+      challenge-service:
+        connect-timeout: 1s
+        read-timeout: 3s
+      workspace-service:
+        connect-timeout: 1s
+        read-timeout: 5s
+  security:
+    oauth2:
+      client:                         # this service signs in as itself to call other services
+        registration:
+          rj-internal:
+            provider: rj
+            client-id: ai-assistant-service
+            client-secret: ${AI_ASSISTANT_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: assessment.read,challenge.read,workspace.read
+        provider:
+          rj:
+            token-uri: ${devassess.issuer}/oauth2/token
+  cloud:
+    config:
+      enabled: false                  # only the "dev" profile uses the Config Server
+server:
+  port: 8087
+devassess:
+  tutor:
+    questions-per-session: 30
+    questions-per-minute: 10
+    silence: 90s
+    answer: 3m
+eureka:
+  client:
+    enabled: false
+---
+# On this computer
+spring:
+  config:
+    activate:
+      on-profile: "dev | local"
+    import: "optional:file:./dev/.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ai
+    username: ai_svc
+    password: ${SERVICE_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: localhost:9092
+  security:
+    oauth2:
+      resourceserver:
+        jwt:                          # tokens must come from identity-service
+          issuer-uri: http://localhost:9000
+          jwk-set-uri: http://localhost:9000/oauth2/jwks
+devassess:
+  issuer: http://localhost:9000
+---
+# Without Eureka: a fixed address
+spring:
+  config:
+    activate:
+      on-profile: local
+  cloud:
+    discovery:
+      client:
+        simple:
+          instances:
+            challenge-service:
+              - uri: http://localhost:8081
+            assessment-service:
+              - uri: http://localhost:8082
+            workspace-service:
+              - uri: http://localhost:8083
+---
+# With Eureka and the Config Server on this computer
+spring:
+  config:
+    activate:
+      on-profile: dev
+    import: "configserver:http://localhost:8888"
+  cloud:
+    config:
+      enabled: true
+eureka:
+  client:
+    enabled: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    hostname: localhost

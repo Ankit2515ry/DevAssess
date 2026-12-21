@@ -21,4 +21,7 @@ interface ChallengeVersionRepository extends JpaRepository<ChallengeVersionEntit
               and c.status = ChallengeStatus.PUBLISHED and v.status = VersionStatus.PUBLISHED
             """)
     Optional<String> findTicketKey(String slug, int version);
+
+    @Query("select v.ticketKey from ChallengeVersionEntity v where v.id = :id")
+    Optional<String> findTicketKey(UUID id);
 }

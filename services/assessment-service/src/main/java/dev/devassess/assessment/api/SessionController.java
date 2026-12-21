@@ -43,12 +43,14 @@ class SessionController {
      */
     record SessionResponse(UUID id, SessionStatus status, String failureReason, SessionMode mode,
             String challengeSlug, String stackProfile, Instant createdAt, Instant startedAt, Instant deadlineAt,
-            Instant endedAt, int timeCreditSeconds, boolean clockStopped, String contestSlug, boolean recorded, Instant serverTime) {
+            Instant endedAt, int timeCreditSeconds, boolean clockStopped, String contestSlug, boolean recorded,
+            String aiPolicy, Instant serverTime) {
 
         static SessionResponse of(Session s) {
             return new SessionResponse(s.id(), s.status(), s.failureReason(), s.mode(), s.challengeSlug(),
                     s.stackProfile(), s.createdAt(), s.startedAt(), s.deadlineAt(), s.endedAt(),
-                    s.timeCreditSeconds(), s.sandboxLostAt() != null, s.contestSlug(), s.recorded(), Instant.now());
+                    s.timeCreditSeconds(), s.sandboxLostAt() != null, s.contestSlug(), s.recorded(),
+                    s.aiPolicy(), Instant.now());
         }
     }
 

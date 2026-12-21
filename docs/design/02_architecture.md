@@ -86,7 +86,7 @@ The **node agent** (`sandbox-node-agent`) is the bridge. It is trusted control-p
 | `submission-service` | 8084 | Submit API, the submission saga, grading jobs, scoring, results, per-submission progress stream (SSE) | submissions, test results | Spring MVC + JPA + Kafka | 2 |
 | `leaderboard-service` | 8085 | Live contest rankings, freeze, final standings | rankings (Redis), standings (PostgreSQL) | Spring MVC + Redis | 5 |
 | `activity-service` | 8086 | Ingest editor, terminal and test-run activity; timeline playback; integrity signals | activity events (MongoDB) | Spring MVC + MongoDB + Kafka | 5 |
-| `ai-assistant-service` | 8087 | Scoped AI tutor: per-challenge policy, workspace-only tools, budgets, transcripts | chat memory, usage | Spring AI (Anthropic) | 5 |
+| `ai-assistant-service` | 8087 | Scoped AI tutor: per-challenge policy, workspace-only tools, budgets, transcripts | chats, usage | Spring AI (Ollama; Claude later, [ADR-036](10_decisions.md)) | 5 |
 | `notification-service` | 8088 | Email (SES) and in-app notifications, user notification stream (SSE) | notifications, preferences | Spring MVC + Kafka | 5 |
 | `stream-gateway` | 8090 | WebSocket endpoint for terminals, file-change events and test output. Proxies to node agents | none (connection state only) | Spring WebFlux | 1 |
 | `preview-proxy` | 8091 | Serves live previews on capability subdomains of a separate domain | none | Spring WebFlux | 4 |
@@ -904,19 +904,24 @@ Rules:
 
 ## 16. The AI tutor (`ai-assistant-service`)
 
+Locally, the tutor uses a small model in Ollama, and some rules of the policies are enforced by code ([ADR-036](10_decisions.md)). The Claude API stays the plan for production.
+
 ### 16.1 Request flow
 
 1. `POST /api/v1/sessions/{id}/assistant/messages {text}` → gateway → `ai-assistant-service`.
-2. Checks: the caller owns the session; the session's AI policy is not `OFF` (policy cached per session from `assessment-service`); budgets in Redis are not exhausted.
+2. Checks: the caller owns the session; the session is active and its AI policy is not `OFF` (asked from `assessment-service`); questions are left (counted in PostgreSQL).
 3. The prompt is built from:
    - a **fixed** system prompt for the policy (byte-identical on every request, so prompt caching can reuse it);
-   - the last 10 messages from chat memory;
+   - the ticket, for `HINTS` and `FULL`;
+   - the last 10 messages from `ai_messages`;
    - the question.
 4. The model may call two **read-only** tools, `listFiles` and `readFile`. They call `workspace-service` internal APIs scoped to this session only.
-5. The answer streams back to the browser over SSE.
+5. The answer streams back to the browser over SSE: the events `reading` (a file), `text` and `done` (`failed`, `left`).
 6. Recorded afterwards: the transcript (`ai_messages`), token usage (`ai_usage`), budget counters, and an `AI_EXCHANGE` activity event for the timeline.
 
 ### 16.2 Code sketch (Spring AI 2.1.1, as tested in part 24)
+
+The real code is in `TutorService` and `WorkspaceTools`. It builds the memory from `ai_messages` instead of `ChatMemory`.
 
 ```java
 @Service
@@ -976,7 +981,7 @@ For budgets you need token counts. Use `.stream().chatResponse()` instead of `.c
 | `HINTS` | ask guiding questions, point to the area of the problem, short snippets (≤ 5 lines) | practice, contests |
 | `FULL` | anything | practice only |
 
-The policy lives in the system prompt, so it is a *soft* control. The hard controls are the transcripts and per-mode limits ([06 §9](06_security.md)).
+The wording lives in the system prompt, so it is a *soft* control. The hard controls: no task and no files for `CONCEPTS`, code cut after 5 lines for `CONCEPTS` and `HINTS`, per-mode limits, and the transcripts ([06 §9](06_security.md)).
 
 ### 16.4 Model, cost and budgets
 
@@ -999,7 +1004,8 @@ Switching models is a one-line configuration change. Whether a cheaper model tea
 | Limit | Value |
 |---|---|
 | Messages per session | 30 |
-| Per-user daily spend | $2 |
+| Messages per minute and person | 10 |
+| Per-user daily spend (with a paid model) | $2 |
 | Monthly platform alarm | $100 while learning |
 
-When a budget runs out, the drawer says so; the IDE keeps working. Locally, use Ollama with a Spring profile (`spring-ai-starter-model-ollama`, part 25), so development costs nothing.
+When a budget runs out, the drawer says so; the IDE keeps working. Locally, Ollama answers (`spring-ai-starter-model-ollama`, part 25), so development costs nothing.

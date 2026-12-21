@@ -181,6 +181,11 @@ public class SessionService {
         }
     }
 
+    /** For other services, which check the owner themselves. */
+    public Session get(UUID id) {
+        return sessions.find(id).orElseThrow(SessionService::notFound);
+    }
+
     public Session get(UUID id, UUID userId) {
         return sessions.findOfUser(id, userId).orElseThrow(SessionService::notFound);
     }

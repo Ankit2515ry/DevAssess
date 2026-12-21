@@ -105,6 +105,8 @@ export function describeEvent(event: ReplayEvent): string | null {
       return `Recording is missing for ${duration(Number(event.data?.seconds ?? 0))}`;
     case 'TERMINAL':
       return `$ ${event.text}`;
+    case 'AI_EXCHANGE':
+      return `Asked the tutor: ${event.text}`;
     case 'TESTS':
       return event.data?.outcome === 'FINISHED'
         ? `Ran the visible tests: ${event.data.passed} passed, ${event.data.failed} failed`

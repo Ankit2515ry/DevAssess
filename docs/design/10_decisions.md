@@ -616,3 +616,32 @@ What other ADRs and documents postpone "until Phase 3" because of AWS or other u
 - ❌ The owner of the database could still remove the trigger. Object Lock comes with AWS.
 
 **Alternatives.** Autosaves as the base (other retention, gaps of 30 seconds); a video of the screen (much larger, and records far more than the work); audit entries only in log files (can be deleted, not searchable without Loki).
+
+---
+
+## ADR-036 · The tutor runs on a small local model, with firm limits around it
+
+**Context.** The design uses the Claude API for the tutor. [ADR-031](#adr-031--everything-on-the-laptop-first-aws-last) says: everything on the laptop, no cost. A model that fits into 4 GB of graphics memory follows rules less reliably than a large one.
+
+**Decision.**
+- **Ollama with `qwen3:4b-instruct`** (2.5 GB). It can use tools, and it answers directly. The tag `qwen3:4b` is a variant that always thinks first, which is too slow here. Another model is one line in `application.yml`; Claude needs another Spring AI starter and an API key.
+- **`ai-assistant-service` is optional** (`dev/services.sh start tutor`), like the services for contests and reviews.
+- **What can be enforced is not left to the prompt:**
+  - `CONCEPTS`: the model gets neither the task nor the tools for files.
+  - `CONCEPTS` and `HINTS`: `CodeLimiter` cuts each piece of code after 5 lines, and all code of an answer after 10, while the answer streams.
+  - `FULL` becomes `HINTS` outside of practice, and `HINTS` becomes `CONCEPTS` in assessments.
+  - The session is fixed by the service and is no argument of the tools. The token of the service has only scopes for reading.
+- **One table for the chat.** The memory of the model is made from the last 10 messages in `ai_messages`, not from Spring AI's own memory table. So the reviewer, the candidate and the model see the same conversation.
+- **Limits are counted in PostgreSQL**, not in Valkey: 30 questions per session, 10 per minute, one answer at a time. One guarded `UPDATE` checks and counts. A question without an answer is given back.
+- **The tutor also knows the ticket** for `HINTS` and `FULL`. Without it, it cannot know what the person is trying to do.
+- **Every chat is stored**, as the person saw it. In recorded sessions, each question is also an `AI_EXCHANGE` event for the replay. Reading a chat in a review is audited.
+
+**Consequences.**
+- ✅ No cost, no key, and no code leaves the computer.
+- ✅ Without the service or the model, the IDE works as before.
+- ❌ The answers are weaker than those of a large model, and sometimes wrong. The page says so.
+- ❌ A hint in plain words can still say too much. The stored chat is the control for that.
+- ❌ One answer at a time for the whole computer. More people wait.
+- ❌ Daily spending caps, the circuit breaker and the spending alarm only matter for a paid model, and come with it.
+
+**Alternatives.** The Claude API now (better answers, but costs money); a larger local model (does not fit into the graphics memory, so it answers very slowly).

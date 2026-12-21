@@ -144,6 +144,30 @@ dev/services.sh start review
 - **Administration > Reviews** lists the recorded sessions. **Grade again** repeats the grading after a correction of hidden tests. **Audit log** shows who looked at what.
 - `dev/services.sh stop review` stops it.
 
+## The AI tutor
+
+A chat next to the editor. It reads the files of the session and gives as much help as the challenge allows (`aiPolicy` in `challenge.config.json`: `OFF`, `CONCEPTS`, `HINTS` or `FULL`). The model runs on this computer with [Ollama](https://ollama.com): no account, no key, no cost, and no code leaves the computer.
+
+Once:
+
+```bash
+sudo apt install zstd        # unpacks the download
+dev/ollama.sh install        # 1.8 GB Ollama and 2.5 GB model; asks first
+```
+
+Then, whenever you want the tutor:
+
+```bash
+dev/ollama.sh start
+dev/services.sh start tutor  # 8087, about 250 MB
+```
+
+- `dev/ollama.sh status` shows the model and whether it runs on the graphics card. `dev/ollama.sh ask "..."` asks the model directly.
+- The first answer takes longer, because the model is loaded. After 10 minutes without a question, the graphics memory is free again.
+- Sessions, submissions and reviews work without the tutor. The panel then says that it is not available.
+- Stop both with `dev/services.sh stop tutor` and `dev/ollama.sh stop`.
+- Another model: download it with Ollama, then change `spring.ai.ollama.chat.model` in `services/ai-assistant-service` and `MODEL` in `dev/ollama.sh`. It must be able to use tools.
+
 ## The operations page
 
 Administrators see the computers, sandboxes, warm sandboxes and the grading queue under **Operations** in the menu of their name. `dev/make-admin.sh` lists the users; `dev/make-admin.sh USER_ID` makes one an administrator, and `dev/make-admin.sh USER_ID remove` takes the role away. Sign out and in again afterwards.

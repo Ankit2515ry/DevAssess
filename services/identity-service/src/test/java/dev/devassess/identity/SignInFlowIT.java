@@ -45,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
         properties = {"devassess.issuer=http://identity.test", "devassess.public-url=http://app.test",
                 "GATEWAY_CLIENT_SECRET=gateway-secret", "ASSESSMENT_CLIENT_SECRET=assessment-secret",
                 "SUBMISSION_CLIENT_SECRET=submission-secret", "CHALLENGE_CLI_SECRET=cli-secret",
+                "AI_ASSISTANT_CLIENT_SECRET=tutor-secret",
                 "management.server.port=0",
                 "spring.kafka.bootstrap-servers=localhost:1"})   // no Kafka: signing in must work without it
 class SignInFlowIT extends PostgresIntegrationTest {
@@ -225,6 +226,10 @@ class SignInFlowIT extends PostgresIntegrationTest {
         assertThat(clientToken("submission-service:submission-secret",
                 "assessment.permits workspace.snapshots challenge.read")).isEqualTo(200);
         assertThat(clientToken("submission-service:submission-secret", "challenge.publish")).isEqualTo(400);
+        // The tutor can only read
+        assertThat(clientToken("ai-assistant-service:tutor-secret",
+                "assessment.read workspace.read challenge.read")).isEqualTo(200);
+        assertThat(clientToken("ai-assistant-service:tutor-secret", "workspace.snapshots")).isEqualTo(400);
     }
 
     private int clientToken(String client, String scope) throws Exception {

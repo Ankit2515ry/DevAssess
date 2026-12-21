@@ -17,7 +17,7 @@ This is the reference sheet: every table, key, bucket, topic and endpoint, with 
 | PostgreSQL `submission` | submission-service | submissions, attempts, test results |
 | PostgreSQL `leaderboard` | leaderboard-service | submissions of contests, final standings |
 | PostgreSQL `notification` | notification-service | notifications with the state of their email, preferences, contact read model |
-| PostgreSQL `ai` | ai-assistant-service | chat memory, transcripts, usage |
+| PostgreSQL `ai` | ai-assistant-service | chats, usage |
 | MongoDB `activity` | activity-service | activity buckets |
 | Valkey/Redis | several, by key prefix (§4) | sessions, routes, tickets, pools, leaderboards, budgets |
 | S3 | several, by bucket (§5) | content, hidden tests, workspaces, artifacts, frontend |
@@ -486,7 +486,13 @@ CREATE TABLE notification_preferences (
     types_disabled text[] NOT NULL DEFAULT '{}'
 );
 
--- ai (chat memory table comes from Spring AI's JDBC repository schema)
+-- ai
+CREATE TABLE ai_conversations (
+    session_id uuid PRIMARY KEY, user_id uuid NOT NULL,
+    questions int NOT NULL DEFAULT 0,                       -- used ones, at most 30
+    answering_until timestamptz,                            -- one answer at a time
+    created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE ai_messages (                                  -- full transcript for reviewers, append-only
     id uuid PRIMARY KEY DEFAULT uuidv7(), session_id uuid NOT NULL, user_id uuid NOT NULL,
     role text NOT NULL CHECK (role IN ('USER','ASSISTANT','TOOL')), content text NOT NULL,
@@ -495,7 +501,7 @@ CREATE TABLE ai_messages (                                  -- full transcript f
 CREATE TABLE ai_usage (
     id uuid PRIMARY KEY DEFAULT uuidv7(), session_id uuid NOT NULL, user_id uuid NOT NULL,
     model text NOT NULL, input_tokens int NOT NULL, output_tokens int NOT NULL,
-    cache_read_tokens int NOT NULL DEFAULT 0, cost_microusd bigint NOT NULL,
+    cost_microusd bigint NOT NULL DEFAULT 0,                -- cache_read_tokens comes with a paid model
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ai_usage_user_time ON ai_usage (user_id, created_at);
@@ -560,8 +566,8 @@ ElastiCache for Valkey in AWS, `valkey/valkey` locally. Valkey speaks the Redis 
 | `lb:{contestId}` | sorted set | contest end + 7 d | leaderboard | public ranking (stops changing during the freeze) |
 | `lb:{contestId}:live` | sorted set | same | leaderboard | real ranking, including the freeze |
 | `lb:{contestId}:page:{n}` | string (JSON) | 5 s | leaderboard | cached leaderboard pages |
-| `ai:budget:{sessionId}` | hash | session end + 1 d | ai-assistant | tokens and cost used |
-| `ai:daily:{userId}:{yyyymmdd}` | counter | 2 d | ai-assistant | per-user daily cap |
+| `ai:budget:{sessionId}` | hash | session end + 1 d | ai-assistant | later, with a paid model: tokens and cost used |
+| `ai:daily:{userId}:{yyyymmdd}` | counter | 2 d | ai-assistant | later, with a paid model: per-user daily cap |
 | `quota:cpu:{userId}:{yyyymmdd}` | counter | 2 d | workspace | sandbox CPU-minutes (abuse control, [06 §5](06_security.md)) |
 
 **Leaderboard score encoding.** A sorted set orders by one number, but we rank by *points (higher is better)*, then *penalty (lower is better)*. Pack both into one integer:
@@ -796,8 +802,9 @@ Publishing uses internal endpoints (§13).
 | GET | `/api/v1/review/sessions?contest=&before=`, `/api/v1/review/sessions/{id}` | ADMIN, recorded sessions, 50 per page |
 | GET | `/api/v1/review/sessions/{id}/timeline?cursor=` | ADMIN, audited, 60 buckets per page |
 | GET | `/api/v1/review/sessions/{id}/integrity` | ADMIN, signals ([06 §12](06_security.md)) |
-| POST | `/api/v1/sessions/{id}/assistant/messages` | SSE-streamed answer; 403 if the policy is `OFF` |
-| GET | `/api/v1/sessions/{id}/assistant/messages` | transcript (owner; reviewers via review API) |
+| POST | `/api/v1/sessions/{id}/assistant/messages` | `{text}`, up to 2000 characters. SSE: `reading`, `text`, `done`. `403 TUTOR_OFF`, `409 SESSION_NOT_ACTIVE` or `STILL_ANSWERING`, `429 TOO_MANY_QUESTIONS` or `NO_QUESTIONS_LEFT` |
+| GET | `/api/v1/sessions/{id}/assistant/messages` | owner: `{policy, left, messages}` |
+| GET | `/api/v1/review/sessions/{id}/assistant/messages` | ADMIN, audited |
 | GET | `/api/v1/me/notifications?cursor=` | |
 | POST | `/api/v1/me/notifications/{id}:read`, `/api/v1/me/notifications:readAll` | |
 | GET | `/api/v1/me/notifications/stream` | SSE: `unread` with the number of unread ones; the page then loads the list |
@@ -903,7 +910,9 @@ data: {"status":"GRADED","score":98.0,"maxScore":100.0,"categories":{"correctnes
 | challenge-cli → challenge | `PUT /internal/v1/stack-profiles/{id}` | `challenge.publish` | image, memory and test command of a stack |
 | challenge-cli → challenge | `POST /internal/v1/challenges/{slug}/versions` | `challenge.publish` | register validated content: a new version, or only a new grader revision |
 | challenge-cli → challenge | `POST /internal/v1/challenge-versions/{id}:publish` | `challenge.publish` | show it in the catalog |
-| ai-assistant → workspace | `GET /internal/v1/sandboxes/by-session/{sessionId}/files/{path}`, `.../tree` | `workspace.read` | the assistant's read-only tools |
+| ai-assistant → workspace | `GET /internal/v1/sandboxes/by-session/{sessionId}/file?path=`, `.../tree` | `workspace.read` | the assistant's read-only tools |
+| ai-assistant → assessment | `GET /internal/v1/sessions/{id}` | `assessment.read` | owner, status and policy of a session |
+| ai-assistant → challenge | `GET /internal/v1/challenge-versions/{id}/ticket` | `challenge.read` | the task, for hints |
 | assessment → challenge | `GET /internal/v1/challenges/{slug}` | `challenge.read` | current version, title and stacks, when a contest is created |
 | assessment → challenge | `GET /internal/v1/challenge-versions/{id}/stacks/{stackProfile}` | `challenge.read` | like the next one, for the fixed version of a contest |
 | assessment → challenge | `GET /internal/v1/challenges/{slug}/stacks/{stackProfile}` | `challenge.read` | everything needed to start a session: version id, time limit, AI policy, image, starter files, memory |
