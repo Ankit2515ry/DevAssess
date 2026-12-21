@@ -1,0 +1,64 @@
+{
+  "title": "DevAssess Overview",
+  "uid": "devassess-overview",
+  "schemaVersion": 40,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Services up",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "count(up{job!=\"prometheus\"} == 1)" }]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Are candidates waiting for grading?",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [{ "expr": "max(rj_grading_queued)" }]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Any stuck submissions (>15m)?",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [{ "expr": "max(rj_saga_stuck)" }]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Oldest unpublished outbox event (s)",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "expr": "max(rj_outbox_oldest_age_seconds)" }]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Gateway request rate by status",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [{ "expr": "sum by (status) (rate(http_server_requests_seconds_count{application=\"edge-gateway\"}[1m]))", "legendFormat": "HTTP {{status}}" }]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Gateway p95 latency (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application=\"edge-gateway\"}[5m])))", "legendFormat": "p95" }]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Active sessions by mode",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 12 },
+      "targets": [{ "expr": "max by (mode) (rj_sessions_active)", "legendFormat": "{{mode}}" }]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Warm sandboxes available",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 12 },
+      "targets": [{ "expr": "max by (profile) (rj_warm_pool_available)", "legendFormat": "{{profile}}" }]
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "AI tutor requests by policy and outcome",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 12 },
+      "targets": [{ "expr": "sum by (policy, outcome) (rate(rj_ai_requests_total[5m]))", "legendFormat": "{{policy}} / {{outcome}}" }]
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "JVM heap used by service",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 19 },
+      "targets": [{ "expr": "sum by (application) (jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "{{application}}" }]
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Sandbox reservation ratio (max node)",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 19 },
+      "targets": [{ "expr": "max(rj_node_reserved_ratio)", "legendFormat": "max node ratio" }]
+    }
+  ]
+}

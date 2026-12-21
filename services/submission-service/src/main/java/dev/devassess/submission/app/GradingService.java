@@ -18,6 +18,7 @@ import dev.devassess.submission.infra.persistence.AttemptStore;
 import dev.devassess.submission.infra.persistence.RegradeStore;
 import dev.devassess.submission.infra.persistence.SubmissionStore;
 import dev.devassess.submission.infra.redis.SubmissionStreams;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,9 +56,10 @@ public class GradingService {
     private final RegradeStore regrades;
     private final Outbox outbox;
     private final JsonMapper json;
+    private final MeterRegistry metrics;
 
     GradingService(SubmissionStore submissions, AttemptStore attempts, SubmissionStreams streams,
-            SubmissionService jobs, RegradeStore regrades, Outbox outbox, JsonMapper json) {
+            SubmissionService jobs, RegradeStore regrades, Outbox outbox, JsonMapper json, MeterRegistry metrics) {
         this.regrades = regrades;
         this.submissions = submissions;
         this.attempts = attempts;
@@ -65,6 +67,7 @@ public class GradingService {
         this.jobs = jobs;
         this.outbox = outbox;
         this.json = json;
+        this.metrics = metrics;
     }
 
     public void started(GradingStartedV1 event) {
@@ -88,11 +91,17 @@ public class GradingService {
         Map<String, CategoryScore> details = new LinkedHashMap<>();
         score.categories().forEach((name, points) -> details.put(name, new CategoryScore(points, categories.get(name))));
 
+        List<String> integrityFlags = flags(result);
         if (!submissions.graded(s.id(), result.attempt(), score.total(), score.max(), json.writeValueAsString(details),
-                result.ignoredFiles(), flags(result))) {
+                result.ignoredFiles(), integrityFlags)) {
             return;   // another instance was faster with the same result
         }
         attempts.finished(result, expected, score);
+        for (String flag : integrityFlags) {
+            metrics.counter("rj.grading.integrity.failures", "reason", flag).increment();
+        }
+        metrics.timer("rj.submission.e2e.seconds", "contest", String.valueOf(s.contestId() != null))
+                .record(Duration.between(s.submittedAt(), Instant.now()));
         Optional<RegradeStore.Item> regrade = regrades.finish(s.id(), score.total());
         if (regrade.isPresent()) {
             gradedAgain(s, regrade.get(), result, score);

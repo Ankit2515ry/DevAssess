@@ -331,7 +331,16 @@ Plan: 09 §4. Local parts first; AWS comes last (ADR-031).
 - **Manual test:** confirmed by hand (`723a5e7`): all 12 core services healthy after `docker compose up -d --wait`, `security.txt` served, `SIGN_IN` row recorded in `audit_log`, `challenge-service` stop/start verified.
 - **Notes:** `identity-service` 15/15, `edge-gateway` 18/18, `assessment-service` & `workspace-service` `BUILD SUCCESS`, frontend `typecheck` + 97/97. Deferred: `auth_time` enforcement on admin endpoints (to avoid breaking synthetic JWT tests) and `challenge-service` publish audit (no outbox/Kafka yet). `RedisRateLimiter` returns empty-body `429` (the sign-in IP limiter returns `429` Problem Details).
 
-### 6B Local observability, SLOs, dashboards & runbooks: todo
+### 6B Local observability, SLOs, dashboards & runbooks: done 2026-12-21
+- **Goal:** local metrics, tracing, alerts, dashboards, runbooks, and dead-letter replay (`08 §1–§6`).
+- **Build:**
+  - `micrometer-registry-prometheus`, `/actuator/prometheus` exposure, and SLO HTTP latency buckets (`100ms,200ms,400ms,1s,2s`) in `web-starter`, `edge-gateway`, `stream-gateway`, and `preview-proxy`; permit rules in `ApiSecurity` and `SecurityConfig`.
+  - Domain metrics: `OutboxMetrics` (`rj_outbox_pending`, `rj_outbox_oldest_age_seconds`), `AssessmentMetrics` (`rj_sessions_active`), `WorkspaceMetrics` (`rj_warm_pool_available`, `rj_node_reserved_ratio`), `SubmissionMetrics` (`rj_grading_queued`, `rj_saga_stuck`), `GradingService` (`rj_grading_integrity_failures_total`, `rj_submission_e2e_seconds`), `TutorService` (`rj_ai_requests_total`).
+  - Optional `dev/compose.observability.yml` (Prometheus `v3.17.0`, Alertmanager `v0.35.1`, Loki `3.7.11`, Tempo `3.1.2`, Grafana `13.3.3` with `mem_limit: 384m`), `alerts.yml` (SLO burn-rate + domain alerts), provisioned **DevAssess Overview** dashboard (`devassess-overview`).
+  - 8 runbooks in `docs/runbooks/`, `tools/dlt-replay.sh`, and an **Observability** section in `dev/README.md`.
+- **Manual test:** confirmed by hand: exact SLO buckets on `:9080/actuator/prometheus`, Prometheus targets & `ServiceDown` alert, Grafana **DevAssess Overview** dashboard, and `tools/dlt-replay.sh`.
+- **Notes:** 19/30 Maven modules passed `verify` (7m 19s); unchanged services picked up the new `web-starter` via `./mvnw -DskipTests package`. Kept `spring.kafka.template.observation-enabled` off because `OutboxRelay` runs on a background thread and overwrote saved `traceparent` headers.
+
 ### 6C Privacy, data export, account deletion & retention: todo
 ### 6D Security tests, supply chain, load/chaos & backup drill: todo
 

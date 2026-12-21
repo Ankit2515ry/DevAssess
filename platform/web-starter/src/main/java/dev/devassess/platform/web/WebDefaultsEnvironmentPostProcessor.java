@@ -16,12 +16,14 @@ class WebDefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor {
     static final Map<String, Object> DEFAULTS = Map.of(
             // One JSON object per log line; set this to an empty value for plain text
             "logging.structured.format.console", "logstash",
-            // Only /actuator/health is reachable over HTTP
-            "management.endpoints.web.exposure.include", "health",
+            // Expose /actuator/health and /actuator/prometheus (only on management ports where separated)
+            "management.endpoints.web.exposure.include", "health,prometheus",
+            // Exact HTTP latency buckets for SLO burn-rate queries (design 08 §1.1)
+            "management.metrics.distribution.slo.http.server.requests", "100ms,200ms,400ms,1s,2s",
             // Accept only tokens that were issued for our API
             "spring.security.oauth2.resourceserver.jwt.audiences", "devassess-api",
             "management.tracing.sampling.probability", "1.0",
-            // Nothing collects telemetry until Phase 3. Switch off only the sender (otlp):
+            // Keep OTLP export off by default so services do not log errors when Tempo is not running.
             // management.tracing.export.enabled=false would also stop passing trace ids on.
             "management.tracing.export.otlp.enabled", "false",
             "management.otlp.metrics.export.enabled", "false",

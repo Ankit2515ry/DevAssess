@@ -1,0 +1,10 @@
+# Local-only Alertmanager config: keeps alerts visible on http://localhost:9093 without external paging.
+route:
+  receiver: local-null
+  group_by: ["alertname", "service"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: local-null

@@ -16,7 +16,9 @@ class KafkaDefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor 
             Map.entry("spring.kafka.consumer.properties.allow.auto.create.topics", "false"),
             // Notice new topics and partitions after 10 seconds instead of 5 minutes
             Map.entry("spring.kafka.consumer.properties.metadata.max.age.ms", "10000"),
-            // The listener continues the trace that the producer put into the headers
+            // The listener continues the trace that Outbox saved in headers. Do NOT enable
+            // spring.kafka.template.observation-enabled here: OutboxRelay runs on a background
+            // thread with no active span, so the template would overwrite the saved traceparent.
             Map.entry("spring.kafka.listener.observation-enabled", "true"),
             // If Kafka is down, fail after seconds. The outbox tries again.
             Map.entry("spring.kafka.producer.properties.max.block.ms", "5000"),

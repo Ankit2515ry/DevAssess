@@ -1,9 +1,9 @@
 # Handoff: current status
 
-Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: `docs/PROGRESS.md`, `docs/log.md`, `docs/HANDOFF.md` marking Batch 6A done). Update this file at the end of each work session.
+Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6A doc updates + Batch 6B implementation & doc updates). Update this file at the end of each work session.
 
 ## In one sentence
-Phases 0, 1, 2, 4, 5 and **Batch 6A** are done and committed (`723a5e7`). **Next: Batch 6B (local observability, SLOs, dashboards, runbooks, `tools/dlt-replay`), then 6C and 6D; AWS comes last (ADR-031).**
+Phases 0, 1, 2, 4, 5 and **Batches 6A & 6B** are done. **Next: Batch 6C (privacy: data export, account deletion, retention jobs, FR-3), then 6D; AWS comes last (ADR-031).**
 
 ## Built and working
 "By hand" means that the developer tested it and confirmed it.
@@ -20,6 +20,7 @@ Phases 0, 1, 2, 4, 5 and **Batch 6A** are done and committed (`723a5e7`). **Next
 | "Grade all again", similar code in a contest, new ranking after a re-grade | automated tests; "Grade all again" also in a browser run by Claude |
 | AI tutor with real Ollama `qwen3:4b-instruct` (5C) | by hand |
 | Gateway circuit breakers, rate limits, refresh-token reuse revocation, audit logs, `security.txt` (6A) | by hand (`723a5e7`) |
+| Local observability, Prometheus/SLO buckets, domain metrics, Grafana dashboard, alerts, runbooks, `dlt-replay.sh` (6B) | by hand |
 
 **Last automated results (2026-12-21):**
 - `./mvnw verify`: `BUILD SUCCESS`, 360 tests, 0 failures, 0 errors, 0 skipped (14m 53s across all 30 modules).
@@ -38,9 +39,14 @@ Phases 0, 1, 2, 4, 5 and **Batch 6A** are done and committed (`723a5e7`). **Next
 - Built and verified by hand: per-route circuit breakers & Valkey rate limits in `edge-gateway`, `V5__refresh_token_history.sql` (SHA-256) + chain revocation in `identity-service`, audit events (`SIGN_IN`, `SIGN_IN_FAILED`, `REFRESH_TOKEN_REUSED`, `CONTEST_CREATED`, `CONTEST_CANCELLED`, `SANDBOX_KILLED`), and `frontend/public/.well-known/security.txt`.
 - Deferred: `auth_time` enforcement on admin endpoints (to avoid breaking synthetic JWT tests) and `challenge-service` publish audit (no outbox/Kafka yet). `RedisRateLimiter` returns empty-body `429`.
 
+## Batch 6B summary (done 2026-12-21)
+- Built and verified by hand: `/actuator/prometheus` + SLO buckets (`100ms,200ms,400ms,1s,2s`), domain metrics (`rj_outbox_*`, `rj_sessions_active`, `rj_warm_pool_available`, `rj_node_reserved_ratio`, `rj_grading_queued`, `rj_saga_stuck`, `rj_grading_integrity_failures_total`, `rj_submission_e2e_seconds`, `rj_ai_requests_total`), optional `dev/compose.observability.yml` (Prometheus `v3.17.0`, Alertmanager `v0.35.1`, Loki `3.7.11`, Tempo `3.1.2`, Grafana `13.3.3` with `mem_limit: 384m`), `alerts.yml`, **DevAssess Overview** dashboard, 8 runbooks in `docs/runbooks/`, and `tools/dlt-replay.sh`.
+- Kept `spring.kafka.template.observation-enabled` off so `OutboxRelay` keeps the saved `traceparent` header.
+- Automated: 19/30 Maven modules passed `verify` (7m 19s); unchanged services rebuilt with `./mvnw -DskipTests package`.
+
 ## Next steps, in order
-1. Get the developer's OK on **Batch 6B** (local observability: `/actuator/prometheus`, Kafka producer observation, domain metrics, optional `dev/compose.observability.yml` with Prometheus/Grafana/Loki/Tempo/Alertmanager, SLO rules, provisioned dashboards, runbooks in `docs/runbooks/`, `tools/dlt-replay`). Check image versions/sizes and confirm downloads before pulling.
-2. Then **Batch 6C** (privacy export/deletion/retention, FR-3) and **Batch 6D** (local escape suite, SBOM/gitleaks, load/chaos tests, backup drill).
+1. Get the developer's OK on **Batch 6C** (privacy: data export, account deletion `DELETE /api/v1/me` + `UserDeletionRequestedV1`, retention jobs, privacy notice page, FR-3).
+2. Then **Batch 6D** (local escape suite, SBOM/gitleaks, load/chaos tests, backup drill).
 
 ## Open questions
 - Which local batch of Phases 3 and 6 comes next (Option A, B, or C)?

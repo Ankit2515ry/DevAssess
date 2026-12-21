@@ -15,6 +15,7 @@ import dev.devassess.platform.events.AuditRecordedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.outbox.Outbox;
 import dev.devassess.platform.web.ApiException;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -80,10 +81,11 @@ public class TutorService {
     private final Outbox outbox;
     private final TransactionTemplate transaction;
     private final TutorLimits limits;
+    private final MeterRegistry metrics;
 
     TutorService(ChatClient.Builder chat, AssessmentClient assessment, ChallengeClient challenges,
             WorkspaceClient workspace, ChatStore store, Outbox outbox, TransactionTemplate transaction,
-            TutorLimits limits) {
+            TutorLimits limits, MeterRegistry metrics) {
         this.chat = chat.build();
         this.assessment = assessment;
         this.challenges = challenges;
@@ -92,6 +94,7 @@ public class TutorService {
         this.outbox = outbox;
         this.transaction = transaction;
         this.limits = limits;
+        this.metrics = metrics;
     }
 
     public Conversation conversation(UUID sessionId, UUID userId) {
@@ -117,10 +120,12 @@ public class TutorService {
         SessionInfo session = own(sessionId, userId);
         Policy policy = Policy.of(session.aiPolicy(), session.mode());
         if (policy == Policy.OFF) {
+            countRequest(policy, "refused");
             throw new ApiException(HttpStatus.FORBIDDEN, "TUTOR_OFF", "No tutor",
                     "This challenge has no tutor.");
         }
         if (!session.status().equals("ACTIVE")) {
+            countRequest(policy, "refused");
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_NOT_ACTIVE", "Session not active",
                     "The tutor answers only while you can work on the session.");
         }
@@ -185,9 +190,11 @@ public class TutorService {
         try {
             finish(question, read, empty ? null : answer.toString(), last);
             left = left(sessionId);
+            countRequest(question.policy(), complete && !empty ? "answered" : "failed");
         } catch (RuntimeException e) {   // the page must get an end, also without the database
             log.error("The answer for session {} could not be stored", sessionId, e);
             complete = false;
+            countRequest(question.policy(), "failed");
         }
         if (listening) {
             try {
@@ -287,6 +294,10 @@ public class TutorService {
 
     private int left(UUID session) {
         return Math.max(0, limits.questionsPerSession() - store.questions(session));
+    }
+
+    private void countRequest(Policy policy, String outcome) {
+        metrics.counter("rj.ai.requests", "policy", policy.name(), "outcome", outcome).increment();
     }
 
     private SessionInfo own(UUID sessionId, UUID userId) {

@@ -39,6 +39,7 @@ public class ApiSecurity {
     public void apply(HttpSecurity http, List<String> publicPaths) throws Exception {
         List<String> open = new ArrayList<>(publicPaths);
         open.add("/actuator/health/**");
+        open.add("/actuator/prometheus");
 
         // Security runs before the controllers. Passing its errors to the resolver gives them the
         // same Problem Details format, from ProblemDetailsHandler.
@@ -84,7 +85,7 @@ public class ApiSecurity {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
                         .anyRequest().access((authentication, context) -> {
                             String sent = context.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
                             // isEqual takes the same time for every wrong value, so the time says nothing

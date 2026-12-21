@@ -15,7 +15,11 @@ eureka:
     enabled: false
 management:
   server:
-    port: 9191                     # health is not on the public port (design 02 §4)
+    port: 9191                     # health and metrics are not on the public port (design 02 §4)
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
   tracing:
     export:
       otlp:

@@ -100,7 +100,7 @@ class SecurityConfig {
             @Value("${devassess.public-url}") String publicUrl) throws Exception {
         http.authorizeHttpRequests(requests -> requests
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                .requestMatchers("/actuator/health/**").permitAll()
+                .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
                 .anyRequest().denyAll());
         http.oauth2Login(login -> login
                 .loginPage(START_GITHUB)

@@ -266,6 +266,22 @@ Jenkins can use Docker on this computer, because the tests start databases. That
 
 The ports are open only to this computer.
 
+## Observability (optional)
+
+Every service exposes `/actuator/prometheus` on its management port. To keep laptop memory free, Prometheus, Alertmanager, Loki, Tempo and Grafana live in a separate Compose file (capped around ~900 MB total when running, 0 MB when stopped):
+
+```bash
+docker compose -f dev/compose.observability.yml up -d
+docker compose -f dev/compose.observability.yml down
+```
+
+- Grafana: <http://localhost:3000> (no login locally; includes the **DevAssess Overview** dashboard)
+- Prometheus: <http://localhost:9090> (`/targets` and `/alerts`)
+- Alertmanager: <http://localhost:9093>
+- Tempo OTLP HTTP receiver: `http://localhost:4318/v1/traces` (disabled by default in services so no errors appear when Tempo is stopped)
+- Dead-letter helper: `tools/dlt-replay.sh list | inspect <topic.dlt> | replay <topic.dlt> <target>`
+- Runbooks: `docs/runbooks/`
+
 ## Delete all data and start again
 
 **This permanently deletes the local PostgreSQL, MongoDB and RustFS data.** The `-v` removes the volumes.

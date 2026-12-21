@@ -1,0 +1,89 @@
+# SLO burn-rate and domain alerts (design 08 §3.1, §4).
+groups:
+  - name: slo-api-availability
+    rules:
+      - record: slo:api_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_server_requests_seconds_count{application="edge-gateway", outcome="SERVER_ERROR"}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{application="edge-gateway", status!="429"}[5m])), 0.001)
+      - record: slo:api_errors:ratio_rate1h
+        expr: |
+          sum(rate(http_server_requests_seconds_count{application="edge-gateway", outcome="SERVER_ERROR"}[1h]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{application="edge-gateway", status!="429"}[1h])), 0.001)
+      - record: slo:api_errors:ratio_rate30m
+        expr: |
+          sum(rate(http_server_requests_seconds_count{application="edge-gateway", outcome="SERVER_ERROR"}[30m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{application="edge-gateway", status!="429"}[30m])), 0.001)
+      - record: slo:api_errors:ratio_rate6h
+        expr: |
+          sum(rate(http_server_requests_seconds_count{application="edge-gateway", outcome="SERVER_ERROR"}[6h]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{application="edge-gateway", status!="429"}[6h])), 0.001)
+
+      - alert: ApiErrorBudgetFastBurn
+        expr: slo:api_errors:ratio_rate1h > (14.4 * 0.005) and slo:api_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "The API is burning its monthly error budget 14x faster than allowed"
+          runbook: "docs/runbooks/api-errors.md"
+
+      - alert: ApiErrorBudgetSlowBurn
+        expr: slo:api_errors:ratio_rate6h > (6 * 0.005) and slo:api_errors:ratio_rate30m > (6 * 0.005)
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "The API is burning its monthly error budget 6x faster than allowed"
+          runbook: "docs/runbooks/api-errors.md"
+
+  - name: devassess-domain
+    rules:
+      - alert: OutboxLag
+        expr: max by (service) (rj_outbox_oldest_age_seconds) > 60
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "Outbox events in {{ $labels.service }} are older than 60 seconds"
+          runbook: "docs/runbooks/outbox-lag.md"
+
+      - alert: GradingBacklog
+        expr: max(rj_grading_queued) > 8
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 8 submissions are waiting for or running in grading"
+          runbook: "docs/runbooks/grading-backlog.md"
+
+      - alert: SagaStuck
+        expr: max(rj_saga_stuck) > 0
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "One or more submissions have been unfinished for over 15 minutes"
+          runbook: "docs/runbooks/submission-stuck.md"
+
+      - alert: GradingIntegrity
+        expr: increase(rj_grading_integrity_failures_total[15m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "Grading integrity flag raised: {{ $labels.reason }}"
+          runbook: "docs/runbooks/grading-backlog.md"
+
+      - alert: HighSandboxReservation
+        expr: max(rj_node_reserved_ratio) > 0.85
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "Sandbox memory reservation ratio is above 85%"
+          runbook: "docs/runbooks/host-lost.md"
+
+      - alert: ServiceDown
+        expr: up{job!="prometheus"} == 0
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.application }} is not answering /actuator/prometheus"
+          runbook: "docs/runbooks/api-errors.md"

@@ -59,7 +59,7 @@ class SecurityConfig {
 
         return http
                 .authorizeExchange(exchanges -> exchanges
-                        .pathMatchers("/actuator/health/**").permitAll()   // answers only on the management port
+                        .pathMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()   // answers only on the management port
                         .anyExchange().authenticated())
                 .oauth2Login(login -> login
                         .authorizedClientRepository(clients)

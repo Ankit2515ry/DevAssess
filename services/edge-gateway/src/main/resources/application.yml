@@ -272,7 +272,15 @@ eureka:
     enabled: false
 management:
   server:
-    port: 9080                     # health is not on the public port (design 02 §4)
+    port: 9080                     # health and metrics are not on the public port (design 02 §4)
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        http.server.requests: 100ms,200ms,400ms,1s,2s
   tracing:
     sampling:
       probability: 1.0
