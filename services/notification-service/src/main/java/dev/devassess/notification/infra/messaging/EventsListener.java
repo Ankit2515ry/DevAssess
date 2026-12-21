@@ -10,6 +10,7 @@ import dev.devassess.platform.events.SendNotificationV1;
 import dev.devassess.platform.events.SubmissionGradedV1;
 import dev.devassess.platform.events.SubmissionRegradedV1;
 import dev.devassess.platform.events.Topics;
+import dev.devassess.platform.events.UserDeletionRequestedV1;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.events.UserUpdatedV1;
 import dev.devassess.platform.kafka.EventReader;
@@ -53,6 +54,8 @@ class EventsListener {
                 UserUpdatedV1 user = reader.data(event, UserUpdatedV1.class);
                 audience.saveContact(user.userId(), user.displayName(), user.email(), event.occurredAt());
             }
+            case "UserDeletionRequested" ->
+                    audience.deleteUser(reader.data(event, UserDeletionRequestedV1.class).userId());
             case "ContestScheduled" -> audience.saveContest(reader.data(event, ContestScheduledV1.class));
             case "RegistrationCreated" -> {
                 RegistrationCreatedV1 registration = reader.data(event, RegistrationCreatedV1.class);

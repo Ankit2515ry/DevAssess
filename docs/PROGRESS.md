@@ -341,7 +341,16 @@ Plan: 09 §4. Local parts first; AWS comes last (ADR-031).
 - **Manual test:** confirmed by hand: exact SLO buckets on `:9080/actuator/prometheus`, Prometheus targets & `ServiceDown` alert, Grafana **DevAssess Overview** dashboard, and `tools/dlt-replay.sh`.
 - **Notes:** 19/30 Maven modules passed `verify` (7m 19s); unchanged services picked up the new `web-starter` via `./mvnw -DskipTests package`. Kept `spring.kafka.template.observation-enabled` off because `OutboxRelay` runs on a background thread and overwrote saved `traceparent` headers.
 
-### 6C Privacy, data export, account deletion & retention: todo
+### 6C Privacy, data export, account deletion & retention: done 2026-12-21
+- **Goal:** self-service data export, account deletion, retention cleanup, and privacy notice (FR-3, `06 §11`).
+- **Build:**
+  - `platform/event-schemas`: `UserDeletionRequestedV1` + `UserDeletionRequested.v1.json` (verified by `EventContractTest`).
+  - `identity-service` & `edge-gateway`: `GET /api/v1/me/export` (`devassess-data.json`, logs `DATA_EXPORTED`) and `DELETE /api/v1/me` (guarded anonymization to `deleted user`, deletes `user_identities` / active tokens / history, logs `ACCOUNT_DELETED`, publishes `UserDeletionRequestedV1`).
+  - Downstream consumers: `leaderboard-service` anonymizes `players.display_name` to `deleted user`; `notification-service` deletes user rows + `NotificationRetentionCleanup` (read notifications older than `90` days); `ai-assistant-service` deletes `ai_messages`, `ai_conversations`, `ai_usage`.
+  - Frontend: `/privacy` (`PrivacyPage.tsx`, `privacy.test.tsx`) linked in `UserMenu`.
+- **Manual test:** confirmed by hand: downloaded `devassess-data.json`, `DATA_EXPORTED` row recorded in `audit_log`, unauthenticated `GET /api/v1/me/export` returned `401` Problem Details with `traceId`.
+- **Notes:** 14/14 Maven modules passed `verify` (4m 20s); frontend `typecheck`, 98/98 tests, and production `build` passed. Permanent account deletion was verified by automated IT (`SignInFlowIT`) rather than deleting the developer's own GitHub account.
+
 ### 6D Security tests, supply chain, load/chaos & backup drill: todo
 
 ## Phase 7 · After launch

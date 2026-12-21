@@ -51,4 +51,18 @@ public class AuditStore {
                         row.getString("reason"), json.readValue(row.getString("details"), new TypeReference<>() { })))
                 .list();
     }
+
+    /** Recent audit entries belonging to one user, for self-service data export (FR-3). */
+    public List<Entry> ofActor(UUID actorId, int limit) {
+        return jdbc.sql("""
+                SELECT a.*, u.display_name FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+                WHERE a.actor_id = :actor
+                ORDER BY a.at DESC, a.id DESC LIMIT :size
+                """).param("actor", actorId).param("size", limit)
+                .query((row, n) -> new Entry(row.getObject("id", UUID.class), row.getTimestamp("at").toInstant(),
+                        row.getString("service"), row.getObject("actor_id", UUID.class),
+                        row.getString("display_name"), row.getString("action"), row.getString("target"),
+                        row.getString("reason"), json.readValue(row.getString("details"), new TypeReference<>() { })))
+                .list();
+    }
 }

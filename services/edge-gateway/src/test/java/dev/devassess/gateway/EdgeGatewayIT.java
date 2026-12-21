@@ -271,6 +271,7 @@ class EdgeGatewayIT {
             browser.get().uri(path).exchange().expectBody(String.class).isEqualTo("ai-assistant-service " + path);
         }
         browser.get().uri("/api/v1/admin/audit").exchange().expectBody(String.class).isEqualTo("/api/v1/admin/audit");
+        browser.get().uri("/api/v1/me/export").exchange().expectBody(String.class).isEqualTo("/api/v1/me/export");
     }
 
     @Test

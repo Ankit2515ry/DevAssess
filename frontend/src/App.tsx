@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Link, Route, Routes, useMatch } from 'react-router';
 import { SignInPage } from './auth/SignInPage';
+import { PrivacyPage } from './auth/PrivacyPage';
 import { isAdmin, useUser } from './auth/user';
 import { UserMenu } from './auth/UserMenu';
 import { CatalogPage } from './catalog/CatalogPage';
@@ -69,6 +70,7 @@ export function App() {
             />
             <Route path="/contests" element={<ContestsPage />} />
             <Route path="/contests/:slug" element={<ContestPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             {isAdmin(user.data) &&
               Object.entries(ADMIN_PAGES).map(([path, Page]) => (
                 <Route

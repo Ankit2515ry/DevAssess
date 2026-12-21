@@ -61,6 +61,13 @@ public class AudienceStore {
                 """).param("id", contest).query(Participant.class).list();
     }
 
+    /** Removes contact details when a user deletes their account (FR-3, design 06 §11). */
+    public void deleteUser(UUID userId) {
+        jdbc.sql("DELETE FROM user_contacts WHERE user_id = :user").param("user", userId).update();
+        jdbc.sql("DELETE FROM notifications WHERE user_id = :user").param("user", userId).update();
+        jdbc.sql("DELETE FROM notification_preferences WHERE user_id = :user").param("user", userId).update();
+    }
+
     /** Everybody is reminded once, also people who register in the last minutes. */
     public List<Participant> takeReminders(Duration before, int max) {
         return jdbc.sql("""

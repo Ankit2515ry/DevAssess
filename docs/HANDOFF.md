@@ -1,9 +1,9 @@
 # Handoff: current status
 
-Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6A doc updates + Batch 6B implementation & doc updates). Update this file at the end of each work session.
+Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6C + doc updates). Update this file at the end of each work session.
 
 ## In one sentence
-Phases 0, 1, 2, 4, 5 and **Batches 6A & 6B** are done. **Next: Batch 6C (privacy: data export, account deletion, retention jobs, FR-3), then 6D; AWS comes last (ADR-031).**
+Phases 0, 1, 2, 4, 5 and **Batches 6A, 6B & 6C** are done. **Next: final local batch — Batch 6D (escape regression suite, SBOM/gitleaks config, load/chaos scripts, PostgreSQL backup & restore drill); AWS comes last (ADR-031).**
 
 ## Built and working
 "By hand" means that the developer tested it and confirmed it.
@@ -21,6 +21,7 @@ Phases 0, 1, 2, 4, 5 and **Batches 6A & 6B** are done. **Next: Batch 6C (privacy
 | AI tutor with real Ollama `qwen3:4b-instruct` (5C) | by hand |
 | Gateway circuit breakers, rate limits, refresh-token reuse revocation, audit logs, `security.txt` (6A) | by hand (`723a5e7`) |
 | Local observability, Prometheus/SLO buckets, domain metrics, Grafana dashboard, alerts, runbooks, `dlt-replay.sh` (6B) | by hand |
+| Privacy page, data export, account deletion event & consumers, retention cleanup (6C) | by hand (export/401); delete via IT |
 
 **Last automated results (2026-12-21):**
 - `./mvnw verify`: `BUILD SUCCESS`, 360 tests, 0 failures, 0 errors, 0 skipped (14m 53s across all 30 modules).
@@ -44,9 +45,14 @@ Phases 0, 1, 2, 4, 5 and **Batches 6A & 6B** are done. **Next: Batch 6C (privacy
 - Kept `spring.kafka.template.observation-enabled` off so `OutboxRelay` keeps the saved `traceparent` header.
 - Automated: 19/30 Maven modules passed `verify` (7m 19s); unchanged services rebuilt with `./mvnw -DskipTests package`.
 
+## Batch 6C summary (done 2026-12-21)
+- Built and verified: `UserDeletionRequestedV1` + JSON Schema, `GET /api/v1/me/export` & `DELETE /api/v1/me` in `identity-service` + gateway route, deletion/anonymization consumers in `leaderboard-service`, `notification-service` (+ 90-day read cleanup), and `ai-assistant-service`, and `/privacy` React page (`privacy.test.tsx`).
+- Verified by hand: `devassess-data.json` download, `DATA_EXPORTED` in `audit_log`, unauthenticated `GET /api/v1/me/export` -> `401` Problem Details with `traceId`. Permanent deletion verified in `SignInFlowIT`.
+- Automated: 14/14 Maven modules `BUILD SUCCESS` (4m 20s); frontend `typecheck`, 98/98 tests, and `vite build` passed.
+
 ## Next steps, in order
-1. Get the developer's OK on **Batch 6C** (privacy: data export, account deletion `DELETE /api/v1/me` + `UserDeletionRequestedV1`, retention jobs, privacy notice page, FR-3).
-2. Then **Batch 6D** (local escape suite, SBOM/gitleaks, load/chaos tests, backup drill).
+1. Get the developer's OK on **Batch 6D** (final local batch: escape regression suite `scripts/escape-suite.sh`, `cyclonedx-maven-plugin` SBOM + `.gitleaks.toml`, local load/chaos test scripts, PostgreSQL backup & restore drill `dev/backup-drill.sh`).
+2. After 6D passes: full `./mvnw verify` across all 30 modules, final status summary, and stop before AWS (ADR-031).
 
 ## Open questions
 - Which local batch of Phases 3 and 6 comes next (Option A, B, or C)?

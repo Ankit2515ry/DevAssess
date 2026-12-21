@@ -248,7 +248,7 @@ spring:
             - id: identity-service
               uri: lb://identity-service
               predicates:
-                - Path=/api/v1/me,/api/v1/admin/audit
+                - Path=/api/v1/me,/api/v1/me/export,/api/v1/admin/audit
               filters:
                 - name: RequestRateLimiter
                   args:

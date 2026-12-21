@@ -10,6 +10,7 @@ import dev.devassess.platform.events.SubmissionFailedV1;
 import dev.devassess.platform.events.SubmissionGradedV1;
 import dev.devassess.platform.events.SubmissionRegradedV1;
 import dev.devassess.platform.events.Topics;
+import dev.devassess.platform.events.UserDeletionRequestedV1;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.events.UserUpdatedV1;
 import dev.devassess.platform.kafka.EventReader;
@@ -78,6 +79,11 @@ class EventsListener {
             case "UserUpdated" -> {
                 UserUpdatedV1 user = reader.data(event, UserUpdatedV1.class);
                 contests.savePlayer(user.userId(), user.displayName());
+            }
+            case "UserDeletionRequested" -> {
+                UserDeletionRequestedV1 deleted = reader.data(event, UserDeletionRequestedV1.class);
+                // Keep the row so contest standings and ranks stay consistent (design 06 §11)
+                contests.savePlayer(deleted.userId(), "deleted user");
             }
             default -> { }   // not for us
         }

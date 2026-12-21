@@ -227,6 +227,42 @@ class SignInFlowIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void exportReturnsAccountDataAndDeleteAnonymizesAndRevokesTokens() throws Exception {
+        JsonNode tokens = exchange(signIn());
+        String access = tokens.get("access_token").asString();
+        String refresh = tokens.get("refresh_token").asString();
+        UUID user = UUID.fromString(claims(tokens, "access_token").getSubject());
+
+        HttpResponse<String> export = http.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/v1/me/export"))
+                .header("Authorization", "Bearer " + access).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(export.statusCode()).isEqualTo(200);
+        assertThat(export.headers().firstValue("Content-Disposition").orElse(""))
+                .contains("devassess-data.json");
+        JsonNode body = json.readTree(export.body());
+        assertThat(body.at("/account/displayName").asString()).isEqualTo("Asha");
+        assertThat(body.at("/account/providers/0/provider").asString()).isEqualTo("github");
+
+        HttpResponse<String> deleted = http.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/v1/me"))
+                .header("Authorization", "Bearer " + access).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(deleted.statusCode()).isEqualTo(204);
+
+        assertThat(jdbc.sql("SELECT status FROM users WHERE id = :id").param("id", user)
+                .query(String.class).single()).isEqualTo("DELETING");
+        assertThat(jdbc.sql("SELECT display_name FROM users WHERE id = :id").param("id", user)
+                .query(String.class).single()).isEqualTo("deleted user");
+        assertThat(jdbc.sql("SELECT count(*) FROM user_identities WHERE user_id = :id").param("id", user)
+                .query(Integer.class).single()).isZero();
+        assertThat(refresh(refresh).statusCode()).isEqualTo(400);
+        assertThat(getMe(access).statusCode()).isEqualTo(401);
+        assertThat(jdbc.sql("SELECT event_type FROM outbox WHERE msg_key = :key")
+                .param("key", user.toString()).query(String.class).list()).contains("UserDeletionRequested");
+        assertThat(jdbc.sql("SELECT action FROM audit_log WHERE actor_id = :id")
+                .param("id", user).query(String.class).list()).contains("DATA_EXPORTED", "ACCOUNT_DELETED");
+    }
+
+    @Test
     void serviceGetsATokenWithOnlyItsScope() throws Exception {
         HttpResponse<String> response = post("/oauth2/token", "assessment-service:assessment-secret",
                 Map.of("grant_type", "client_credentials", "scope", "challenge.read"));

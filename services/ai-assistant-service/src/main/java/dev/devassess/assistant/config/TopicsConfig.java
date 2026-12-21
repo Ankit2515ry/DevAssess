@@ -22,4 +22,9 @@ class TopicsConfig {
     NewTopic auditEvents() {
         return TopicBuilder.name(Topics.AUDIT_EVENTS).partitions(3).build();
     }
+
+    @Bean
+    NewTopic userEvents() {
+        return TopicBuilder.name(Topics.USER_EVENTS).partitions(6).build();
+    }
 }
