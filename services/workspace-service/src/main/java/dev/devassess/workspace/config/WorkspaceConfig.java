@@ -36,4 +36,9 @@ class WorkspaceConfig {
     NewTopic sandboxEvents() {
         return TopicBuilder.name(Topics.SANDBOX_EVENTS).partitions(12).build();
     }
+
+    @Bean
+    NewTopic auditEvents() {
+        return TopicBuilder.name(Topics.AUDIT_EVENTS).partitions(3).build();
+    }
 }

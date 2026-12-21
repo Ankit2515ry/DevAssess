@@ -5,6 +5,7 @@ import dev.devassess.assessment.domain.ContestStatus;
 import dev.devassess.assessment.infra.clients.ChallengeClient.CurrentVersion;
 import dev.devassess.assessment.infra.persistence.ContestStore;
 import dev.devassess.assessment.infra.persistence.ContestStore.ContestView;
+import dev.devassess.platform.events.AuditRecordedV1;
 import dev.devassess.platform.events.ContestCancelledV1;
 import dev.devassess.platform.events.ContestClosedV1;
 import dev.devassess.platform.events.ContestEndedV1;
@@ -94,6 +95,9 @@ public class ContestService {
         try {
             transaction.executeWithoutResult(tx -> {
                 contests.insert(contest, problems, admin);
+                outbox.add(Topics.AUDIT_EVENTS, admin, "contest", contest.id(),
+                        new AuditRecordedV1(admin, "CONTEST_CREATED", "contest/" + contest.slug(), null,
+                                Map.of("title", contest.title())));
                 publish(contest.id(), new ContestScheduledV1(contest.id(), contest.slug(), contest.title(),
                         contest.startsAt(), contest.freezeAt(), contest.endsAt(), problems.stream()
                                 .map(p -> new ContestScheduledV1.Problem(p.challengeVersionId(), p.label(), p.points()))
@@ -111,6 +115,8 @@ public class ContestService {
         boolean cancelled = Boolean.TRUE.equals(transaction.execute(tx -> {
             boolean changed = contests.cancel(contest.id());
             if (changed) {
+                outbox.add(Topics.AUDIT_EVENTS, admin, "contest", contest.id(),
+                        new AuditRecordedV1(admin, "CONTEST_CANCELLED", "contest/" + contest.slug(), null, Map.of()));
                 publish(contest.id(), new ContestCancelledV1(contest.id()));
             }
             return changed;

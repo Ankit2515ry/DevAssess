@@ -201,6 +201,29 @@ class SignInFlowIT extends PostgresIntegrationTest {
         assertThat(refresh(tokens.get("refresh_token").asString()).statusCode()).isEqualTo(400);
         assertThat(getMe(tokens.get("access_token").asString()).statusCode()).isEqualTo(401);
         assertThat(returnFromGitHub()).isEqualTo("http://app.test/?signin=failed");
+        assertThat(jdbc.sql("SELECT action FROM audit_log ORDER BY at").query(String.class).list())
+                .contains("SIGN_IN", "SIGN_IN_FAILED");
+    }
+
+    @Test
+    void reusingAnOldRefreshTokenRevokesTheWholeChain() throws Exception {
+        jdbc.sql("DELETE FROM oauth2_authorization").update();
+        JsonNode first = exchange(signIn());
+        UUID user = UUID.fromString(claims(first, "access_token").getSubject());
+        String oldRefresh = first.get("refresh_token").asString();
+
+        HttpResponse<String> rotatedResponse = refresh(oldRefresh);
+        assertThat(rotatedResponse.statusCode()).as(rotatedResponse.body()).isEqualTo(200);
+        String newRefresh = json.readTree(rotatedResponse.body()).get("refresh_token").asString();
+
+        // Replaying the old refresh token fails and deletes the entire authorization row
+        assertThat(refresh(oldRefresh).statusCode()).isEqualTo(400);
+        assertThat(jdbc.sql("SELECT count(*) FROM oauth2_authorization").query(Integer.class).single()).isZero();
+        // The newer refresh token from the same sign-in is now revoked too
+        assertThat(refresh(newRefresh).statusCode()).isEqualTo(400);
+        assertThat(jdbc.sql("""
+                SELECT action FROM audit_log WHERE action = 'REFRESH_TOKEN_REUSED' AND actor_id = :user
+                """).param("user", user).query(String.class).list()).hasSize(1);
     }
 
     @Test

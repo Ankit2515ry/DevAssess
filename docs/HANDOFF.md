@@ -1,9 +1,9 @@
 # Handoff: current status
 
-Written 2026-12-21. Branch `main`, commit `6e00913` (uncommitted edits: `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/log.md`). Update this file at the end of each work session.
+Written 2026-12-21. Branch `main`, commit `6e00913` (uncommitted edits: Batch 5C doc updates + Batch 6A gateway hardening & security). Update this file at the end of each work session.
 
 ## In one sentence
-Phases 0, 1, 2, 4 and 5 (including batch 5C, the AI tutor with real local Ollama) are done. **Next: pick a local batch from Phases 3 and 6 (ADR-031); AWS comes last.**
+Phases 0, 1, 2, 4 and 5 (including batch 5C, the AI tutor with real local Ollama) are done. **Batch 6A (gateway hardening, refresh-token reuse revocation, audit logs, `security.txt`) is built and passes automated tests — waiting for manual test before Batch 6B.**
 
 ## Built and working
 "By hand" means that the developer tested it and confirmed it.
@@ -33,13 +33,34 @@ Phases 0, 1, 2, 4 and 5 (including batch 5C, the AI tutor with real local Ollama
 - Small-model quirks seen in CLI probes (not blocking): misspelled `devassess` as `dev-essess` once on a `listFiles`-only reply; guessed `createTodo` instead of `create` once when refusing without reading; minor factual slips on a general Java `record` question.
 - Not checked by hand yet: the tutor chat inside a review page, and `CodeLimiter(5)` cutting real-model output (the model refused the jailbreak on its own).
 
+## Batch 6A in progress (built & automated tests green, 2026-12-21)
+- **Gateway (`edge-gateway`):**
+  - Added `spring-cloud-starter-circuitbreaker-reactor-resilience4j` (5.1.0 / Resilience4j 2.4.0) and `spring-boot-starter-data-redis-reactive` (4.2.1).
+  - Per-route circuit breakers (`GatewayResilienceConfig`, `FallbackController`), preserving `401` (`OAuth2AuthorizationException`) and `504` (`GATEWAY_TIMEOUT`) and returning `503` Problem Details on failures/open circuits. TimeLimiter stays above response timeout (12s default, 95s submissions, 1h streaming).
+  - Valkey-backed `RedisRateLimiter` per user (`general` 20/s burst 40, `POST .../submissions` 6/min, `POST .../assistant/messages` 10/min, `POST .../activity:batch` 1 per 2s) + per-IP sign-in limiter (`rl:signin:<ip>`, 30/min, fails open if Valkey blips).
+- **Identity (`identity-service`):**
+  - Added `V5__refresh_token_history.sql` (SHA-256 hashes of rotated refresh tokens, never raw tokens) + `TheftDetectingAuthorizationService` (deletes the whole authorization row when an old refresh token is replayed, revoking the active token chain and emitting one `REFRESH_TOKEN_REUSED` audit row).
+  - `ExpiredSignInCleanup` now also removes orphaned rows from `oauth2_refresh_token_history`.
+  - Direct `AuditStore` entries for `SIGN_IN`, `SIGN_IN_FAILED` (anonymous zero UUID), and `REFRESH_TOKEN_REUSED`.
+- **Audit events (`assessment-service`, `workspace-service`):**
+  - Added `auditEvents()` Kafka topic bean (`platform.audit.v1`) to both `TopicConfig` and `WorkspaceConfig`.
+  - `ContestService` emits `CONTEST_CREATED` and `CONTEST_CANCELLED`; `ContinuationService.kill` emits `SANDBOX_KILLED` with the admin's user id.
+- **Security metadata:** added `frontend/public/.well-known/security.txt`.
+- **Automated results (2026-12-21):**
+  - `identity-service`: 15/15 passed (`SignInFlowIT`, `AuditIT`).
+  - `assessment-service`: `BUILD SUCCESS`.
+  - `workspace-service`: `BUILD SUCCESS`.
+  - `edge-gateway`: 18/18 passed (`EdgeGatewayIT`, including circuit breaker opening and 6/min submission rate limit).
+  - Frontend: `typecheck` + 97/97 tests passed.
+- **Deferred from 6A (documented honestly):**
+  - `auth_time` recent sign-in enforcement for admin actions (skipped so existing synthetic-JWT tests across services do not break).
+  - `challenge-service` publish audit (it has no outbox/Kafka yet).
+  - `RedisRateLimiter` returns empty-body `429` (the sign-in IP limiter returns `429` Problem Details).
+
 ## Next steps, in order
-1. Developer commits the 5C status docs update (`PROGRESS.md`, `log.md`, `HANDOFF.md`).
-2. Pick the next local batch from Phases 3 and 6 (ADR-031; AWS comes last), using [design/09_roadmap.md](design/09_roadmap.md) §4 and "Later" in [PROGRESS.md](PROGRESS.md):
-   - **Option A — Reliability & Gateway hardening:** circuit breakers and rate limits in `edge-gateway` (02 §7.3), plus frontend lint if supported / small cleanup.
-   - **Option B — Local observability:** Prometheus, Grafana, Loki, Tempo (or Jaeger) in `dev/compose.yml`, custom metrics (e.g. `rj_ai_*`, grading/sandbox metrics), overview dashboard, and end-to-end trace across gateway → Kafka → grader.
-   - **Option C — Privacy & Account lifecycle (Phase 6):** data export, account deletion, retention jobs, audit entries for admin/auth actions (06 §11, 06 §13).
-3. Agree on the batch plan before editing code.
+1. Developer runs the Batch 6A manual test script and confirms ("it works").
+2. Update `PROGRESS.md` and `log.md`, then suggest a commit message.
+3. Proceed to **Batch 6B** (local observability, `/actuator/prometheus`, domain metrics, optional `dev/compose.observability.yml`, SLO rules, dashboards, runbooks, `tools/dlt-replay`), **Batch 6C** (privacy export/deletion/retention), and **Batch 6D** (escape suite, SBOM/gitleaks, load/chaos tests, backup drill).
 
 ## Open questions
 - Which local batch of Phases 3 and 6 comes next (Option A, B, or C)?

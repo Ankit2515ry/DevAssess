@@ -45,6 +45,7 @@ import reactor.core.scheduler.Schedulers;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"management.server.port=0", "GATEWAY_CLIENT_SECRET=gateway-secret",
                 "devassess.public-url=http://app.test",
+                "devassess.rate-limit.sign-in-per-minute=100",
                 "spring.cloud.gateway.server.webflux.httpclient.response-timeout=1s"})
 @AutoConfigureWebTestClient(timeout = "20s")
 class EdgeGatewayIT {
@@ -64,6 +65,7 @@ class EdgeGatewayIT {
     private static final Map<String, String> NONCES = new ConcurrentHashMap<>();
     private static final List<String> REVOKED = new CopyOnWriteArrayList<>();
     private static final AtomicInteger RENEWALS = new AtomicInteger();
+    private static final AtomicInteger FLAKY_CALLS = new AtomicInteger();
     private static volatile int tokenLifetime;
     private static volatile boolean renewalAllowed;
 
@@ -82,6 +84,11 @@ class EdgeGatewayIT {
             return routes.routes()
                     .route("stopped", r -> r.path("/test/stopped").uri("lb://stopped-service"))
                     .route("unregistered", r -> r.path("/test/unregistered").uri("lb://nobody-knows-me"))
+                    .route("flaky", r -> r.path("/test/flaky")
+                            .filters(f -> f.circuitBreaker(c -> c.setName("flaky")
+                                    .setFallbackUri("forward:/internal-fallback")
+                                    .addStatusCode("500")))
+                            .uri("lb://flaky-service"))
                     .build();
         }
     }
@@ -102,6 +109,7 @@ class EdgeGatewayIT {
             closedPort = socket.getLocalPort();
         }
         registry.add(instances + "stopped-service[0].uri", () -> "http://localhost:" + closedPort);
+        registry.add(instances + "flaky-service[0].uri", EdgeGatewayIT::startFlakyService);
     }
 
     @BeforeEach
@@ -273,6 +281,20 @@ class EdgeGatewayIT {
         }
     }
 
+    private static String startFlakyService() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            server.createContext("/", e -> {
+                FLAKY_CALLS.incrementAndGet();
+                answer(e, 500, "text/plain", "boom");
+            });
+            server.start();
+            return "http://localhost:" + server.getAddress().getPort();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static String startNamedService(String name) {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -312,6 +334,30 @@ class EdgeGatewayIT {
         expectProblem(browser, "/test/stopped", 503, "SERVICE_UNAVAILABLE");
         expectProblem(browser, "/test/unregistered", 503, "SERVICE_UNAVAILABLE");
         expectProblem(browser, "/api/v1/challenges/slow", 504, "GATEWAY_TIMEOUT");
+    }
+
+    @Test
+    void circuitBreakerOpensAfterRepeatedFailures() {
+        FLAKY_CALLS.set(0);
+        WebTestClient browser = signedIn();
+        for (int i = 0; i < 5; i++) {
+            expectProblem(browser, "/test/flaky", 503, "SERVICE_UNAVAILABLE");
+        }
+        assertThat(FLAKY_CALLS.get()).isEqualTo(5);
+
+        // Breaker is now open: the 6th call fails fast without reaching the backend
+        expectProblem(browser, "/test/flaky", 503, "SERVICE_UNAVAILABLE");
+        assertThat(FLAKY_CALLS.get()).isEqualTo(5);
+    }
+
+    @Test
+    void submissionRateLimiterRejectsBurstBeyondSixPerMinute() {
+        WebTestClient browser = withCsrf(signedIn());
+        for (int i = 0; i < 6; i++) {
+            browser.post().uri("/api/v1/sessions/rate-test/submissions").exchange().expectStatus().isOk();
+        }
+        browser.post().uri("/api/v1/sessions/rate-test/submissions").exchange()
+                .expectStatus().isEqualTo(429);
     }
 
     @Test

@@ -16,9 +16,14 @@ public class ExpiredSignInCleanup {
 
     @Scheduled(cron = "0 17 * * * *")   // every hour; harmless if two instances do it together
     public int deleteExpired() {
-        return jdbc.sql("""
+        int removed = jdbc.sql("""
                 DELETE FROM oauth2_authorization
                 WHERE coalesce(refresh_token_expires_at, access_token_expires_at, authorization_code_expires_at) < now() - interval '1 day'
                 """).update();
+        jdbc.sql("""
+                DELETE FROM oauth2_refresh_token_history h
+                WHERE NOT EXISTS (SELECT 1 FROM oauth2_authorization a WHERE a.id = h.authorization_id)
+                """).update();
+        return removed;
     }
 }

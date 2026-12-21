@@ -25,4 +25,9 @@ class TopicConfig {
     NewTopic leaderboardEvents() {
         return TopicBuilder.name(Topics.LEADERBOARD_EVENTS).partitions(3).build();
     }
+
+    @Bean
+    NewTopic auditEvents() {
+        return TopicBuilder.name(Topics.AUDIT_EVENTS).partitions(3).build();
+    }
 }

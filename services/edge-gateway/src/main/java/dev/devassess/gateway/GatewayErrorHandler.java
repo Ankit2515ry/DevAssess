@@ -95,6 +95,7 @@ class GatewayErrorHandler implements ErrorWebExceptionHandler {
             case UNAUTHORIZED -> "Please sign in.";
             case FORBIDDEN -> "You are not allowed to do this.";
             case NOT_FOUND -> "There is nothing at this address.";
+            case TOO_MANY_REQUESTS -> "Too many requests. Please wait a moment and try again.";
             case SERVICE_UNAVAILABLE -> "The service is not available right now. Please try again soon.";
             case GATEWAY_TIMEOUT -> "The service took too long to answer.";
             default -> status.is5xxServerError()

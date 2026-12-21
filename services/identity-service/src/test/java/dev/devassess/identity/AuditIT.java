@@ -58,13 +58,18 @@ class AuditIT extends PostgresIntegrationTest implements KafkaTestContainer {
         UUID second = UUID.randomUUID();
         send(second, admin, "BULK_REGRADE_REQUESTED", "a wrong test");
 
-        await().atMost(Duration.ofSeconds(40)).until(() -> audit.page(null, 10).size() == 2);
-        List<AuditStore.Entry> entries = audit.page(null, 1);
+        await().atMost(Duration.ofSeconds(40)).until(() -> {
+            List<UUID> ids = audit.page(null, 50).stream().map(AuditStore.Entry::id).toList();
+            return ids.contains(first) && ids.contains(second);
+        });
+        List<AuditStore.Entry> entries = audit.page(null, 50).stream()
+                .filter(e -> e.id().equals(first) || e.id().equals(second)).toList();
+        assertThat(entries).hasSize(2);
         assertThat(entries.getFirst().reason()).isEqualTo("a wrong test");
         assertThat(entries.getFirst().actorName()).isEqualTo("Asha");
         assertThat(entries.getFirst().details()).containsEntry("count", "3");
         assertThat(entries.getFirst().service()).isEqualTo("test-service");
-        assertThat(audit.page(second, 10)).extracting(AuditStore.Entry::id).containsExactly(first);
+        assertThat(audit.page(second, 50)).extracting(AuditStore.Entry::id).contains(first).doesNotContain(second);
 
         for (String change : List.of("UPDATE audit_log SET reason = 'x'", "DELETE FROM audit_log",
                 "TRUNCATE audit_log")) {

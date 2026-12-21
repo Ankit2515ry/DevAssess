@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,8 +68,8 @@ class AdminController {
 
     @PostMapping("/sandboxes/{id}:kill")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    void kill(@PathVariable UUID id) {
-        continuation.kill(id);
+    void kill(@PathVariable UUID id, @AuthenticationPrincipal Jwt user) {
+        continuation.kill(id, UUID.fromString(user.getSubject()));
     }
 
     @GetMapping("/warm-pools")

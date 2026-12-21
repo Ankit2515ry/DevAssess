@@ -2,11 +2,16 @@ package dev.devassess.identity.app;
 
 import dev.devassess.identity.domain.ProviderProfile;
 import dev.devassess.identity.domain.User;
+import dev.devassess.identity.infra.persistence.AuditStore;
 import dev.devassess.identity.infra.persistence.UserStore;
+import dev.devassess.platform.events.AuditRecordedV1;
 import dev.devassess.platform.events.Topics;
 import dev.devassess.platform.events.UserRegisteredV1;
 import dev.devassess.platform.events.UserUpdatedV1;
+import dev.devassess.platform.events.UuidV7;
 import dev.devassess.platform.outbox.Outbox;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -18,11 +23,13 @@ import org.springframework.transaction.support.TransactionOperations;
 public class SignInService {
 
     private final UserStore users;
+    private final AuditStore audit;
     private final Outbox outbox;
     private final TransactionOperations transaction;
 
-    SignInService(UserStore users, Outbox outbox, TransactionOperations transaction) {
+    SignInService(UserStore users, AuditStore audit, Outbox outbox, TransactionOperations transaction) {
         this.users = users;
+        this.audit = audit;
         this.outbox = outbox;
         this.transaction = transaction;
     }
@@ -49,6 +56,9 @@ public class SignInService {
         });
         users.recordSignIn(id, profile);
         User user = users.find(id).orElseThrow();
+        audit.add(UuidV7.create(), Instant.now(), "identity-service",
+                new AuditRecordedV1(id, "SIGN_IN", "user/" + id, null,
+                        Map.of("provider", profile.provider(), "newUser", String.valueOf(known.isEmpty()))));
         // Other services keep a copy of the name and the address. Sending them at every sign-in also
         // repairs the copy of a service that was started later.
         outbox.add(Topics.USER_EVENTS, id, "user", id, known.isEmpty()

@@ -26,66 +26,238 @@ spring:
               uri: lb://challenge-service
               predicates:
                 - Path=/api/v1/challenges/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: challenge-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: workspace-service        # before assessment-service, which takes the other session paths
               uri: lb://workspace-service
               predicates:
                 - Path=/api/v1/sessions/*/workspace,/api/v1/sessions/*/workspace:resume,/api/v1/sessions/*/workspace:reset,/api/v1/sessions/*/previews,/api/v1/sessions/*/changes,/api/v1/sessions/*/starter/**,/api/v1/sessions/*/tree,/api/v1/sessions/*/files/**,/api/v1/sessions/*/files:move,/api/v1/sessions/*/visible-tests:run,/api/v1/sessions/*/stream-tickets
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: workspace-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: workspace-admin              # each service checks the role ADMIN
               uri: lb://workspace-service
               predicates:
                 - Path=/api/v1/admin/nodes,/api/v1/admin/sandboxes/**,/api/v1/admin/warm-pools/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: workspace-admin
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: submission-admin
               uri: lb://submission-service
               predicates:
                 - Path=/api/v1/admin/grading-queue,/api/v1/admin/submissions/**,/api/v1/admin/regrades,/api/v1/admin/regrades/**,/api/v1/admin/graded-versions
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: submission-admin
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: submission-review            # before activity-service, which has the other review paths
               uri: lb://submission-service
               predicates:
                 - Path=/api/v1/review/results,/api/v1/review/submissions/**,/api/v1/review/sessions/*/submissions
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: submission-review
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: ai-ask                       # stricter limit only on asking new questions (10/min)
+              uri: lb://ai-assistant-service
+              predicates:
+                - Path=/api/v1/sessions/*/assistant/messages
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@aiRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: ai-ask
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
+              metadata:
+                response-timeout: -1
             - id: ai-assistant-service         # optional; an answer can take minutes
               uri: lb://ai-assistant-service
               predicates:
                 - Path=/api/v1/sessions/*/assistant/messages,/api/v1/review/sessions/*/assistant/messages
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: ai-assistant-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
               metadata:
                 response-timeout: -1
+            - id: activity-batch               # stricter limit on recording batches (1 per 2 s)
+              uri: lb://activity-service
+              predicates:
+                - Path=/api/v1/sessions/*/activity:batch
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@activityRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: activity-batch
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: activity-service             # optional, like the two services for contests
               uri: lb://activity-service
               predicates:
                 - Path=/api/v1/sessions/*/activity:batch,/api/v1/review/sessions,/api/v1/review/sessions/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: activity-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: submission-events            # a stream that stays open as long as the page
               uri: lb://submission-service
               predicates:
                 - Path=/api/v1/submissions/*/events
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: submission-events
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
               metadata:
                 response-timeout: -1
+            - id: submission-create            # stricter limit on creating submissions (6/min)
+              uri: lb://submission-service
+              predicates:
+                - Path=/api/v1/sessions/*/submissions
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@submissionRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: submission-create
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
+              metadata:
+                response-timeout: 90000        # submitting packs the workspace first
             - id: submission-service           # also before assessment-service
               uri: lb://submission-service
               predicates:
                 - Path=/api/v1/sessions/*/submissions,/api/v1/submissions/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: submission-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
               metadata:
                 response-timeout: 90000        # submitting packs the workspace first
             - id: leaderboard-service          # before assessment-service, which has the contests
               uri: lb://leaderboard-service
               predicates:
                 - Path=/api/v1/contests/*/leaderboard,/api/v1/contests/*/leaderboard/me
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: leaderboard-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: assessment-service
               uri: lb://assessment-service
               predicates:
                 - Path=/api/v1/sessions,/api/v1/sessions/**,/api/v1/me/sessions,/api/v1/contests,/api/v1/contests/**,/api/v1/admin/contests,/api/v1/admin/contests/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: assessment-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: notification-stream          # stays open as long as the page
               uri: lb://notification-service
               predicates:
                 - Path=/api/v1/me/notifications/stream
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: notification-stream
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
               metadata:
                 response-timeout: -1
             - id: notification-service
               uri: lb://notification-service
               predicates:
                 - Path=/api/v1/me/notifications,/api/v1/me/notifications/**,/api/v1/me/notifications:readAll,/api/v1/me/notification-preferences
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: notification-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: identity-service
               uri: lb://identity-service
               predicates:
                 - Path=/api/v1/me,/api/v1/admin/audit
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    rate-limiter: "#{@generalRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: identity-service
+                    fallbackUri: forward:/internal-fallback
+                    statusCodes: [500, 502, 503, 504]
 server:
   port: 8080
   reactive:

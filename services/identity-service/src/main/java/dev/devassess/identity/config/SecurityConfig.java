@@ -8,7 +8,10 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import dev.devassess.identity.domain.User;
 import dev.devassess.identity.infra.github.GitHubUserService;
+import dev.devassess.identity.infra.persistence.AuditStore;
 import dev.devassess.identity.infra.persistence.UserStore;
+import dev.devassess.platform.events.AuditRecordedV1;
+import dev.devassess.platform.events.UuidV7;
 import dev.devassess.platform.web.ApiSecurity;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,8 +23,10 @@ import java.security.KeyFactory;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAPublicKeySpec;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +36,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.converter.RsaKeyConverters;
 import org.springframework.security.core.Authentication;
@@ -90,7 +96,7 @@ class SecurityConfig {
     /** 3. The way to GitHub and back. Everything else is closed. */
     @Bean
     @Order(3)
-    SecurityFilterChain signIn(HttpSecurity http, GitHubUserService gitHubUsers,
+    SecurityFilterChain signIn(HttpSecurity http, GitHubUserService gitHubUsers, AuditStore audit,
             @Value("${devassess.public-url}") String publicUrl) throws Exception {
         http.authorizeHttpRequests(requests -> requests
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -102,6 +108,10 @@ class SecurityConfig {
                 .defaultSuccessUrl(publicUrl)   // only if nobody asked us for a sign-in
                 .failureHandler((request, response, ex) -> {
                     log.warn("Sign-in failed: {}", ex.toString());
+                    audit.add(UuidV7.create(), Instant.now(), "identity-service",
+                            new AuditRecordedV1(TheftDetectingAuthorizationService.ANONYMOUS_ACTOR,
+                                    "SIGN_IN_FAILED", "oauth2/github", null,
+                                    Map.of("error", ex.getClass().getSimpleName())));
                     response.sendRedirect(publicUrl + "/?signin=failed");
                 }));
         return http.build();
@@ -125,8 +135,10 @@ class SecurityConfig {
 
     /** Codes and refresh tokens in PostgreSQL, so a restart does not sign everybody out. */
     @Bean
-    OAuth2AuthorizationService authorizationService(JdbcOperations jdbc, RegisteredClientRepository clients) {
-        return new JdbcOAuth2AuthorizationService(jdbc, clients);
+    OAuth2AuthorizationService authorizationService(JdbcOperations jdbc, JdbcClient jdbcClient,
+            RegisteredClientRepository clients, AuditStore audit) {
+        return new TheftDetectingAuthorizationService(
+                new JdbcOAuth2AuthorizationService(jdbc, clients), jdbcClient, audit);
     }
 
     /**

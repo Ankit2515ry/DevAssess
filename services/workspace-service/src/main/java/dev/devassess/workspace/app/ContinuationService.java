@@ -1,5 +1,6 @@
 package dev.devassess.workspace.app;
 
+import dev.devassess.platform.events.AuditRecordedV1;
 import dev.devassess.platform.events.SandboxFailedV1;
 import dev.devassess.platform.events.SandboxLostV1;
 import dev.devassess.platform.events.Topics;
@@ -11,6 +12,7 @@ import dev.devassess.workspace.domain.SandboxState;
 import dev.devassess.workspace.infra.persistence.NodeStore;
 import dev.devassess.workspace.infra.persistence.SandboxStore;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,7 +107,7 @@ public class ContinuationService {
 
     /** An administrator ends a sandbox, and with it the session. */
     @Transactional
-    public void kill(UUID sandboxId) {
+    public void kill(UUID sandboxId, UUID admin) {
         Sandbox sandbox = sandboxes.find(sandboxId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
                 "SANDBOX_NOT_FOUND", "Sandbox not found", "There is no sandbox with this id."));
         boolean over = switch (sandbox.state()) {
@@ -117,6 +119,9 @@ public class ContinuationService {
                     "The sandbox is " + sandbox.state() + ". Load the list again.");
         }
         log.warn("An administrator ended sandbox {} of session {}", sandboxId, sandbox.sessionId());
+        outbox.add(Topics.AUDIT_EVENTS, admin, "sandbox", sandboxId,
+                new AuditRecordedV1(admin, "SANDBOX_KILLED", "sandbox/" + sandboxId, null,
+                        sandbox.sessionId() == null ? Map.of() : Map.of("sessionId", sandbox.sessionId().toString())));
         if (sandbox.sessionId() != null) {
             outbox.add(Topics.SANDBOX_EVENTS, sandbox.sessionId(), "sandbox", sandboxId,
                     new SandboxFailedV1(sandbox.sessionId(), sandboxId, "ENDED_BY_ADMIN"));
