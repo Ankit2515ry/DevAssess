@@ -319,7 +319,21 @@ Plan: 09 §4.
 - **Notes:** `./mvnw verify` passed (360 tests, 0 failed, 0 skipped) and all 13 services (`dev/services.sh start` + `start tutor`) became healthy. Not yet checked by hand: the chat inside a review page (needs `ADMIN` and a timed session), and `CodeLimiter(5)` cutting real-model output (the model refused the jailbreak on its own). `ai-assistant-service` starts only with `dev/services.sh start tutor`, together with `dev/ollama.sh start`.
 
 ## Phase 6 · Hardening and launch
-Plan: 09 §4.
+Plan: 09 §4. Local parts first; AWS comes last (ADR-031).
+
+### 6A Gateway hardening, refresh-token reuse detection & audit logs: done 2026-12-21
+- **Goal:** harden the gateway and complete local security/audit basics (`02 §7.3`, `06 §3.2`, `06 §5`, `06 §13`, `06 §15`).
+- **Build:**
+  - `edge-gateway`: per-route Resilience4j circuit breakers (`GatewayResilienceConfig`, `FallbackController`, preserving `401` and `504`, `503` Problem Details on failures/open circuits); Valkey-backed `RedisRateLimiter` (`20/s` burst `40` general; `6/min` submissions; `10/min` AI questions; `1 per 2s` activity batches) + `30/min` per-IP sign-in limiter.
+  - `identity-service`: `V5__refresh_token_history.sql` (SHA-256 hashes of rotated refresh tokens, never raw tokens) + `TheftDetectingAuthorizationService` (revokes the whole token chain on replay and records `REFRESH_TOKEN_REUSED`), orphaned-history cleanup in `ExpiredSignInCleanup`, direct `AuditStore` entries for `SIGN_IN` and `SIGN_IN_FAILED`.
+  - `assessment-service` & `workspace-service`: `platform.audit.v1` topic bean (`auditEvents()`); `CONTEST_CREATED`, `CONTEST_CANCELLED`, `SANDBOX_KILLED` audit events.
+  - `frontend/public/.well-known/security.txt`.
+- **Manual test:** confirmed by hand (`723a5e7`): all 12 core services healthy after `docker compose up -d --wait`, `security.txt` served, `SIGN_IN` row recorded in `audit_log`, `challenge-service` stop/start verified.
+- **Notes:** `identity-service` 15/15, `edge-gateway` 18/18, `assessment-service` & `workspace-service` `BUILD SUCCESS`, frontend `typecheck` + 97/97. Deferred: `auth_time` enforcement on admin endpoints (to avoid breaking synthetic JWT tests) and `challenge-service` publish audit (no outbox/Kafka yet). `RedisRateLimiter` returns empty-body `429` (the sign-in IP limiter returns `429` Problem Details).
+
+### 6B Local observability, SLOs, dashboards & runbooks: todo
+### 6C Privacy, data export, account deletion & retention: todo
+### 6D Security tests, supply chain, load/chaos & backup drill: todo
 
 ## Phase 7 · After launch
 Plan: 09 §4.
