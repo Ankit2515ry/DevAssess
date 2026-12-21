@@ -20,9 +20,15 @@ pipeline {
             steps {
                 dir('frontend') {
                     sh 'npm ci --no-audit --no-fund'
+                    sh 'npm run typecheck'
                     sh 'npm test'
                     sh 'npm run build'
                 }
+            }
+        }
+        stage('Security') {
+            steps {
+                sh 'dev/security-scan.sh'
             }
         }
     }

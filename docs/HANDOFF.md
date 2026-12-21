@@ -1,9 +1,9 @@
 # Handoff: current status
 
-Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6C + doc updates). Update this file at the end of each work session.
+Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6D + doc updates). Update this file at the end of each work session.
 
 ## In one sentence
-Phases 0, 1, 2, 4, 5 and **Batches 6A, 6B & 6C** are done. **Next: final local batch — Batch 6D (escape regression suite, SBOM/gitleaks config, load/chaos scripts, PostgreSQL backup & restore drill); AWS comes last (ADR-031).**
+**All local work in Phases 0, 1, 2, 4, 5, and local parts of Phases 3 & 6 (Batches 6A–6D) are complete and verified by hand.** Only AWS/server deployment remains (ADR-031).
 
 ## Built and working
 "By hand" means that the developer tested it and confirmed it.
@@ -22,6 +22,7 @@ Phases 0, 1, 2, 4, 5 and **Batches 6A, 6B & 6C** are done. **Next: final local b
 | Gateway circuit breakers, rate limits, refresh-token reuse revocation, audit logs, `security.txt` (6A) | by hand (`723a5e7`) |
 | Local observability, Prometheus/SLO buckets, domain metrics, Grafana dashboard, alerts, runbooks, `dlt-replay.sh` (6B) | by hand |
 | Privacy page, data export, account deletion event & consumers, retention cleanup (6C) | by hand (export/401); delete via IT |
+| Escape suite, backup drill, security scan, CycloneDX SBOM profile, load smoke test, CI stage (6D) | by hand |
 
 **Last automated results (2026-12-21):**
 - `./mvnw verify`: `BUILD SUCCESS`, 360 tests, 0 failures, 0 errors, 0 skipped (14m 53s across all 30 modules).
@@ -50,9 +51,13 @@ Phases 0, 1, 2, 4, 5 and **Batches 6A, 6B & 6C** are done. **Next: final local b
 - Verified by hand: `devassess-data.json` download, `DATA_EXPORTED` in `audit_log`, unauthenticated `GET /api/v1/me/export` -> `401` Problem Details with `traceId`. Permanent deletion verified in `SignInFlowIT`.
 - Automated: 14/14 Maven modules `BUILD SUCCESS` (4m 20s); frontend `typecheck`, 98/98 tests, and `vite build` passed.
 
+## Batch 6D summary (done 2026-12-21)
+- Confirmed by hand: `scripts/escape-suite.sh` **11/11 passed** (failure case against `:9999` caught 5/5 failures), `dev/backup-drill.sh` **5/5 core DBs passed** in 37s, `dev/security-scan.sh` **0 vulnerabilities** and clean secret regex check, `load-tests/smoke-load.py` **179.7 req/s** (`p50=22.9ms`, `p95=298.1ms`), and `-Psbom` (`cyclonedx-maven-plugin:2.9.3`) generated `target/classes/META-INF/sbom/application.cdx.json` (192 components).
+
 ## Next steps, in order
-1. Get the developer's OK on **Batch 6D** (final local batch: escape regression suite `scripts/escape-suite.sh`, `cyclonedx-maven-plugin` SBOM + `.gitleaks.toml`, local load/chaos test scripts, PostgreSQL backup & restore drill `dev/backup-drill.sh`).
-2. After 6D passes: full `./mvnw verify` across all 30 modules, final status summary, and stop before AWS (ADR-031).
+1. Commit Batch 6D (and any uncommitted docs).
+2. Optional before cloud: run a full 30-module `./mvnw verify` and/or test remaining manual gaps noted above (Python/Node stacks in browser, review page chat with `ADMIN`, operations page/host-loss).
+3. When ready to deploy (ADR-031): start **AWS Phase 3 & Phase 6** — **set up AWS Budgets first** (`08 §9.1`) before creating any cloud resource (IAM, Terraform, Ansible, gVisor, ECR, CloudFront/WAF/ALB, RDS/ElastiCache/Atlas/SES/KMS/Secrets Manager, full Gatling & FIS tests).
 
 ## Open questions
 - Which local batch of Phases 3 and 6 comes next (Option A, B, or C)?

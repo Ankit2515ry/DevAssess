@@ -1,0 +1,19 @@
+title = "DevAssess gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore example env templates, docs, and synthetic test secrets"
+paths = [
+  '''dev/\.env\.example''',
+  '''\.env\.example''',
+  '''docs/.*''',
+  '''services/.*/src/test/.*''',
+  '''platform/test-support/.*''',
+  '''dev/challenges/.*/hidden/.*''',
+]
+regexes = [
+  '''change-me''',
+  '''not-set''',
+]

@@ -282,6 +282,18 @@ docker compose -f dev/compose.observability.yml down
 - Dead-letter helper: `tools/dlt-replay.sh list | inspect <topic.dlt> | replay <topic.dlt> <target>`
 - Runbooks: `docs/runbooks/`
 
+## Security, backup & load tests
+
+| I want to | Command |
+|---|---|
+| run local sandbox escape & gateway checks | `scripts/escape-suite.sh` |
+| scan secrets & frontend dependencies | `dev/security-scan.sh` (uses `gitleaks` / `trivy` if installed) |
+| generate CycloneDX SBOM files | `./mvnw -Psbom -DskipTests package` |
+| run PostgreSQL backup & restore drill | `dev/backup-drill.sh` (uses temp `_drill_tmp_*` DBs, drops them after) |
+| run a lightweight concurrency smoke test | `python3 load-tests/smoke-load.py` |
+
+For the full 500-user Gatling staging scenarios and gVisor escape checks on AWS, see `docs/design/08_operations.md §8.5` and `docs/design/06_security.md §14.1`.
+
 ## Delete all data and start again
 
 **This permanently deletes the local PostgreSQL, MongoDB and RustFS data.** The `-v` removes the volumes.

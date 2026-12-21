@@ -6,7 +6,7 @@ Claude reads this file at the start of every session and updates it when a step 
 - **Batches:** since 2026-12-19, several steps are built together (about half a phase) and tested by hand once. Batch A is 0.4–0.8 (backend), batch B is 0.9–0.11 (frontend, Jenkins, acceptance).
 - **Design references** like "07 §13" mean `docs/design/07_infrastructure_and_deployment.md`, section 13.
 
-**Current phase: Phase 5 done; next: local parts of Phases 3 and 6** ([09 §4](design/09_roadmap.md)). Phase 4 and Phase 5 are finished. Order since 2026-12-20: Phase 4, Phase 5, the local parts of 3 and 6, then AWS ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
+**Current phase: All local work in Phases 0, 1, 2, 4, 5 and local parts of Phases 3 & 6 are done!** Next: AWS staging & production when ready ([ADR-031](design/10_decisions.md#adr-031--everything-on-the-laptop-first-aws-last)).
 
 ---
 
@@ -351,7 +351,11 @@ Plan: 09 §4. Local parts first; AWS comes last (ADR-031).
 - **Manual test:** confirmed by hand: downloaded `devassess-data.json`, `DATA_EXPORTED` row recorded in `audit_log`, unauthenticated `GET /api/v1/me/export` returned `401` Problem Details with `traceId`.
 - **Notes:** 14/14 Maven modules passed `verify` (4m 20s); frontend `typecheck`, 98/98 tests, and production `build` passed. Permanent account deletion was verified by automated IT (`SignInFlowIT`) rather than deleting the developer's own GitHub account.
 
-### 6D Security tests, supply chain, load/chaos & backup drill: todo
+### 6D Security tests, supply chain, load/chaos & backup drill: done 2026-12-21
+- **Goal:** local escape regression checks, secrets/dependency/SBOM supply chain, lightweight load smoke test, CI security stage, and PostgreSQL backup & restore drill (`06 §10`, `06 §14.1`, `08 §8.5`, `08 §10.3`).
+- **Build:** `scripts/escape-suite.sh`, `dev/backup-drill.sh`, `.gitleaks.toml`, `dev/security-scan.sh`, optional `-Psbom` Maven profile (`cyclonedx-maven-plugin:2.9.3`), `Jenkinsfile` (`npm run typecheck` + `Security` stage), `load-tests/smoke-load.py`, and docs in `dev/README.md`.
+- **Manual test:** confirmed by hand: `escape-suite.sh` **11/11 passed** (failure case with `GATEWAY_URL=http://127.0.0.1:9999` caught 5/5 failures), `backup-drill.sh` **5/5 databases passed** in 37s, `security-scan.sh` **0 vulnerabilities** and clean secret check, `smoke-load.py` **179.7 req/s** (`p50=22.9ms`, `p95=298.1ms`), and `-Psbom` generated `target/classes/META-INF/sbom/application.cdx.json` (192 components on `identity-service`).
+- **Notes:** All local parts of Phases 0–6 are now complete. Remaining items require AWS / server deployment (`Terraform`, `Ansible`, `gVisor`, `CloudFront`/`WAF`/`ALB`, `RDS`/`ElastiCache`/`SES`/`KMS`/`Secrets Manager`, `FIS`, external pen test). Set up AWS Budgets before creating any cloud resource (`08 §9.1`).
 
 ## Phase 7 · After launch
 Plan: 09 §4.
