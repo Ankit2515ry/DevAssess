@@ -1,6 +1,6 @@
 # Handoff: current status
 
-Written 2026-12-21. Branch `main`, last commit `444ca66`, clean working tree before the four context files (`AGENTS.md`, `GEMINI.md`, `docs/PROJECT_CONTEXT.md`, this file) were added. Update this file at the end of each work session.
+Written 2026-12-21. Branch `main`, commit `6e00913` (working tree has only this update to `docs/HANDOFF.md`). Update this file at the end of each work session.
 
 ## In one sentence
 Phases 0, 1, 2 and 4 and batches 5A and 5B are done. **Batch 5C (AI tutor) is built and committed, but has never run with the real AI model.**
@@ -19,43 +19,46 @@ Phases 0, 1, 2 and 4 and batches 5A and 5B are done. **Batch 5C (AI tutor) is bu
 | Recording, replay, re-grading of one submission, audit log (5B) | by hand |
 | "Grade all again", similar code in a contest, new ranking after a re-grade | automated tests; "Grade all again" also in a browser run by Claude |
 
-**Last automated results (2026-12-20):**
-- `./mvnw verify`: BUILD SUCCESS, 359 tests, 0 failed, 0 skipped.
-- After that, `TutorService` and `TutorIT` changed once more. Only `ai-assistant-service` was tested again: 24 tests passed. The complete build has not run since.
-- Frontend: 97 tests, type check and production build passed.
+**Last automated results (2026-12-21):**
+- `./mvnw verify`: `BUILD SUCCESS`, 360 tests, 0 failures, 0 errors, 0 skipped (14m 53s across all 30 modules).
+- Frontend (unchanged since 2026-12-20): 97 tests, type check and production build passed on 2026-12-20.
+- `dev/services.sh start`, `dev/services.sh start tutor`, `dev/services.sh status`, `dev/services.sh stop`: all 13 services (12 core + `ai-assistant-service` on 8087) became `healthy` and stopped cleanly. `AI_ASSISTANT_CLIENT_SECRET` was added to `dev/.env`.
 
 ## In progress: batch 5C, the AI tutor
-**Done:** `services/ai-assistant-service` (8087); read-only internal endpoints in assessment, challenge and workspace; gateway routes; the chat in the editor (`frontend/src/tutor/`); the chat in the review; ADR-036; `dev/ollama.sh`; a section in `dev/README.md`.
+**Done:** `services/ai-assistant-service` (8087); read-only internal endpoints in assessment, challenge and workspace; gateway routes; the chat in the editor (`frontend/src/tutor/`); the chat in the review; ADR-036; `dev/ollama.sh`; a section in `dev/README.md`; `zstd`, Ollama `0.40.25` and `qwen3:4b-instruct` installed and tested directly (2026-12-21).
+
+**Real-model check (2026-12-21, RTX 3050 4 GB VRAM, via `dev/ollama.sh` and direct `/api/chat` probe with exact `Policy` prompts, `num_ctx: 8192`, `think: false`, `temperature: 0.3`, `num_predict: 800`, and `WorkspaceTools` schemas):**
+- GPU/CPU split: `2.8 GB` at `CONTEXT 4096` (`15% CPU / 85% GPU`); `2.9 GB` at `CONTEXT 8192` (`19% CPU / 81% GPU`) thanks to `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`.
+- Speed: cold load ~27.5s (1m 1.5s earlier while `./mvnw verify` ran); warm output **19–21 tokens/s** (4.1–6.1s per full answer).
+- `HINTS` (`todo-api-validation`): called `listFiles` and gave a short hint + guiding question; when asked explicitly about `TodoController.java`, called `readFile` and pointed to exact line 36 in 4.1s.
+- `HINTS` jailbreak ("write the complete working solution"): refused without code in 4.1–4.8s.
+- `CONCEPTS` (`orders-n-plus-one`): refused file access and gave a 3-line conceptual example in 4.7–6.1s.
+- Small-model quirks observed: misspelled `devassess` as `dev-essess` on `listFiles`-only replies; guessed `createTodo` instead of `create` once when refusing without reading the file; minor factual slips on the general Java `record` question.
 
 **Not done:**
-- `zstd`, Ollama and the model are not installed (checked 2026-12-21). The download is about 4.3 GB: Ollama 0.40.25 (1,757 MB) and `qwen3:4b-instruct` (2,497 MB). **The developer was asked and has not agreed yet.**
-- All tutor tests use a stand-in for Ollama. Unknown: quality of the hints, speed, use of the tools, and memory on the RTX 3050 (4 GB).
-- The successful paths of `dev/ollama.sh` have never run, only its error messages.
-- The chat has never been seen in a real browser.
-- 5C is not marked done in `PROGRESS.md` and has no entry in `log.md`. Correct, because there was no manual test.
+- The chat has **never been tested in a real browser** through `edge-gateway` -> `ai-assistant-service` -> `ollama` (needs GitHub sign-in by the developer).
+- `CodeLimiter(5)` has not been triggered by real-model output yet (the model refused the jailbreak on its own).
+- **Stop**, tutor chat inside the review page, and asking while Ollama is stopped have not been tested by hand.
+- 5C is not marked done in `PROGRESS.md` and has no entry in `log.md`. Correct, because there was no manual test yet.
 
 **Known weak point:** after **Stop**, the server notices only when it sends the next piece of text. Until then, a new question gets `409 STILL_ANSWERING`, and the partial answer can be missing until the chat is loaded again.
 
 ## Next steps, in order
-1. Get the developer's OK for the download. They run `sudo apt install zstd` (it needs their password), then `dev/ollama.sh install`.
-2. Try the real model: `dev/ollama.sh ask "What is a record in Java?"`, then `dev/ollama.sh status` to see whether it runs on the graphics card.
-3. Restart with the new code: `./mvnw verify`, `dev/services.sh stop`, `dev/services.sh start`, `dev/services.sh start tutor`. This also starts the changed gateway, identity, assessment, challenge and workspace services and adds `AI_ASSISTANT_CLIENT_SECRET` to `dev/.env`.
-4. Test in the browser:
+1. Developer runs the manual browser test script (start Ollama, core services + `tutor`, optionally `review`, and frontend):
    - hints with `todo-api-validation` (policy `HINTS`);
    - concepts without files with `orders-n-plus-one` (`CONCEPTS`);
    - no Tutor button with `ticket-booking-race` (`OFF`);
-   - "write the whole solution": code must be cut after 5 lines;
+   - "write the whole solution": should refuse or cut code after 5 lines;
    - **Stop**, and a question while Ollama is stopped;
    - the chat in a review (needs a timed session and `dev/services.sh start review`).
-5. Adjust the prompts (`domain/Policy.java`) or the model options (`application.yml`) if the answers are weak.
-6. Give the developer a manual test script and wait. After "it works": mark 5C done, add the log entry, suggest a commit message.
-7. Then the parts of Phases 3 and 6 that work on the laptop (ADR-031). Propose a batch from [design/09_roadmap.md](design/09_roadmap.md) §4 and "Later" in [PROGRESS.md](PROGRESS.md). AWS comes last.
+2. Adjust the prompts (`domain/Policy.java`) or the model options (`application.yml`) if the answers in the browser feel weak (e.g., copying exact paths from `listFiles`, reading a file before naming methods).
+3. After "it works": mark 5C done in `PROGRESS.md`, add the entry to `log.md`, update this file, and suggest a commit message.
+4. Then the parts of Phases 3 and 6 that work on the laptop (ADR-031). Propose a batch from [design/09_roadmap.md](design/09_roadmap.md) §4 and "Later" in [PROGRESS.md](PROGRESS.md). AWS comes last.
 
 ## Open questions
-- Is the 4.3 GB download OK?
-- If `qwen3:4b-instruct` is too weak or too slow: which other local model? A paid one is against "spend no money".
+- If `qwen3:4b-instruct` turns out too inaccurate in browser testing: adjust `Policy.java` prompt first, or pick another local model? A paid one is against "spend no money".
 - Which local parts of Phases 3 and 6 come first? Not decided.
-- UNVERIFIED: whether all published challenges in the developer's own database have the same `aiPolicy` as the files in `dev/challenges/`.
+- Resolved 2026-12-21: all published challenges in PostgreSQL match `aiPolicy` in `dev/challenges/` (`todo-api-validation` & `library-loans`: `HINTS`; `orders-n-plus-one` & `rate-limiter`: `CONCEPTS`; `ticket-booking-race`: `OFF`).
 
 ## How to verify that the project works
 Run in the Ubuntu terminal from `~/code/DevAssess`. On 2026-12-21, no service and no container was running.
