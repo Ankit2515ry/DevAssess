@@ -9,7 +9,7 @@
 
 - [x] **Step 1 · Landing & Login Page** — Opening `http://localhost:5173`, clicking **Sign in with GitHub**, what happens behind the scenes (HTTP, OAuth2, BFF cookie, CSRF, Valkey, PostgreSQL), and how to find your `USER_ID` to become `ADMIN`
 - [x] **Step 2 · Home Page (Challenge Catalog)** — What loads right after login, filters, cursor pagination ("Load more"), header menu, notification bell, and `challenge-service`
-- [ ] **Step 3 · Challenge Detail Page** — Opening a challenge, reading the ticket, choosing Practice vs Timed mode, and clicking **Start**
+- [x] **Step 3 · Challenge Detail Page** — Opening a challenge, reading the ticket, choosing Practice vs Timed mode, and clicking **Start**
 - [ ] **Step 4 · Starting the Workspace (Creating the Docker Sandbox)** — How `assessment-service`, Outbox, Kafka, `workspace-service`, and `sandbox-node-agent` spin up a container
 - [ ] **Step 5 · Coding Inside the Browser IDE** — File editor (Monaco + `ETag`), real terminal (`stream-gateway`, WebSocket, `tmux`, one-time ticket), visible tests, live preview (`preview-proxy` subdomain tunnel), autosave, suspend/resume, two-tab lock
 - [ ] **Step 6 · Asking the AI Tutor** — `ai-assistant-service`, Spring AI, local Ollama (`qwen3:4b-instruct`), `Policy`, `CodeLimiter`, read-only `WorkspaceTools`
@@ -190,9 +190,9 @@ In [UserMenu.tsx](file:///home/ankit/code/DevAssess/frontend/src/auth/UserMenu.t
 ### Only the New Tech / Concepts Added in Step 2
 | Tool / Concept | What it did in Step 2 |
 |---|---|
-| **React Router (`useSearchParams`)** | Stores `stack`, `difficulty`, and `tag` filters in the browser URL so filtered views are shareable & reload-safe |
+| **React Router (`useSearchParams`)** | **[React Router](https://reactrouter.com/)** is like a traffic controller for your React app that matches the browser's URL to the right screen without reloading the page. Normally, clicking a link forces the browser to ask a server for a brand-new HTML file, causing a blank white flash. Instead, React Router intercepts the click, updates the address bar, and instantly swaps out just the components that need to change—allowing your React app to feel like a fast, seamless multi-page website while actually running on a single page. `useSearchParams` stores `stack`, `difficulty`, and `tag` filters in the URL so filtered views are shareable & reload-safe |
 | **TanStack Query (`useInfiniteQuery`)** | Caches each filter combination separately and appends pages cleanly when clicking **Load more** |
-| **Eureka (`discovery-server :8761`)** | Service registry letting `edge-gateway` locate `challenge-service` by name (`lb://challenge-service`) |
+| **Eureka (`discovery-server :8761`)** | Service registry (like a live phonebook for microservices). Each service announces its name, host, and port when it starts; `edge-gateway` asks Eureka where `challenge-service` is running (`lb://challenge-service`) instead of hardcoding IP addresses or ports. If a service moves or restarts on a new address, Eureka updates it automatically |
 | **`challenge-service` (`:8081`)** | Owns the `challenge` catalog database (published challenges, versions, stacks, tags) |
 | **Spring Data JPA / Hibernate** | Maps Java entity classes to PostgreSQL tables inside `challenge-service` |
 | **Flyway** | Runs versioned SQL migrations (`V1__...`, `V2__...`) automatically at startup, plus example seed data (`R__example_challenges.sql`) in `dev`/`local` profiles |
@@ -209,3 +209,81 @@ In [UserMenu.tsx](file:///home/ankit/code/DevAssess/frontend/src/auth/UserMenu.t
 - `challenge-service` stopped → `edge-gateway` returns **`503 Service Unavailable`** (Problem Details, no stack trace), and React shows `ErrorBox` with a **Try again** button.
 - Calling `/api/v1/challenges` without signing in → **`401 Unauthorized`** (only signed-in users see the catalog).
 - Note on the **Notification Bell** in the header: it connects to `notification-service` (optional, port `8088`). If `notification-service` isn't running, the catalog page **still works completely**—we'll cover the bell in detail in Step 8!
+
+### Quick Clarifications (Step 1 & 2)
+- **What is the use of the `RJSESSION` cookie?**
+  Think of `RJSESSION` as a **coat-check ticket number**. After you sign in with GitHub, `edge-gateway` locks your real secrets (the 10-minute access JWT and 8-hour refresh token) inside **Valkey** on the server and hands your browser only a random ID in the `RJSESSION` cookie. On every API request, the browser automatically shows that ticket; `edge-gateway` looks it up in Valkey, finds your real JWT, and attaches it to the backend request. Because `RJSESSION` is `HttpOnly`, JavaScript in the browser can never read it—so even a malicious script cannot steal your tokens.
+- **What is the use of Eureka (`discovery-server :8761`)?**
+  Eureka is a **live phonebook** for all microservices. Instead of hardcoding `http://localhost:8081` inside `edge-gateway` (which breaks the moment a service runs on a different server, port, or multiple copies), every service registers itself with Eureka on startup (`name → host:port`). When `edge-gateway` routes to `lb://challenge-service`, it asks Eureka for the live address (and load-balances if multiple copies exist).
+
+---
+
+## Step 3 · Challenge Detail Page
+
+### What you see when you click a challenge
+Clicking a challenge card opens **`/challenges/:slug`** ([ChallengePage.tsx](file:///home/ankit/code/DevAssess/frontend/src/catalog/ChallengePage.tsx#L19-L163)). You see:
+- Back link: **All challenges** (`/`)
+- Title + summary line: difficulty, time limit in timed mode, and **AI policy** (`OFF`, `CONCEPTS`, `HINTS`, or `FULL`)
+- Action buttons:
+  - If you already have an open practice/timed session for this challenge → **Continue your session** button.
+  - Otherwise → **Stack** dropdown (shown when the challenge offers more than 1 stack, e.g., Java/Python/Node), **Start practice**, and **Start timed**.
+- The **task ticket** rendered as formatted text (Markdown).
+- **Your earlier sessions** (up to 5 completed sessions for this challenge, linking to their results).
+
+---
+
+### What actually happens behind the scenes (step by step)
+
+#### 1. Three API calls fire to build the page
+1. **`GET /api/v1/challenges/{slug}`** (`edge-gateway` → **`challenge-service :8081`** → PostgreSQL `challenge` DB)
+   - Loads title, difficulty, `version`, `timeLimitMinutes`, `aiPolicy`, and supported `stacks` (`editable` and `deny` path patterns).
+2. **`GET /api/v1/challenges/{slug}/versions/{version}/ticket`** (`edge-gateway` → **`challenge-service :8081`** → **RustFS / S3**)
+   - Waits until call #1 returns `version` (`enabled: version !== undefined` in [ChallengePage.tsx](file:///home/ankit/code/DevAssess/frontend/src/catalog/ChallengePage.tsx#L30-L34)).
+   - Reads the Markdown task text from S3 via [TicketStore.java](file:///home/ankit/code/DevAssess/services/challenge-service/src/main/java/dev/devassess/challenge/infra/storage/TicketStore.java#L27-L46), which limits ticket size to **256 KB** (`MAX_BYTES`) so a corrupted/giant object cannot eat service memory.
+   - If the challenge is only an example seed row with no uploaded files yet, S3 returns missing → API returns `404` with code `TICKET_NOT_FOUND`, and the UI disables **Start** and says *"This example challenge has no files yet, so it cannot be started."*
+3. **`GET /api/v1/me/sessions?limit=50`** (`edge-gateway` → **`assessment-service :8082`** → PostgreSQL `assessment` DB)
+   - Checks if you already have an open session (`PROVISIONING`, `ACTIVE`, `SUBMITTING`, `EXPIRING`) for this challenge (`staleTime: 0` so it always checks fresh!).
+   - Also pulls your last 5 `COMPLETED` sessions for the **Your earlier sessions** list.
+
+#### 2. Why is the ticket stored in RustFS (S3) instead of PostgreSQL?
+- DevAssess keeps **challenge files and content blobs** (starter repo archives, Markdown tickets, hidden test suites) in **object storage (RustFS, which speaks the AWS S3 API)** and keeps only **metadata + the S3 file key** in PostgreSQL.
+- That keeps PostgreSQL small and fast, and switching from local RustFS to real Amazon S3 later is just a configuration change.
+
+#### 3. Choosing Practice vs Timed (and Consent Before Recording)
+- **Start practice:** Immediately starts a `PRACTICE` session (no deadline, **never recorded**).
+- **Start timed:** Opens [RulesDialog.tsx](file:///home/ankit/code/DevAssess/frontend/src/components/RulesDialog.tsx#L12-L44) first!
+  - Tells the candidate clearly:
+    - Fixed time limit; clock starts when the workspace is ready and cannot be stopped.
+    - You can submit once; time running out submits automatically.
+    - **Recording notice:** Opened files, edits, pastes, tab focus leaves/returns, terminal commands, test runs, submissions, and AI tutor chats are recorded (deleted after 1 year for timed sessions, 180 days for contests).
+  - Only when the user clicks **I agree, start now** does the frontend send `rulesAccepted: true` ([session/api.ts](file:///home/ankit/code/DevAssess/frontend/src/session/api.ts#L76-L87)). `assessment-service` refuses to start a timed or contest session if `rulesAccepted` is missing!
+
+#### 4. Clicking Start (`POST /api/v1/sessions`) & `Idempotency-Key`
+- [ChallengePage.tsx](file:///home/ankit/code/DevAssess/frontend/src/catalog/ChallengePage.tsx#L45-L55) generates a random UUID using `crypto.randomUUID()` and stores it in a React `useRef` map keyed by `mode + stack`.
+- It sends **`POST /api/v1/sessions`** with:
+  - Header **`X-XSRF-TOKEN`** (CSRF check by `edge-gateway`)
+  - Header **`Idempotency-Key: <uuid>`**
+  - JSON body: `{ challengeSlug, stackProfile, mode, rulesAccepted }`
+- **Why `Idempotency-Key`?** Suppose you click **Start**, the server creates your session, and your Wi-Fi drops before the answer reaches your browser. When you click **Start** again, the browser sends the **exact same `Idempotency-Key`**. `assessment-service` recognizes that key in PostgreSQL and returns the **original session** instead of accidentally creating a second Docker sandbox!
+- When the response comes back (`session.id`), React Router navigates immediately to **`/sessions/{session.id}`** (Step 4!).
+
+---
+
+### Only the New Tech / Concepts Added in Step 3
+| Tool / Concept | What it did in Step 3 |
+|---|---|
+| **RustFS (S3-compatible object storage)** | Stores the Markdown task ticket (`devassess-dev-content` bucket); read by `TicketStore` (256 KB max) |
+| **`assessment-service` (`:8082`)** | Owns sessions (practice, timed, contest), deadlines, and your session history |
+| **TanStack Query `enabled` & `staleTime: 0`** | `enabled: version !== undefined` waits for the version before fetching the ticket; `staleTime: 0` always checks live open sessions |
+| **TanStack Query `useMutation`** | Sends `POST /api/v1/sessions` (used for actions that *change* server data, unlike `useQuery` which reads) |
+| **`Idempotency-Key` header** | Guarantees a retried or double-clicked `POST /api/v1/sessions` creates **only one** session |
+| **HTML `<dialog>` (`RulesDialog`)** | Native modal asking for recording consent (`rulesAccepted: true`) before timed sessions |
+| **`Markdown` component** | Safely renders the ticket text returned from S3 as formatted headings, lists, and code blocks |
+
+---
+
+### Security & Failure Checks for Step 3
+- Example challenge with no S3 files → `404 TICKET_NOT_FOUND` → **Start** buttons disabled with a clear message.
+- RustFS (S3) down → `503 STORAGE_UNAVAILABLE` → `ErrorBox` with **Try again**.
+- Trying to start a `TIMED` session without `rulesAccepted: true` → refused by `assessment-service` (even if someone bypasses the browser dialog with `curl`!).
+- Double-clicking **Start** or retrying after a lost network reply → same `Idempotency-Key` returns the same session ID, never creates two sessions.
