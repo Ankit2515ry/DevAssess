@@ -258,7 +258,18 @@ Plan: 09 §4. All three steps are built together and tested by hand once, at the
 - **Notes:** Submit and results tested by hand. Timed mode: only in the automated tests and Claude's live run.
 
 ## Phase 3 · AWS staging
-**Postponed (ADR-031).** The local parts follow Phase 5; AWS comes last. **Set up AWS Budgets before creating anything** (08 §9.1). Plan: 09 §4.
+**Postponed (ADR-031).** The local parts follow Phase 5; AWS comes last. **Set up AWS Budgets before creating anything** (`08 §9.1`). Plan: `09 §4`.
+
+### Remaining security items before staging / production (from `06 §7–§8`, `Notes.md`)
+**Requires AWS / cloud infrastructure:**
+- [ ] **AWS Budgets first** (`08 §9.1`) before creating any cloud resource.
+- [ ] **HTTPS / TLS 1.2+ everywhere** (ALB / CloudFront certificates; cookies already have `secure: true`).
+- [ ] **WAF (Web Application Firewall)** on CloudFront / ALB.
+- [ ] **Separate preview domain over HTTPS** (`*.preview.devassess-usercontent.example`, [ADR-019](design/10_decisions.md)).
+- [ ] **Kafka encryption & auth** (`SASL_SSL` + SCRAM + topic ACLs, replacing local `PLAINTEXT://localhost:9092`).
+- [ ] **AWS Secrets Manager + IAM instance roles** replacing `dev/.env`, with quarterly rotation (`06 §8`).
+- [ ] **AWS KMS encryption (`rj-hidden`)** for hidden tests (grader & publisher roles only).
+- [ ] *(Already tracked under "Later" below — not duplicated here:)* switch off springdoc / Swagger UI on AWS, private hidden-tests repo (`ADR-027`), `gVisor` (`runsc`, `ADR-029`), node agent root/`chown` & XFS disk quotas (`ADR-024`), mTLS port `8483` (`ADR-025`).
 
 ## Phase 4 · Multi-stack and resilience
 Plan: 09 §4.
@@ -356,6 +367,17 @@ Plan: 09 §4. Local parts first; AWS comes last (ADR-031).
 - **Build:** `scripts/escape-suite.sh`, `dev/backup-drill.sh`, `.gitleaks.toml`, `dev/security-scan.sh`, optional `-Psbom` Maven profile (`cyclonedx-maven-plugin:2.9.3`), `Jenkinsfile` (`npm run typecheck` + `Security` stage), `load-tests/smoke-load.py`, and docs in `dev/README.md`.
 - **Manual test:** confirmed by hand: `escape-suite.sh` **11/11 passed** (failure case with `GATEWAY_URL=http://127.0.0.1:9999` caught 5/5 failures), `backup-drill.sh` **5/5 databases passed** in 37s, `security-scan.sh` **0 vulnerabilities** and clean secret check, `smoke-load.py` **179.7 req/s** (`p50=22.9ms`, `p95=298.1ms`), and `-Psbom` generated `target/classes/META-INF/sbom/application.cdx.json` (192 components on `identity-service`).
 - **Notes:** All local parts of Phases 0–6 are now complete. Remaining items require AWS / server deployment (`Terraform`, `Ansible`, `gVisor`, `CloudFront`/`WAF`/`ALB`, `RDS`/`ElastiCache`/`SES`/`KMS`/`Secrets Manager`, `FIS`, external pen test). Set up AWS Budgets before creating any cloud resource (`08 §9.1`).
+
+### Remaining pre-production security & launch items (from `06 §7–§8`, `06 §13`, `Notes.md`)
+**Can be prepared/tested locally later (no AWS required):**
+- [ ] **Content-Security-Policy (CSP)** (`06 §7`): test in report-only mode first because Monaco needs `blob:` workers and inline styles.
+- [ ] **HSTS & clickjacking header config** (`06 §7`): configure `Strict-Transport-Security: max-age=31536000; includeSubDomains` and CSP `frame-ancestors 'none'` for the SPA/edge. *(API responses already send `X-Frame-Options: DENY`.)*
+- [ ] *(Already tracked under "Later" below — not duplicated here:)* `auth_time` recent sign-in check on admin endpoints (`06 §3`), switch off springdoc / Swagger UI in prod profile, JWT signing-key rotation (90-day rotation with 1-day overlap), multi-replica `SharedTokenRenewal` + shared identity session in Valkey.
+
+**Requires AWS / cloud infrastructure:**
+- [ ] **S3 Object Lock** for immutable audit logs (`06 §13`).
+- [ ] **Full load, chaos & external penetration test** (Gatling 500-user suite, AWS FIS, external security review before public launch).
+- [ ] *(Plus all AWS items listed under Phase 3 above, starting with AWS Budgets first.)*
 
 ## Phase 7 · After launch
 Plan: 09 §4.

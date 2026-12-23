@@ -57,7 +57,10 @@ Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6D
 ## Next steps, in order
 1. Commit Batch 6D (and any uncommitted docs).
 2. Optional before cloud: run a full 30-module `./mvnw verify` and/or test remaining manual gaps noted above (Python/Node stacks in browser, review page chat with `ADMIN`, operations page/host-loss).
-3. When ready to deploy (ADR-031): start **AWS Phase 3 & Phase 6** — **set up AWS Budgets first** (`08 §9.1`) before creating any cloud resource (IAM, Terraform, Ansible, gVisor, ECR, CloudFront/WAF/ALB, RDS/ElastiCache/Atlas/SES/KMS/Secrets Manager, full Gatling & FIS tests).
+3. Optional **local-only** pre-production security items tracked in [PROGRESS.md](PROGRESS.md) (no AWS needed; see [06_security.md §7–§8](design/06_security.md)):
+   - CSP report-only / final header config (Monaco `blob:` workers + inline styles), HSTS & `frame-ancestors 'none'` header config.
+   - Cross-referenced in `PROGRESS.md` **Later**: `auth_time` admin recent sign-in check, Swagger/springdoc off in prod profile, JWT signing-key rotation (90-day, 1-day overlap), multi-replica `SharedTokenRenewal` + Valkey identity session.
+4. When ready to deploy (ADR-031): complete the **AWS-only** Phase 3 & Phase 6 security items in [PROGRESS.md](PROGRESS.md) — **set up AWS Budgets first** (`08 §9.1`), then HTTPS/TLS 1.2+ certs, WAF, separate HTTPS preview domain (`ADR-019`), Kafka `SASL_SSL` + SCRAM + ACLs, Secrets Manager + IAM instance roles, KMS (`rj-hidden`), S3 Object Lock for audit logs, `gVisor` (`runsc`), node agent `chown` & XFS quotas (`ADR-024`), mTLS (`ADR-025`), private hidden-tests repo (`ADR-027`), and full Gatling / AWS FIS / external pen test.
 
 ## Open questions
 - Which local batch of Phases 3 and 6 comes next (Option A, B, or C)?

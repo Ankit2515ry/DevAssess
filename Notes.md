@@ -18,6 +18,7 @@
 - [ ] **Step 9 · Admin Pages** — Operations (`/admin`), creating a contest, session replay + signals + diffs + tutor transcript (`activity-service`, MongoDB buckets), re-grading with new grader revisions, append-only `audit_log`
 - [ ] **Step 10 · Privacy (Export & Delete Account)** — Downloading your data and deleting an account across multiple services
 - [ ] **Step 11 · Behind the Scenes & Interview Mastery** — Maven/BOM/`platform/` shared libraries, circuit breakers & rate limits, observability (Prometheus/SLO/Grafana/Loki/Tempo), security drills (`escape-suite.sh`, `backup-drill.sh`, `-Psbom`), "what broke and how we fixed it", and interview Q&A bank
+- [ ] **Pre-Production Security Checklist (Phase 3 & Phase 6)** — Everything required before going live on the real internet (see bottom of this file)
 
 ---
 
@@ -131,6 +132,46 @@ Clicking **Sign out** calls `POST /logout` with the `X-XSRF-TOKEN` header ([user
 - Send `POST /logout` without `X-XSRF-TOKEN` header → **`403 Forbidden`** (CSRF blocked).
 - Use an old cookie after signing out → **`401 Unauthorized`**.
 - Cancel GitHub login → redirected to `/?signin=failed` with error message.
+
+### Deep Dive: Can an Attacker Steal Data During Login or From Frontend Headers?
+
+Think like an attacker! Here is every realistic trick, **whether it works or fails**, and **exact reasons in plain English**.
+
+#### 1. "We use HTTP and PKCE—can an attacker sniff my data on the network?"
+- **On your laptop (`http://localhost`):** Safe, because traffic never leaves your own computer (`127.0.0.1`). Nobody on Wi-Fi can see it.
+- **On the real internet (Wi-Fi / public network):** **Yes—plain HTTP would be completely readable by attackers** (called a *Man-in-the-Middle* or network-sniffing attack). PKCE alone does **not** encrypt network traffic!
+- **How DevAssess protects against this in production:** Real deployments **must use HTTPS (TLS)**, which encrypts every URL, header, cookie, and JSON body in transit. Look at [edge-gateway application.yml](file:///home/ankit/code/DevAssess/services/edge-gateway/src/main/resources/application.yml#L264-L269) and [identity application.yml](file:///home/ankit/code/DevAssess/services/identity-service/src/main/resources/application.yml#L77-L81): **`RJSESSION`**, **`XSRF-TOKEN`**, and **`RJAUTH`** all already have **`secure: true`** set! That tells browsers: *"Never send this cookie over plain HTTP on a real domain"* (browsers only make an exception for `localhost`).
+
+#### 2. "Can an attacker steal the 1-minute authorization code and log in as me?"
+Even if an attacker somehow **does** steal that 1-minute code (from browser history, proxy logs, or a leaky link), **they still cannot exchange it for tokens** because of **4 separate locks**:
+1. **Lock 1 — PKCE:** When `edge-gateway` starts login, it creates a random secret (`code_verifier`) kept only in server memory/session and sends only its one-way hash (`code_challenge`) to `identity-service`. To swap the stolen code for tokens, the attacker would need the *original secret*, which they never saw.
+2. **Lock 2 — Client secret (`GATEWAY_CLIENT_SECRET`):** `identity-service` only accepts `/oauth2/token` requests from `edge-gateway` itself authenticated with `GATEWAY_CLIENT_SECRET`. The browser and attacker never have this secret.
+3. **Lock 3 — Exact redirect URL match:** `identity-service` only sends codes to `${public-url}/login/oauth2/code/rj`. An attacker cannot change the redirect URL to `https://evil.com/steal`.
+4. **Lock 4 — 1-minute lifetime + single-use:** The code expires after 60 seconds and stops working the moment `edge-gateway` exchanges it once.
+
+#### 3. "Can an attacker steal tokens or cookies from frontend HTTP headers?"
+Let's check every header and cookie one by one:
+- **`Authorization: Bearer <jwt>` (your access token):** **Not even present in the browser!** The frontend never receives the JWT or refresh token—they live only inside **Valkey** on the backend. `edge-gateway` injects `Authorization: Bearer <jwt>` only *after* the request enters the server side (and strips any fake `Authorization` or `Cookie` header sent by a caller).
+- **`RJSESSION` cookie (your session ID):** The browser sends it automatically on requests to DevAssess, **but**:
+  - **`http-only: true`** → JavaScript (`document.cookie`) **cannot read it**. Even injected script code cannot copy it out!
+  - **`secure: true`** → Sent **only** over HTTPS in production.
+  - **`same-site: lax`** → Other websites cannot make your browser attach it to cross-site `POST`/`PUT`/`DELETE` requests.
+- **`XSRF-TOKEN` cookie & `X-XSRF-TOKEN` header:**
+  - *Can an evil website (`evil.com`) steal it?* **No.** The browser's **Same-Origin Policy** stops `evil.com` from reading cookies belonging to DevAssess. So `evil.com` can't copy the token into `X-XSRF-TOKEN`, and `edge-gateway` blocks the request with **`403 Forbidden`**.
+  - *Can injected JavaScript running **inside** DevAssess (an XSS bug) read `XSRF-TOKEN`?* **Yes**—because our own JS needs to read it. If an attacker somehow runs malicious JS on our own domain, they could send requests *as you while your tab is open*. **However**, they still cannot steal your raw JWT, refresh token, or `RJSESSION` cookie to use later from their own computer!
+
+#### 4. Other Login Tricks & How DevAssess Stops Them
+- **Login CSRF (tricking you into logging into the attacker's account):** Blocked automatically by OAuth2's random **`state`** parameter (Spring Security verifies the returned `state` matches the one sent when login started).
+- **Reusing an old logged-out session:** On login completion, `identity-service` destroys its temporary `RJAUTH` cookie. On sign-out (`POST /logout`), `edge-gateway` calls `/oauth2/revoke` and deletes the Valkey session—old cookies immediately return `401`.
+- **Stolen/replayed refresh token (if leaked server-side):** `TheftDetectingAuthorizationService` stores SHA-256 hashes of every rotated refresh token. If an old one is ever replayed, it **revokes the entire login chain** and writes `REFRESH_TOKEN_REUSED` to `audit_log`.
+- **Login brute-force / spam:** `edge-gateway` limits sign-in attempts per IP (`30/min`).
+- **Impersonating someone by changing GitHub email:** `user_identities` links your account to GitHub's permanent numeric ID, never your email address.
+
+#### 5. Honest Real-World Gaps (What Could Still Go Wrong Today)
+No system is 100% invincible. Here are the honest limits right now:
+- **XSS inside our own app:** Because we store no tokens in JS, XSS can't *steal* your tokens for later—but it could still perform actions *while you're logged in*. React escapes HTML by default, and in production we should also add a strict **Content-Security-Policy (CSP)** and `X-Frame-Options` headers on the gateway/CDN.
+- **Compromised user device / malicious browser extension:** If malware or an evil Chrome extension is installed on your computer, it can read everything inside your browser directly—no website can completely prevent that.
+- **Local laptop (`dev`) vs Production (AWS):** On your laptop, `http://localhost` and `AGENT_SECRET` over plain HTTP are safe only because everything stays on `127.0.0.1`. Going live on the internet requires **HTTPS (TLS)** everywhere, **mTLS** for `sandbox-node-agent`, **CSP/HSTS** security headers, and **signing-key rotation**.
 
 ---
 
@@ -287,3 +328,195 @@ Clicking a challenge card opens **`/challenges/:slug`** ([ChallengePage.tsx](fil
 - RustFS (S3) down → `503 STORAGE_UNAVAILABLE` → `ErrorBox` with **Try again**.
 - Trying to start a `TIMED` session without `rulesAccepted: true` → refused by `assessment-service` (even if someone bypasses the browser dialog with `curl`!).
 - Double-clicking **Start** or retrying after a lost network reply → same `Idempotency-Key` returns the same session ID, never creates two sessions.
+
+---
+
+## Pre-Production Security Checklist (Must Do Before Going Live — Phase 3 & Phase 6)
+
+> Right now DevAssess already has strong **application-level** security (BFF `HttpOnly` cookies, CSRF, PKCE, refresh-token reuse detection, rate limits, circuit breakers, clean-room grading, `404` anti-enumeration, append-only `audit_log`).
+> Localhost (`127.0.0.1`) is safe while testing alone because traffic never leaves your laptop. **Before opening DevAssess to real users on the internet**, these Phase 3 & Phase 6 items from [06_security.md](file:///home/ankit/code/DevAssess/docs/design/06_security.md#L177-L223) and [PROGRESS.md](file:///home/ankit/code/DevAssess/docs/PROGRESS.md#L350-L379) must be completed:
+
+### 1. Transport & Browser Protection
+- [ ] **HTTPS / TLS 1.2+ everywhere** (ALB / CloudFront certificates) — encrypts all traffic on the internet. Cookies (`RJSESSION`, `XSRF-TOKEN`, `RJAUTH`) already have `secure: true`, so browsers will enforce HTTPS automatically.
+- [ ] **HSTS header** (`Strict-Transport-Security: max-age=31536000; includeSubDomains`) — forces browsers to never fall back to plain HTTP.
+- [ ] **Content-Security-Policy (CSP)** — restricts which scripts/styles/frames/WebSockets the browser is allowed to load, cutting XSS risk sharply (test in report-only mode first because Monaco needs `blob:` workers and inline styles).
+- [ ] **Clickjacking protection** (`frame-ancestors 'none'`) — stops other sites from embedding DevAssess in an invisible iframe.
+- [ ] **WAF (Web Application Firewall)** in front of CloudFront/ALB to block common bot/attack traffic.
+
+### 2. Service-to-Service & Sandbox Isolation
+- [ ] **mTLS certificates** between `workspace-service` / `stream-gateway` / `preview-proxy` and `sandbox-node-agent` (replaces local shared `AGENT_SECRET` over plain HTTP, [ADR-025](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L36)).
+- [ ] **gVisor (`runsc`) runtime** for Docker sandboxes and graders — replaces local `runc` so a kernel bug cannot escape to the host ([ADR-006](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L131-L147)).
+- [ ] **Node agent hardening & disk quotas** (proper file ownership & XFS disk quotas, [ADR-024](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L35)).
+- [ ] **Kafka encryption & auth (`SASL_SSL` + SCRAM + ACLs)** instead of local `PLAINTEXT://localhost:9092`.
+- [ ] **Private preview domain** (separate registrable domain like `*.preview.devassess-usercontent.example` over HTTPS, [ADR-019](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L30)).
+
+### 3. Secrets, Keys & Access Hardening
+- [ ] **AWS Secrets Manager + IAM instance roles** — replaces local `dev/.env` and static credentials; rotate DB passwords, client secrets, and Kafka credentials quarterly.
+- [ ] **JWT signing-key rotation** (rotate RSA keys every 90 days with a 1-day overlap so users aren't signed out during rotation).
+- [ ] **AWS KMS encryption (`rj-hidden`)** — encrypt hidden tests so only grader/publisher roles can read them, and move **hidden tests to a private Git repository** ([ADR-027](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L38)).
+- [ ] **S3 Object Lock for audit logs** — stronger than a DB trigger alone because even a DB owner cannot delete locked S3 logs.
+- [ ] **Switch off Swagger UI / springdoc** in production so attackers don't get a free interactive map of every API endpoint.
+- [ ] **Recent sign-in check (`auth_time`) on admin actions** — force admins to re-authenticate before sensitive operations.
+- [ ] **Multi-replica token renewal lock (`SharedTokenRenewal`)** + shared identity login session in Valkey before running multiple gateway/identity instances.
+- [ ] **Penetration test & full load/chaos tests** (AWS FIS, Gatling, external security review) before public launch.
+- [ ] **Set up AWS Budgets FIRST** before creating any cloud resource ([08 §9.1](file:///home/ankit/code/DevAssess/docs/design/08_operations.md)).
+
+---
+
+## Reference Deep Dive · TLS and mTLS, From the Ground Up
+
+> Source: [The Cryptographic Handshake You Use Every Day](https://architmaheshwari.substack.com/p/the-cryptographic-handshake-you-use) by Archit (May 17, 2026)
+
+### Where This Connects to DevAssess
+- **One-way TLS (HTTPS):** In production (AWS CloudFront / ALB), every browser connecting to DevAssess verifies our publicly-trusted server certificate and encrypts all requests (`RJSESSION`, `XSRF-TOKEN`, JSON, SSE, WebSockets). Humans then authenticate inside the encrypted tunnel via GitHub OAuth2.
+- **Mutual TLS (mTLS):** For internal machine-to-machine calls between `workspace-service` / `stream-gateway` / `preview-proxy` and `sandbox-node-agent` (port `8483` / `7070`), production replaces the local shared `AGENT_SECRET` ([ADR-025](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L36)) with **mTLS** using an internal private CA—so both sides prove their identity cryptographically with zero passwords on the wire.
+
+---
+
+### 1. The Problem TLS Solves
+Between your laptop and a server (`bank.com`) sit dozens of network hops (router, ISP, undersea cables, datacenter switches). Any hop could read, modify, or impersonate traffic. For a connection to be safe, **three guarantees** must hold:
+1. **Confidentiality:** Nobody in the middle can read your messages.
+2. **Authenticity:** You are really talking to `bank.com`, not an impostor.
+3. **Integrity:** Nobody tampered with the messages along the way.
+
+TLS achieves all three in one short handshake (~50 ms) before real application data flows.
+
+---
+
+### 2. Two Building Blocks
+- **Symmetric encryption (e.g., AES):** Same secret key locks and unlocks. Extremely fast (gigabytes/sec). *Catch:* how do two strangers agree on a shared secret over a public network?
+- **Public-key cryptography:** A mathematically linked pair:
+  - **Private key** — kept secret forever.
+  - **Public key** — shared openly with anyone.
+  - You cannot work backwards from the public key to the private key. This enables:
+    - **Signatures:** Private key signs data; anyone with the public key can verify who signed it and that it wasn't altered.
+    - **Key agreement (Diffie-Hellman):** Derive a shared secret over a public channel without ever transmitting the secret itself.
+
+*Public-key crypto is slow; symmetric crypto is fast.* So TLS uses public-key crypto **briefly at the start** to establish symmetric keys for everything that follows.
+
+---
+
+### 3. The TLS 1.3 Handshake (Step by Step)
+
+```mermaid
+sequenceDiagram
+  participant C as "Client (your laptop)"
+  participant S as "Server (bank.com)"
+
+  Note over C,S: Phase 1 - Agree on a shared secret (unencrypted)
+  C->>S: ClientHello: TLS version, ciphers, random, DH key share
+  S->>C: ServerHello: chosen cipher, random, DH key share
+  Note over C,S: Both sides derive the same shared secret.<br/>Every message from here on is encrypted.
+
+  Note over C,S: Phase 2 - Server proves its identity (encrypted)
+  S->>C: Certificate (signed by a trusted CA)
+  S->>C: Signature over the handshake transcript
+  S->>C: Finished (HMAC over the transcript)
+  Note over C: Client verifies:<br/>1. CA's signature on the certificate<br/>2. Domain matches the site visited<br/>3. Server's signature against cert's public key<br/>4. Finished HMAC matches
+
+  Note over C,S: Phase 3 - Client confirms, data flows
+  C->>S: Finished (HMAC over the transcript)
+  C->>S: GET /accounts (encrypted with shared key)
+  S->>C: Response (encrypted with shared key)
+```
+
+#### Phase 1 · Agree on a Shared Secret (`ClientHello` & `ServerHello`)
+- **Step 1 (`ClientHello`, unencrypted):** Client sends TLS version (1.3), supported encryption algorithms, a random number, and its **Diffie-Hellman (DH) public share**.
+- **Step 2 (`ServerHello`, unencrypted):** Server replies with TLS 1.3, chosen algorithm, its random number, and its **DH public share**.
+- Both sides combine their *own private number* with the *other side's public share* to compute the **exact same shared secret**. An eavesdropper saw both public shares fly past, but cannot derive the shared secret. From here on, **everything is encrypted** with symmetric keys!
+
+#### How Diffie-Hellman Works (Toy Math Example)
+Both sides publicly agree on base `g` and prime `p` (not secret):
+- Let `g = 5`, `p = 23`.
+- Client picks secret `a = 4` → sends `5^4 mod 23 = 625 mod 23 = 4`.
+- Server picks secret `b = 3` → sends `5^3 mod 23 = 125 mod 23 = 10`.
+- Client computes `10^4 mod 23 = 10000 mod 23 = 18`.
+- Server computes `4^3 mod 23 = 64 mod 23 = 18`.
+- Both arrive at **`18`** without ever sending `4` (`a`), `3` (`b`), or `18`! An attacker seeing only `4` and `10` cannot recover `a` or `b` (*discrete logarithm problem*). With real 2048-bit numbers or elliptic curves, reversing it is practically impossible.
+- **HKDF (Key Derivation Function):** Real TLS doesn't use the raw shared secret directly. It feeds it + the random numbers from `ClientHello`/`ServerHello` through **HKDF** to produce separate keys (client→server encryption, server→client encryption, integrity checksums).
+
+#### Phase 2 · Server Proves Its Identity (Encrypted)
+A shared secret alone doesn't prove *who* is on the other end (an attacker could have run Diffie-Hellman pretending to be `bank.com`). So the server sends three encrypted messages:
+1. **Certificate:** Contains the domain name (`bank.com`), the server's public key, and a signature from a **Certificate Authority (CA)** (e.g., Let's Encrypt, DigiCert), chained from leaf → intermediate CA → trusted root CA. Your OS/browser ships with ~150 trusted root CA public keys preinstalled.
+2. **Signature over the handshake transcript:** Server hashes everything exchanged so far (`ClientHello`, `ServerHello`, certificate bytes) with **SHA-256** to get fingerprint `H`, signs it (`S = sign(H, private_key)`), and sends `S`.
+   - Client hashes its own copy of the transcript → `H_client`, and checks `verify(S, H_client, public_key)`.
+   - **If valid, one signature proves TWO things at once:**
+     - *Identity:* Only the holder of the matching private key could create `S`.
+     - *Integrity:* If even 1 byte of the handshake was altered in flight, `H_client` wouldn't match and verification fails.
+   - **Important: Signing is NOT encryption.** Better mental model: `sign(data, private_key)` creates a verifiable token; `verify(token, data, public_key)` returns `true`/`false`. (Modern algorithms like ECDSA and Ed25519 don't "decrypt" at all.)
+   - Stealing a copy of `bank.com`'s certificate does **not** help an attacker—it holds only the *public* key, not the private key.
+3. **`Finished` (HMAC over the transcript):** Proves both sides derived the exact same session keys and saw the exact same negotiation.
+
+#### Phase 3 · Client Confirms & Application Data Flows
+Client sends its own `Finished` message, and then normal encrypted HTTPS requests flow (`GET /accounts`, cookies, JSON responses) using fast symmetric encryption for the rest of the connection.
+
+#### Summary of What TLS Establishes
+- Shared symmetric key (via **Diffie-Hellman + HKDF**)
+- Verified server identity (via **CA-signed certificate + fresh signature**)
+- Tamper detection over every negotiation byte (via **`Finished` HMAC**)
+
+---
+
+### 4. Mutual TLS (mTLS) — When Both Sides Prove Identity
+Standard public-web TLS is **one-way TLS**: only the server shows a certificate; humans log in *afterwards* inside the encrypted tunnel (passwords, OAuth2, 2FA).
+
+For **machine-to-machine** communication (like two internal microservices), there is no human typing a password. Storing passwords/tokens on disk risks leaks, accidental logging, and painful rotation. **mTLS** fixes this by having **both sides present certificates** during the handshake.
+
+```mermaid
+sequenceDiagram
+  participant C as "Client (service A)"
+  participant S as "Server (service B)"
+
+  Note over C,S: Phase 1 - Same as standard TLS (unencrypted)
+  C->>S: ClientHello: ciphers, random, DH key share
+  S->>C: ServerHello: chosen cipher, random, DH key share
+  Note over C,S: Shared secret derived. Encryption begins.
+
+  Note over C,S: Phase 2 - Both sides prove identity (encrypted)
+  S->>C: CertificateRequest (asks client for its certificate)
+  S->>C: Certificate (signed by a CA the client trusts)
+  S->>C: Signature over the transcript
+  S->>C: Finished (HMAC over the transcript)
+  Note over C: Client verifies server's certificate and signature
+
+  C->>S: Certificate (signed by a CA the server trusts)
+  C->>S: Signature over the transcript (using client's private key)
+  C->>S: Finished
+  Note over S: Server verifies client's certificate and signature.<br/>Reads client's identity from cert fields.
+
+  Note over C,S: Phase 3 - Both identities proven, data flows
+  C->>S: Application data (encrypted)
+  S->>C: Application data (encrypted)
+```
+
+#### What Changes in mTLS?
+Only **one extra step** in Phase 2: the server sends **`CertificateRequest`**. The client replies with:
+1. Its own **certificate** (signed by a CA the server trusts — doesn't even have to be the same CA that signed the server's cert!).
+2. A **signature over the handshake transcript** made with the client's private key.
+
+The server verifies both and reads the client's identity (service name / username) straight from the certificate fields.
+
+#### Why mTLS Is Great for Internal Systems
+- **No passwords on the wire:** The private key never leaves the client's disk. Signatures cannot be replayed because every handshake uses fresh random numbers.
+- **Authentication + encryption in one step:** By the time the connection opens, both sides already know exactly who they are talking to.
+- **Centralized control:** Run your own internal CA; revoke a service by revoking its cert; rotate by issuing a new cert before expiry.
+
+#### Trade-offs of mTLS
+- **Certificate management is real work:** Every service needs a cert that expires and must be renewed before it breaks (tools like `cert-manager`, HashiCorp Vault, Istio, or Linkerd automate this).
+- **Trust distribution:** Every service must carry the right CA root certificate(s) in its trust store.
+
+#### Quick Tour: mTLS in Kubernetes
+Almost every internal connection in Kubernetes uses mTLS anchored by a **cluster CA** (plus often a separate **etcd CA**, and a **public CA** like Let's Encrypt at the external Ingress edge):
+- **API server:** Front door; holds separate certs for serving clients, calling etcd, and calling kubelets.
+- **etcd:** Cluster DB; mTLS between etcd nodes and with the API server.
+- **kubelet:** Worker node agent; holds a serving cert (for `kubectl exec`/logs) and a client cert (for fetching pod specs).
+- **Controllers & scheduler:** Client certs identifying each component.
+- **`kubectl` (human admin):** Your `kubeconfig` holds a client cert.
+- **Pods:** Slight exception—typically authenticate with signed JWT service account tokens, while verifying the API server's TLS cert via the mounted cluster CA cert.
+- **Service meshes (Istio / Linkerd):** Often add a third CA for pod-to-pod mTLS.
+
+---
+
+### 5. One-Sentence Mental Model
+- **TLS:** Encrypts the channel and proves the **server's** identity—ideal for the public web where humans authenticate separately inside the tunnel.
+- **mTLS:** Encrypts the channel and proves **both** identities during the handshake—ideal for machine-to-machine traffic with no human in the loop.
