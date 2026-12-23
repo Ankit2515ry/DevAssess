@@ -1,0 +1,726 @@
+{
+  "test": "P3.1 session start (cold)",
+  "env": {
+    "recordedAt": "2026-12-23T16:02:01+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 31,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 2.0,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "sloSeconds": 25,
+  "byStack": {
+    "java": {
+      "runs": 10,
+      "succeeded": 10,
+      "readySeconds": {
+        "n": 10,
+        "min": 0.46,
+        "p50": 0.87,
+        "p90": 0.88,
+        "p95": 0.88,
+        "p99": 0.88,
+        "max": 0.88,
+        "mean": 0.8
+      },
+      "usableSeconds": {
+        "n": 10,
+        "min": 0.55,
+        "p50": 0.98,
+        "p90": 1.32,
+        "p95": 1.66,
+        "p99": 1.66,
+        "max": 1.66,
+        "mean": 1.02
+      },
+      "withinSlo": 1.0
+    },
+    "python": {
+      "runs": 5,
+      "succeeded": 5,
+      "readySeconds": {
+        "n": 5,
+        "min": 0.45,
+        "p50": 0.67,
+        "p90": 0.88,
+        "p95": 0.88,
+        "p99": 0.88,
+        "max": 0.88,
+        "mean": 0.67
+      },
+      "usableSeconds": {
+        "n": 5,
+        "min": 0.55,
+        "p50": 0.81,
+        "p90": 0.97,
+        "p95": 0.97,
+        "p99": 0.97,
+        "max": 0.97,
+        "mean": 0.77
+      },
+      "withinSlo": 1.0
+    },
+    "node": {
+      "runs": 5,
+      "succeeded": 5,
+      "readySeconds": {
+        "n": 5,
+        "min": 0.87,
+        "p50": 0.88,
+        "p90": 0.88,
+        "p95": 0.88,
+        "p99": 0.88,
+        "max": 0.88,
+        "mean": 0.87
+      },
+      "usableSeconds": {
+        "n": 5,
+        "min": 0.96,
+        "p50": 0.96,
+        "p90": 0.97,
+        "p95": 0.97,
+        "p99": 0.97,
+        "max": 0.97,
+        "mean": 0.97
+      },
+      "withinSlo": 1.0
+    }
+  },
+  "runs": [
+    {
+      "stack": "java",
+      "run": 1,
+      "createdSeconds": 0.03,
+      "states": {
+        "CREATING": 0.267,
+        "HYDRATING": 0.478,
+        "READY": 0.689
+      },
+      "final": "READY",
+      "streamReadySeconds": 1.507,
+      "stream": {
+        "ticketMs": 17.1,
+        "connectToReadyMs": 800.4
+      },
+      "firstTerminalOutputSeconds": 1.659,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.54
+      }
+    },
+    {
+      "stack": "java",
+      "run": 2,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.248,
+        "READY": 0.883
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.92,
+      "stream": {
+        "ticketMs": 13.8,
+        "connectToReadyMs": 23.7
+      },
+      "firstTerminalOutputSeconds": 0.991,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "java",
+      "run": 3,
+      "createdSeconds": 0.032,
+      "states": {
+        "CREATING": 0.253,
+        "READY": 0.88
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.916,
+      "stream": {
+        "ticketMs": 11.8,
+        "connectToReadyMs": 23.6
+      },
+      "firstTerminalOutputSeconds": 0.986,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "java",
+      "run": 4,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.246,
+        "READY": 0.883
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.925,
+      "stream": {
+        "ticketMs": 17.8,
+        "connectToReadyMs": 24.0
+      },
+      "firstTerminalOutputSeconds": 0.985,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "java",
+      "run": 5,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.247,
+        "HYDRATING": 0.673,
+        "READY": 0.884
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.923,
+      "stream": {
+        "ticketMs": 12.6,
+        "connectToReadyMs": 26.5
+      },
+      "firstTerminalOutputSeconds": 0.985,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "java",
+      "run": 6,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.247,
+        "READY": 0.668
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.701,
+      "stream": {
+        "ticketMs": 12.8,
+        "connectToReadyMs": 19.8
+      },
+      "firstTerminalOutputSeconds": 0.761,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.53
+      }
+    },
+    {
+      "stack": "java",
+      "run": 7,
+      "createdSeconds": 0.027,
+      "states": {
+        "CREATING": 0.247,
+        "READY": 0.46
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.492,
+      "stream": {
+        "ticketMs": 13.2,
+        "connectToReadyMs": 19.5
+      },
+      "firstTerminalOutputSeconds": 0.553,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.53
+      }
+    },
+    {
+      "stack": "java",
+      "run": 8,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.247,
+        "READY": 0.881
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.913,
+      "stream": {
+        "ticketMs": 12.9,
+        "connectToReadyMs": 19.5
+      },
+      "firstTerminalOutputSeconds": 0.973,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "java",
+      "run": 9,
+      "createdSeconds": 0.024,
+      "states": {
+        "CREATING": 0.241,
+        "READY": 0.871
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.917,
+      "stream": {
+        "ticketMs": 24.3,
+        "connectToReadyMs": 21.1
+      },
+      "firstTerminalOutputSeconds": 0.997,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "java",
+      "run": 10,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.244,
+        "READY": 0.874
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.905,
+      "stream": {
+        "ticketMs": 13.2,
+        "connectToReadyMs": 17.6
+      },
+      "firstTerminalOutputSeconds": 1.321,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.54
+      }
+    },
+    {
+      "stack": "python",
+      "run": 1,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.243,
+        "READY": 0.454
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.482,
+      "stream": {
+        "ticketMs": 12.1,
+        "connectToReadyMs": 16.4
+      },
+      "firstTerminalOutputSeconds": 0.553,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.53
+      }
+    },
+    {
+      "stack": "python",
+      "run": 2,
+      "createdSeconds": 0.029,
+      "states": {
+        "CREATING": 0.247,
+        "READY": 0.88
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.91,
+      "stream": {
+        "ticketMs": 14.7,
+        "connectToReadyMs": 15.9
+      },
+      "firstTerminalOutputSeconds": 0.97,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "python",
+      "run": 3,
+      "createdSeconds": 0.032,
+      "states": {
+        "HYDRATING": 0.254,
+        "READY": 0.465
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.498,
+      "stream": {
+        "ticketMs": 16.0,
+        "connectToReadyMs": 16.8
+      },
+      "firstTerminalOutputSeconds": 0.557,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "python",
+      "run": 4,
+      "createdSeconds": 0.024,
+      "states": {
+        "CREATING": 0.244,
+        "READY": 0.668
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.75,
+      "stream": {
+        "ticketMs": 16.4,
+        "connectToReadyMs": 65.4
+      },
+      "firstTerminalOutputSeconds": 0.812,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.53
+      }
+    },
+    {
+      "stack": "python",
+      "run": 5,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.243,
+        "READY": 0.875
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.907,
+      "stream": {
+        "ticketMs": 14.6,
+        "connectToReadyMs": 17.0
+      },
+      "firstTerminalOutputSeconds": 0.968,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.06
+      }
+    },
+    {
+      "stack": "node",
+      "run": 1,
+      "createdSeconds": 0.025,
+      "states": {
+        "CREATING": 0.245,
+        "READY": 0.878
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.909,
+      "stream": {
+        "ticketMs": 14.0,
+        "connectToReadyMs": 16.2
+      },
+      "firstTerminalOutputSeconds": 0.971,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "node",
+      "run": 2,
+      "createdSeconds": 0.024,
+      "states": {
+        "CREATING": 0.243,
+        "READY": 0.874
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.902,
+      "stream": {
+        "ticketMs": 11.2,
+        "connectToReadyMs": 16.5
+      },
+      "firstTerminalOutputSeconds": 0.964,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "node",
+      "run": 3,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.245,
+        "READY": 0.875
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.906,
+      "stream": {
+        "ticketMs": 12.1,
+        "connectToReadyMs": 18.9
+      },
+      "firstTerminalOutputSeconds": 0.963,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 0.53
+      }
+    },
+    {
+      "stack": "node",
+      "run": 4,
+      "createdSeconds": 0.026,
+      "states": {
+        "CREATING": 0.243,
+        "READY": 0.871
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.898,
+      "stream": {
+        "ticketMs": 11.7,
+        "connectToReadyMs": 14.9
+      },
+      "firstTerminalOutputSeconds": 0.967,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    },
+    {
+      "stack": "node",
+      "run": 5,
+      "createdSeconds": 0.025,
+      "states": {
+        "CREATING": 0.245,
+        "READY": 0.876
+      },
+      "final": "READY",
+      "streamReadySeconds": 0.904,
+      "stream": {
+        "ticketMs": 13.0,
+        "connectToReadyMs": 15.2
+      },
+      "firstTerminalOutputSeconds": 0.963,
+      "end": {
+        "status": 204,
+        "answer": "204",
+        "attempts": 1,
+        "lastState": "DESTROYED",
+        "seconds": 1.04
+      }
+    }
+  ],
+  "resources": {
+    "container:devassess-dev-kafka-1": {
+      "cpuAvg": 11.3,
+      "cpuMax": 191.8,
+      "memAvgMb": 1069,
+      "memMaxMb": 1150
+    },
+    "container:devassess-dev-mailpit-1": {
+      "cpuAvg": 0.3,
+      "cpuMax": 4.7,
+      "memAvgMb": 31,
+      "memMaxMb": 34
+    },
+    "container:devassess-dev-mongo-1": {
+      "cpuAvg": 4.6,
+      "cpuMax": 64.6,
+      "memAvgMb": 277,
+      "memMaxMb": 429
+    },
+    "container:devassess-dev-postgres-1": {
+      "cpuAvg": 3.9,
+      "cpuMax": 11.9,
+      "memAvgMb": 194,
+      "memMaxMb": 195
+    },
+    "container:devassess-dev-s3-1": {
+      "cpuAvg": 0.5,
+      "cpuMax": 4.9,
+      "memAvgMb": 214,
+      "memMaxMb": 219
+    },
+    "container:devassess-dev-valkey-1": {
+      "cpuAvg": 1.1,
+      "cpuMax": 4.5,
+      "memAvgMb": 32,
+      "memMaxMb": 36
+    },
+    "container:rj-01a2a3a1-6e9a-78c4-ad84-a3a8b6627a5a": {
+      "cpuAvg": 2.8,
+      "cpuMax": 5.5,
+      "memAvgMb": 5,
+      "memMaxMb": 5
+    },
+    "container:rj-01a2a3a1-bba3-7b0a-889f-d83f7d2d8300": {
+      "cpuAvg": 0.0,
+      "cpuMax": 0.0,
+      "memAvgMb": 3,
+      "memMaxMb": 3
+    },
+    "container:rj-01a2a3a2-359a-7ed7-bbca-f80516f4d07f": {
+      "cpuAvg": 0.0,
+      "cpuMax": 0.0,
+      "memAvgMb": 4,
+      "memMaxMb": 4
+    },
+    "container:rj-01a2a3a2-aed2-77df-bb7c-8c7d621dbbad": {
+      "cpuAvg": 4.7,
+      "cpuMax": 4.7,
+      "memAvgMb": 3,
+      "memMaxMb": 3
+    },
+    "host:machine": {
+      "cpuAvg": 90.1,
+      "cpuMax": 301.6,
+      "memAvgMb": 7089,
+      "memMaxMb": 7260,
+      "swapMaxMb": 2052,
+      "cpuPressureMax": 0.53
+    },
+    "jvm:assessment-service": {
+      "cpuAvg": 3.5,
+      "cpuMax": 45.8,
+      "memAvgMb": 444,
+      "memMaxMb": 445
+    },
+    "jvm:challenge-service": {
+      "cpuAvg": 0.8,
+      "cpuMax": 21.9,
+      "memAvgMb": 477,
+      "memMaxMb": 477
+    },
+    "jvm:config-server": {
+      "cpuAvg": 0.1,
+      "cpuMax": 1.0,
+      "memAvgMb": 121,
+      "memMaxMb": 121
+    },
+    "jvm:discovery-server": {
+      "cpuAvg": 1.2,
+      "cpuMax": 21.9,
+      "memAvgMb": 274,
+      "memMaxMb": 274
+    },
+    "jvm:edge-gateway": {
+      "cpuAvg": 2.1,
+      "cpuMax": 15.9,
+      "memAvgMb": 569,
+      "memMaxMb": 570
+    },
+    "jvm:grader-worker": {
+      "cpuAvg": 0.2,
+      "cpuMax": 1.0,
+      "memAvgMb": 274,
+      "memMaxMb": 274
+    },
+    "jvm:identity-service": {
+      "cpuAvg": 1.5,
+      "cpuMax": 36.9,
+      "memAvgMb": 433,
+      "memMaxMb": 433
+    },
+    "jvm:preview-proxy": {
+      "cpuAvg": 0.5,
+      "cpuMax": 15.9,
+      "memAvgMb": 272,
+      "memMaxMb": 274
+    },
+    "jvm:sandbox-node-agent": {
+      "cpuAvg": 2.5,
+      "cpuMax": 55.8,
+      "memAvgMb": 288,
+      "memMaxMb": 297
+    },
+    "jvm:stream-gateway": {
+      "cpuAvg": 1.2,
+      "cpuMax": 25.6,
+      "memAvgMb": 279,
+      "memMaxMb": 281
+    },
+    "jvm:submission-service": {
+      "cpuAvg": 2.5,
+      "cpuMax": 33.8,
+      "memAvgMb": 406,
+      "memMaxMb": 406
+    },
+    "jvm:workspace-service": {
+      "cpuAvg": 3.8,
+      "cpuMax": 63.7,
+      "memAvgMb": 404,
+      "memMaxMb": 404
+    }
+  }
+}

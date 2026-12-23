@@ -1,0 +1,169 @@
+{
+  "test": "P1.3 idle footprint",
+  "env": {
+    "recordedAt": "2026-12-23T12:15:07+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 25,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.18,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "settleSeconds": 120,
+  "measureSeconds": 300,
+  "jvmRssTotalMb": 4336,
+  "jvmCpuTotalAvg": 18.3,
+  "containerMemTotalMb": 1101,
+  "containerCpuTotalAvg": 21.8,
+  "machine": {
+    "cpuAvg": 61.1,
+    "cpuMax": 255.5,
+    "memAvgMb": 6622,
+    "memMaxMb": 6770,
+    "swapMaxMb": 1207,
+    "cpuPressureMax": 0.24
+  },
+  "jvms": {
+    "assessment-service": {
+      "cpuAvg": 3.1,
+      "cpuMax": 29.9,
+      "memAvgMb": 415,
+      "memMaxMb": 417
+    },
+    "challenge-service": {
+      "cpuAvg": 0.4,
+      "cpuMax": 8.0,
+      "memAvgMb": 416,
+      "memMaxMb": 418
+    },
+    "config-server": {
+      "cpuAvg": 0.1,
+      "cpuMax": 1.0,
+      "memAvgMb": 255,
+      "memMaxMb": 256
+    },
+    "discovery-server": {
+      "cpuAvg": 2.7,
+      "cpuMax": 58.7,
+      "memAvgMb": 316,
+      "memMaxMb": 317
+    },
+    "edge-gateway": {
+      "cpuAvg": 1.7,
+      "cpuMax": 27.9,
+      "memAvgMb": 358,
+      "memMaxMb": 361
+    },
+    "grader-worker": {
+      "cpuAvg": 0.8,
+      "cpuMax": 63.7,
+      "memAvgMb": 335,
+      "memMaxMb": 337
+    },
+    "identity-service": {
+      "cpuAvg": 2.2,
+      "cpuMax": 28.9,
+      "memAvgMb": 386,
+      "memMaxMb": 387
+    },
+    "preview-proxy": {
+      "cpuAvg": 0.6,
+      "cpuMax": 52.0,
+      "memAvgMb": 306,
+      "memMaxMb": 307
+    },
+    "sandbox-node-agent": {
+      "cpuAvg": 0.5,
+      "cpuMax": 4.0,
+      "memAvgMb": 320,
+      "memMaxMb": 321
+    },
+    "stream-gateway": {
+      "cpuAvg": 0.5,
+      "cpuMax": 15.9,
+      "memAvgMb": 342,
+      "memMaxMb": 342
+    },
+    "submission-service": {
+      "cpuAvg": 2.8,
+      "cpuMax": 28.9,
+      "memAvgMb": 460,
+      "memMaxMb": 462
+    },
+    "workspace-service": {
+      "cpuAvg": 2.9,
+      "cpuMax": 15.9,
+      "memAvgMb": 427,
+      "memMaxMb": 430
+    }
+  },
+  "containers": {
+    "devassess-dev-kafka-1": {
+      "cpuAvg": 12.0,
+      "cpuMax": 194.9,
+      "memAvgMb": 663,
+      "memMaxMb": 751
+    },
+    "devassess-dev-mailpit-1": {
+      "cpuAvg": 0.3,
+      "cpuMax": 5.2,
+      "memAvgMb": 26,
+      "memMaxMb": 31
+    },
+    "devassess-dev-mongo-1": {
+      "cpuAvg": 4.6,
+      "cpuMax": 68.3,
+      "memAvgMb": 180,
+      "memMaxMb": 338
+    },
+    "devassess-dev-postgres-1": {
+      "cpuAvg": 3.4,
+      "cpuMax": 9.8,
+      "memAvgMb": 143,
+      "memMaxMb": 149
+    },
+    "devassess-dev-s3-1": {
+      "cpuAvg": 0.5,
+      "cpuMax": 4.4,
+      "memAvgMb": 63,
+      "memMaxMb": 66
+    },
+    "devassess-dev-valkey-1": {
+      "cpuAvg": 1.0,
+      "cpuMax": 4.8,
+      "memAvgMb": 26,
+      "memMaxMb": 30
+    }
+  },
+  "note": "CPU 100 = one logical CPU busy. Container memory excludes inactive page cache, like docker stats."
+}

@@ -1,0 +1,745 @@
+{
+  "test": "P3.4 submission end to end",
+  "env": {
+    "recordedAt": "2026-12-23T16:16:42+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 31,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 2.02,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "sloSeconds": 120,
+  "challenge": "todo-api-validation (java-spring-maven@1), reference solution",
+  "runs": [
+    {
+      "id": "01a2a3ae-692d-707d-acad-42f28f2f6080",
+      "acceptedMs": 2036.1,
+      "clientSeconds": 17.553,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 2.084,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 3.703,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 7.128,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 17.494,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 2.465,
+        "gradingSeconds": 13.785,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 16.249,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3ae-b119-74d2-9956-6d48870215ef",
+      "acceptedMs": 109.9,
+      "clientSeconds": 13.007,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.126,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.218,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.348,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 12.992,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.184,
+        "gradingSeconds": 12.765,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 12.949,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3ae-ebb3-7a14-94fd-9a6cd32c5201",
+      "acceptedMs": 114.0,
+      "clientSeconds": 13.254,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.128,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.365,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.509,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 13.232,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.338,
+        "gradingSeconds": 12.85,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 13.188,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3af-274a-7eef-afa8-a96d32d2dcba",
+      "acceptedMs": 125.7,
+      "clientSeconds": 13.457,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.14,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.258,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.338,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 13.441,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.23,
+        "gradingSeconds": 13.174,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 13.404,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3af-63ab-73e1-a8a1-b9b9e76b347f",
+      "acceptedMs": 112.2,
+      "clientSeconds": 13.361,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.126,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.371,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.53,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 13.343,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.343,
+        "gradingSeconds": 12.962,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 13.305,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3af-9fad-7898-9271-508e4f4a26b5",
+      "acceptedMs": 116.0,
+      "clientSeconds": 13.06,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.129,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.374,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.542,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 13.046,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.344,
+        "gradingSeconds": 12.665,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 13.009,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3af-da7e-729b-ab2c-de7a0148fa99",
+      "acceptedMs": 103.8,
+      "clientSeconds": 12.956,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.117,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.241,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.319,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 12.941,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.216,
+        "gradingSeconds": 12.69,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 12.906,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3b0-14ef-7690-b2f6-6844d37aa5c3",
+      "acceptedMs": 100.8,
+      "clientSeconds": 12.999,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.114,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.197,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.328,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 12.983,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.167,
+        "gradingSeconds": 12.778,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 12.945,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3b0-4f84-723f-9883-cbaf82d116c1",
+      "acceptedMs": 98.1,
+      "clientSeconds": 13.049,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.111,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.331,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.562,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 13.032,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.302,
+        "gradingSeconds": 12.694,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 12.996,
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "01a2a3b0-8a4b-70fd-aee5-051cac65d5c4",
+      "acceptedMs": 131.2,
+      "clientSeconds": 13.06,
+      "status": "GRADED",
+      "score": 100.0,
+      "maxScore": 100.0,
+      "events": [
+        {
+          "t": 0.146,
+          "event": "status",
+          "status": "QUEUED",
+          "phase": null,
+          "score": null
+        },
+        {
+          "t": 0.21,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "build",
+          "score": null
+        },
+        {
+          "t": 3.371,
+          "event": "status",
+          "status": "RUNNING",
+          "phase": "tests",
+          "score": null
+        },
+        {
+          "t": 13.046,
+          "event": "graded",
+          "status": "GRADED",
+          "phase": null,
+          "score": 100.0
+        }
+      ],
+      "bulkheadFreeWhileStreamOpen": 25.0,
+      "database": {
+        "waitBeforeGraderSeconds": 0.185,
+        "gradingSeconds": 12.83,
+        "savingSeconds": 0.0,
+        "endToEndSeconds": 13.015,
+        "outcome": "COMPLETED"
+      }
+    }
+  ],
+  "clientSeconds": {
+    "n": 10,
+    "min": 12.96,
+    "p50": 13.06,
+    "p90": 13.46,
+    "p95": 17.55,
+    "p99": 17.55,
+    "max": 17.55,
+    "mean": 13.58
+  },
+  "acceptedMs": {
+    "n": 10,
+    "min": 98.1,
+    "p50": 112.2,
+    "p90": 131.2,
+    "p95": 2036.1,
+    "p99": 2036.1,
+    "max": 2036.1,
+    "mean": 304.8
+  },
+  "databaseEndToEndSeconds": {
+    "n": 10,
+    "min": 12.91,
+    "p50": 13.01,
+    "p90": 13.4,
+    "p95": 16.25,
+    "p99": 16.25,
+    "max": 16.25,
+    "mean": 13.4
+  },
+  "waitBeforeGraderSeconds": {
+    "n": 10,
+    "min": 0.17,
+    "p50": 0.23,
+    "p90": 0.34,
+    "p95": 2.46,
+    "p99": 2.46,
+    "max": 2.46,
+    "mean": 0.48
+  },
+  "gradingSeconds": {
+    "n": 10,
+    "min": 12.66,
+    "p50": 12.78,
+    "p90": 13.17,
+    "p95": 13.79,
+    "p99": 13.79,
+    "max": 13.79,
+    "mean": 12.92
+  },
+  "savingSeconds": {
+    "n": 10,
+    "min": 0.0,
+    "p50": 0.0,
+    "p90": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "max": 0.0,
+    "mean": 0.0
+  },
+  "withinSlo": 1.0,
+  "bulkheadFreeWhileStreamOpen": [
+    25.0,
+    25.0,
+    25.0,
+    25.0,
+    25.0,
+    25.0,
+    25.0,
+    25.0,
+    25.0,
+    25.0
+  ],
+  "resources": {
+    "container:devassess-dev-kafka-1": {
+      "cpuAvg": 11.6,
+      "cpuMax": 183.8,
+      "memAvgMb": 1102,
+      "memMaxMb": 1193
+    },
+    "container:devassess-dev-mailpit-1": {
+      "cpuAvg": 0.4,
+      "cpuMax": 5.7,
+      "memAvgMb": 30,
+      "memMaxMb": 31
+    },
+    "container:devassess-dev-mongo-1": {
+      "cpuAvg": 4.9,
+      "cpuMax": 66.0,
+      "memAvgMb": 245,
+      "memMaxMb": 401
+    },
+    "container:devassess-dev-postgres-1": {
+      "cpuAvg": 3.6,
+      "cpuMax": 11.8,
+      "memAvgMb": 191,
+      "memMaxMb": 195
+    },
+    "container:devassess-dev-s3-1": {
+      "cpuAvg": 1.6,
+      "cpuMax": 8.5,
+      "memAvgMb": 214,
+      "memMaxMb": 223
+    },
+    "container:devassess-dev-valkey-1": {
+      "cpuAvg": 1.0,
+      "cpuMax": 5.4,
+      "memAvgMb": 29,
+      "memMaxMb": 33
+    },
+    "container:rj-01a2a3ae-6269-7834-9344-0e55154532e1": {
+      "cpuAvg": 0.0,
+      "cpuMax": 0.0,
+      "memAvgMb": 1,
+      "memMaxMb": 1
+    },
+    "container:rj-job-01a2a3ae-692d-707d-acad-42f28f2f6080-1-tests": {
+      "cpuAvg": 191.6,
+      "cpuMax": 199.9,
+      "memAvgMb": 220,
+      "memMaxMb": 306
+    },
+    "container:rj-job-01a2a3ae-b119-74d2-9956-6d48870215ef-1-build": {
+      "cpuAvg": 174.6,
+      "cpuMax": 174.6,
+      "memAvgMb": 172,
+      "memMaxMb": 172
+    },
+    "container:rj-job-01a2a3ae-ebb3-7a14-94fd-9a6cd32c5201-1-tests": {
+      "cpuAvg": 193.4,
+      "cpuMax": 202.6,
+      "memAvgMb": 220,
+      "memMaxMb": 308
+    },
+    "container:rj-job-01a2a3af-63ab-73e1-a8a1-b9b9e76b347f-1-tests": {
+      "cpuAvg": 191.7,
+      "cpuMax": 199.6,
+      "memAvgMb": 219,
+      "memMaxMb": 304
+    },
+    "container:rj-job-01a2a3af-9fad-7898-9271-508e4f4a26b5-1-build": {
+      "cpuAvg": 174.4,
+      "cpuMax": 174.4,
+      "memAvgMb": 157,
+      "memMaxMb": 157
+    },
+    "container:rj-job-01a2a3af-da7e-729b-ab2c-de7a0148fa99-1-tests": {
+      "cpuAvg": 191.3,
+      "cpuMax": 197.9,
+      "memAvgMb": 231,
+      "memMaxMb": 307
+    },
+    "container:rj-job-01a2a3b0-4f84-723f-9883-cbaf82d116c1-1-tests": {
+      "cpuAvg": 187.6,
+      "cpuMax": 203.3,
+      "memAvgMb": 234,
+      "memMaxMb": 286
+    },
+    "host:machine": {
+      "cpuAvg": 248.8,
+      "cpuMax": 472.7,
+      "memAvgMb": 7439,
+      "memMaxMb": 7651,
+      "swapMaxMb": 2069,
+      "cpuPressureMax": 6.66
+    },
+    "jvm:assessment-service": {
+      "cpuAvg": 1.7,
+      "cpuMax": 18.7,
+      "memAvgMb": 449,
+      "memMaxMb": 449
+    },
+    "jvm:challenge-service": {
+      "cpuAvg": 0.9,
+      "cpuMax": 41.8,
+      "memAvgMb": 480,
+      "memMaxMb": 481
+    },
+    "jvm:config-server": {
+      "cpuAvg": 0.1,
+      "cpuMax": 1.0,
+      "memAvgMb": 121,
+      "memMaxMb": 121
+    },
+    "jvm:discovery-server": {
+      "cpuAvg": 1.4,
+      "cpuMax": 38.9,
+      "memAvgMb": 274,
+      "memMaxMb": 274
+    },
+    "jvm:edge-gateway": {
+      "cpuAvg": 0.9,
+      "cpuMax": 15.9,
+      "memAvgMb": 573,
+      "memMaxMb": 573
+    },
+    "jvm:grader-worker": {
+      "cpuAvg": 3.9,
+      "cpuMax": 155.4,
+      "memAvgMb": 307,
+      "memMaxMb": 310
+    },
+    "jvm:identity-service": {
+      "cpuAvg": 1.3,
+      "cpuMax": 47.8,
+      "memAvgMb": 433,
+      "memMaxMb": 433
+    },
+    "jvm:preview-proxy": {
+      "cpuAvg": 0.2,
+      "cpuMax": 2.0,
+      "memAvgMb": 240,
+      "memMaxMb": 249
+    },
+    "jvm:sandbox-node-agent": {
+      "cpuAvg": 0.5,
+      "cpuMax": 10.2,
+      "memAvgMb": 308,
+      "memMaxMb": 309
+    },
+    "jvm:stream-gateway": {
+      "cpuAvg": 0.3,
+      "cpuMax": 10.0,
+      "memAvgMb": 298,
+      "memMaxMb": 300
+    },
+    "jvm:submission-service": {
+      "cpuAvg": 5.6,
+      "cpuMax": 101.4,
+      "memAvgMb": 455,
+      "memMaxMb": 461
+    },
+    "jvm:workspace-service": {
+      "cpuAvg": 1.5,
+      "cpuMax": 12.8,
+      "memAvgMb": 405,
+      "memMaxMb": 406
+    }
+  }
+}

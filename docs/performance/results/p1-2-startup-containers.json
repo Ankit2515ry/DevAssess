@@ -1,0 +1,50 @@
+{
+  "test": "P1.2 container startup",
+  "command": "docker compose -f dev/compose.yml up -d --wait",
+  "runs": [
+    {
+      "run": 1,
+      "exit": 0,
+      "seconds": 11.41
+    },
+    {
+      "run": 2,
+      "exit": 0,
+      "seconds": 11.6
+    },
+    {
+      "run": 3,
+      "exit": 0,
+      "seconds": 11.61
+    }
+  ],
+  "summary": {
+    "n": 3,
+    "min": 11.41,
+    "p50": 11.6,
+    "p90": 11.61,
+    "p95": 11.61,
+    "p99": 11.61,
+    "max": 11.61,
+    "mean": 11.54
+  },
+  "env": {
+    "recordedAt": "2026-12-23T12:02:34+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 24,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.0,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [],
+    "runningContainers": []
+  }
+}

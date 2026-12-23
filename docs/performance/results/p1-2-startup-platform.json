@@ -1,0 +1,377 @@
+{
+  "test": "P1.2 platform cold start",
+  "command": "dev/services.sh start",
+  "runs": [
+    {
+      "run": 1,
+      "exit": 0,
+      "allHealthySeconds": 61.56,
+      "baseGroupSeconds": 6.75,
+      "coreGroupSeconds": 54.81,
+      "machineCpuMax": 799.3,
+      "machineMemMaxMb": 5771,
+      "services": {
+        "discovery-server": {
+          "healthyAfter": 6.75,
+          "springStartedIn": 5.475,
+          "jvmRunningFor": 6.361
+        },
+        "config-server": {
+          "healthyAfter": 5.32,
+          "springStartedIn": 4.072,
+          "jvmRunningFor": 4.745
+        },
+        "identity-service": {
+          "healthyAfter": 47.74,
+          "springStartedIn": 38.757,
+          "jvmRunningFor": 40.16
+        },
+        "challenge-service": {
+          "healthyAfter": 59.2,
+          "springStartedIn": 48.715,
+          "jvmRunningFor": 50.459
+        },
+        "assessment-service": {
+          "healthyAfter": 53.7,
+          "springStartedIn": 42.845,
+          "jvmRunningFor": 44.41
+        },
+        "workspace-service": {
+          "healthyAfter": 57.93,
+          "springStartedIn": 44.592,
+          "jvmRunningFor": 46.664
+        },
+        "submission-service": {
+          "healthyAfter": 61.21,
+          "springStartedIn": 47.512,
+          "jvmRunningFor": 49.972
+        },
+        "sandbox-node-agent": {
+          "healthyAfter": 45.03,
+          "springStartedIn": 27.858,
+          "jvmRunningFor": 31.943
+        },
+        "grader-worker": {
+          "healthyAfter": 51.97,
+          "springStartedIn": 31.424,
+          "jvmRunningFor": 36.417
+        },
+        "stream-gateway": {
+          "healthyAfter": 55.91,
+          "springStartedIn": 34.696,
+          "jvmRunningFor": 39.841
+        },
+        "preview-proxy": {
+          "healthyAfter": 51.85,
+          "springStartedIn": 28.729,
+          "jvmRunningFor": 33.405
+        },
+        "edge-gateway": {
+          "healthyAfter": 61.1,
+          "springStartedIn": 38.893,
+          "jvmRunningFor": 43.938
+        }
+      }
+    },
+    {
+      "run": 2,
+      "exit": 0,
+      "allHealthySeconds": 59.95,
+      "baseGroupSeconds": 6.98,
+      "coreGroupSeconds": 52.97,
+      "machineCpuMax": 799.0,
+      "machineMemMaxMb": 6268,
+      "services": {
+        "discovery-server": {
+          "healthyAfter": 6.98,
+          "springStartedIn": 5.887,
+          "jvmRunningFor": 6.573
+        },
+        "config-server": {
+          "healthyAfter": 5.61,
+          "springStartedIn": 4.347,
+          "jvmRunningFor": 4.87
+        },
+        "identity-service": {
+          "healthyAfter": 53.89,
+          "springStartedIn": 43.668,
+          "jvmRunningFor": 44.281
+        },
+        "challenge-service": {
+          "healthyAfter": 59.11,
+          "springStartedIn": 49.105,
+          "jvmRunningFor": 50.296
+        },
+        "assessment-service": {
+          "healthyAfter": 53.93,
+          "springStartedIn": 43.189,
+          "jvmRunningFor": 44.472
+        },
+        "workspace-service": {
+          "healthyAfter": 58.0,
+          "springStartedIn": 45.799,
+          "jvmRunningFor": 47.709
+        },
+        "submission-service": {
+          "healthyAfter": 59.47,
+          "springStartedIn": 46.511,
+          "jvmRunningFor": 49.601
+        },
+        "sandbox-node-agent": {
+          "healthyAfter": 44.84,
+          "springStartedIn": 30.451,
+          "jvmRunningFor": 32.907
+        },
+        "grader-worker": {
+          "healthyAfter": 49.8,
+          "springStartedIn": 33.742,
+          "jvmRunningFor": 36.414
+        },
+        "stream-gateway": {
+          "healthyAfter": 56.36,
+          "springStartedIn": 37.234,
+          "jvmRunningFor": 40.598
+        },
+        "preview-proxy": {
+          "healthyAfter": 54.67,
+          "springStartedIn": 33.567,
+          "jvmRunningFor": 36.182
+        },
+        "edge-gateway": {
+          "healthyAfter": 59.36,
+          "springStartedIn": 39.336,
+          "jvmRunningFor": 42.047
+        }
+      }
+    },
+    {
+      "run": 3,
+      "exit": 0,
+      "allHealthySeconds": 58.36,
+      "baseGroupSeconds": 6.75,
+      "coreGroupSeconds": 51.61,
+      "machineCpuMax": 800.0,
+      "machineMemMaxMb": 6454,
+      "services": {
+        "discovery-server": {
+          "healthyAfter": 6.75,
+          "springStartedIn": 5.637,
+          "jvmRunningFor": 6.226
+        },
+        "config-server": {
+          "healthyAfter": 5.3,
+          "springStartedIn": 4.193,
+          "jvmRunningFor": 4.689
+        },
+        "identity-service": {
+          "healthyAfter": 52.93,
+          "springStartedIn": 44.746,
+          "jvmRunningFor": 45.698
+        },
+        "challenge-service": {
+          "healthyAfter": 57.78,
+          "springStartedIn": 47.875,
+          "jvmRunningFor": 49.733
+        },
+        "assessment-service": {
+          "healthyAfter": 52.97,
+          "springStartedIn": 43.163,
+          "jvmRunningFor": 45.297
+        },
+        "workspace-service": {
+          "healthyAfter": 56.38,
+          "springStartedIn": 45.803,
+          "jvmRunningFor": 48.079
+        },
+        "submission-service": {
+          "healthyAfter": 57.79,
+          "springStartedIn": 47.142,
+          "jvmRunningFor": 50.034
+        },
+        "sandbox-node-agent": {
+          "healthyAfter": 42.05,
+          "springStartedIn": 30.227,
+          "jvmRunningFor": 32.541
+        },
+        "grader-worker": {
+          "healthyAfter": 49.88,
+          "springStartedIn": 35.956,
+          "jvmRunningFor": 38.901
+        },
+        "stream-gateway": {
+          "healthyAfter": 50.47,
+          "springStartedIn": 35.219,
+          "jvmRunningFor": 38.33
+        },
+        "preview-proxy": {
+          "healthyAfter": 49.74,
+          "springStartedIn": 35.333,
+          "jvmRunningFor": 37.447
+        },
+        "edge-gateway": {
+          "healthyAfter": 55.15,
+          "springStartedIn": 41.917,
+          "jvmRunningFor": 44.583
+        }
+      }
+    }
+  ],
+  "summary": {
+    "n": 3,
+    "min": 58.36,
+    "p50": 59.95,
+    "p90": 61.56,
+    "p95": 61.56,
+    "p99": 61.56,
+    "max": 61.56,
+    "mean": 59.96
+  },
+  "springStartedInByService": {
+    "discovery-server": {
+      "n": 3,
+      "min": 5.5,
+      "p50": 5.6,
+      "p90": 5.9,
+      "p95": 5.9,
+      "p99": 5.9,
+      "max": 5.9,
+      "mean": 5.7
+    },
+    "config-server": {
+      "n": 3,
+      "min": 4.1,
+      "p50": 4.2,
+      "p90": 4.3,
+      "p95": 4.3,
+      "p99": 4.3,
+      "max": 4.3,
+      "mean": 4.2
+    },
+    "identity-service": {
+      "n": 3,
+      "min": 38.8,
+      "p50": 43.7,
+      "p90": 44.7,
+      "p95": 44.7,
+      "p99": 44.7,
+      "max": 44.7,
+      "mean": 42.4
+    },
+    "challenge-service": {
+      "n": 3,
+      "min": 47.9,
+      "p50": 48.7,
+      "p90": 49.1,
+      "p95": 49.1,
+      "p99": 49.1,
+      "max": 49.1,
+      "mean": 48.6
+    },
+    "assessment-service": {
+      "n": 3,
+      "min": 42.8,
+      "p50": 43.2,
+      "p90": 43.2,
+      "p95": 43.2,
+      "p99": 43.2,
+      "max": 43.2,
+      "mean": 43.1
+    },
+    "workspace-service": {
+      "n": 3,
+      "min": 44.6,
+      "p50": 45.8,
+      "p90": 45.8,
+      "p95": 45.8,
+      "p99": 45.8,
+      "max": 45.8,
+      "mean": 45.4
+    },
+    "submission-service": {
+      "n": 3,
+      "min": 46.5,
+      "p50": 47.1,
+      "p90": 47.5,
+      "p95": 47.5,
+      "p99": 47.5,
+      "max": 47.5,
+      "mean": 47.1
+    },
+    "sandbox-node-agent": {
+      "n": 3,
+      "min": 27.9,
+      "p50": 30.2,
+      "p90": 30.5,
+      "p95": 30.5,
+      "p99": 30.5,
+      "max": 30.5,
+      "mean": 29.5
+    },
+    "grader-worker": {
+      "n": 3,
+      "min": 31.4,
+      "p50": 33.7,
+      "p90": 36.0,
+      "p95": 36.0,
+      "p99": 36.0,
+      "max": 36.0,
+      "mean": 33.7
+    },
+    "stream-gateway": {
+      "n": 3,
+      "min": 34.7,
+      "p50": 35.2,
+      "p90": 37.2,
+      "p95": 37.2,
+      "p99": 37.2,
+      "max": 37.2,
+      "mean": 35.7
+    },
+    "preview-proxy": {
+      "n": 3,
+      "min": 28.7,
+      "p50": 33.6,
+      "p90": 35.3,
+      "p95": 35.3,
+      "p99": 35.3,
+      "max": 35.3,
+      "mean": 32.5
+    },
+    "edge-gateway": {
+      "n": 3,
+      "min": 38.9,
+      "p50": 39.3,
+      "p90": 41.9,
+      "p95": 41.9,
+      "p99": 41.9,
+      "max": 41.9,
+      "mean": 40.0
+    }
+  },
+  "env": {
+    "recordedAt": "2026-12-23T12:03:26+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 24,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.0,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  }
+}

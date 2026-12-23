@@ -156,7 +156,7 @@ Checked on Maven Central, npm and Docker Hub in December 2026. For Java librarie
 | Persistence | Hibernate 7.4 · Flyway 12.11 · PostgreSQL 18 · MongoDB 8.2 · Valkey 9.2 |
 | Messaging | Apache Kafka 4.4 (KRaft, share groups) |
 | Libraries | ShedLock 7.12 · docker-java 3.7.1 · AWS SDK for Java 2.61 · commons-compress 1.28 · zstd-jni 1.6 · springdoc-openapi 3.3 · Micrometer 1.18 |
-| Testing | JUnit Jupiter 6.1 · Mockito 5.24 · Testcontainers 2.0.5 · S3Mock 5.2 · Spring Cloud Contract 5.0 · Gatling 4.23 · Playwright 1.66 |
+| Testing | JUnit Jupiter 6.1 · Mockito 5.24 · Testcontainers 2.0.5 · S3Mock 5.2 · Spring Cloud Contract 5.0 · Gatling 3.17 (Maven plugin 4.23) · Playwright 1.66 |
 | Frontend | React 19.3 · Vite 8.4 · TypeScript 7.1 · monaco-editor 0.58 · @xterm/xterm 6.0 · TanStack Query 5 · React Router 8 |
 | Stacks for candidates | Temurin 25 + Maven · Python 3.14 + Django 6.1 + pytest 9 · Node 26 LTS + Express 5.3 |
 | Infrastructure | Terraform 1.17 · AWS provider 6.75 · ansible-core 2.22 · Jenkins LTS 2.580 · Jib 3.5.4 · gVisor (pinned dated release) |

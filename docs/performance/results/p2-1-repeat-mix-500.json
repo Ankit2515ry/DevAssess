@@ -1,0 +1,869 @@
+{
+  "test": "P2.1 API capacity, repeated runs",
+  "env": {
+    "recordedAt": "2026-12-23T15:17:06+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 30,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.66,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "workload": "mix",
+  "offeredRate": 500,
+  "runs": [
+    {
+      "workload": "mix",
+      "offeredRate": 500,
+      "settleSeconds": 15,
+      "measureSeconds": 120,
+      "measured": {
+        "count": 60000,
+        "ko": 0,
+        "minMs": 5.0,
+        "p50Ms": 12.0,
+        "p75Ms": 17.0,
+        "p95Ms": 38.0,
+        "p99Ms": 75.0,
+        "maxMs": 142.0,
+        "meanMs": 16.0,
+        "stdDevMs": 13.0,
+        "errorRate": 0.0,
+        "rps": 500.0
+      },
+      "requests": {
+        "catalog": {
+          "count": 29970,
+          "ko": 0,
+          "minMs": 5.0,
+          "p50Ms": 12.0,
+          "p75Ms": 18.0,
+          "p95Ms": 39.0,
+          "p99Ms": 76.0,
+          "maxMs": 141.0,
+          "meanMs": 16.0,
+          "stdDevMs": 13.0,
+          "errorRate": 0.0,
+          "rps": 249.8
+        },
+        "me": {
+          "count": 14885,
+          "ko": 0,
+          "minMs": 5.0,
+          "p50Ms": 11.0,
+          "p75Ms": 16.0,
+          "p95Ms": 37.0,
+          "p99Ms": 72.0,
+          "maxMs": 138.0,
+          "meanMs": 15.0,
+          "stdDevMs": 13.0,
+          "errorRate": 0.0,
+          "rps": 124.0
+        },
+        "sessions": {
+          "count": 15145,
+          "ko": 0,
+          "minMs": 5.0,
+          "p50Ms": 12.0,
+          "p75Ms": 17.0,
+          "p95Ms": 39.0,
+          "p99Ms": 76.0,
+          "maxMs": 142.0,
+          "meanMs": 16.0,
+          "stdDevMs": 13.0,
+          "errorRate": 0.0,
+          "rps": 126.2
+        }
+      },
+      "server": {
+        "edge-gateway": {
+          "count": 67500,
+          "meanMs": 18.93,
+          "under100ms": 0.9831,
+          "under200ms": 0.9901,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "challenge-service": {
+          "count": 33709,
+          "meanMs": 2.77,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "identity-service": {
+          "count": 16774,
+          "meanMs": 1.41,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "assessment-service": {
+          "count": 17017,
+          "meanMs": 2.11,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        }
+      },
+      "settle": {
+        "count": 7500,
+        "ko": 0,
+        "errorRate": 0.0
+      },
+      "breakers": {
+        "challenge-service": {
+          "successful": 33709,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        },
+        "identity-service": {
+          "successful": 16774,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        },
+        "assessment-service": {
+          "successful": 17017,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        }
+      },
+      "inFlightLittlesLaw": 8.0,
+      "meetsSlo": true,
+      "generatorCpuAvg": 12.1,
+      "generatorCpuMax": 23.6,
+      "generatorOk": true,
+      "resources": {
+        "container:devassess-dev-kafka-1": {
+          "cpuAvg": 11.3,
+          "cpuMax": 187.4,
+          "memAvgMb": 1102,
+          "memMaxMb": 1182
+        },
+        "container:devassess-dev-mailpit-1": {
+          "cpuAvg": 0.3,
+          "cpuMax": 5.8,
+          "memAvgMb": 28,
+          "memMaxMb": 30
+        },
+        "container:devassess-dev-mongo-1": {
+          "cpuAvg": 4.3,
+          "cpuMax": 66.2,
+          "memAvgMb": 180,
+          "memMaxMb": 200
+        },
+        "container:devassess-dev-postgres-1": {
+          "cpuAvg": 22.2,
+          "cpuMax": 34.8,
+          "memAvgMb": 148,
+          "memMaxMb": 152
+        },
+        "container:devassess-dev-s3-1": {
+          "cpuAvg": 0.5,
+          "cpuMax": 4.9,
+          "memAvgMb": 66,
+          "memMaxMb": 67
+        },
+        "container:devassess-dev-valkey-1": {
+          "cpuAvg": 14.5,
+          "cpuMax": 20.3,
+          "memAvgMb": 25,
+          "memMaxMb": 29
+        },
+        "host:machine": {
+          "cpuAvg": 404.2,
+          "cpuMax": 617.6,
+          "memAvgMb": 7665,
+          "memMaxMb": 7756,
+          "swapMaxMb": 1699,
+          "cpuPressureMax": 14.05
+        },
+        "jvm:assessment-service": {
+          "cpuAvg": 33.1,
+          "cpuMax": 49.1,
+          "memAvgMb": 464,
+          "memMaxMb": 464
+        },
+        "jvm:challenge-service": {
+          "cpuAvg": 58.7,
+          "cpuMax": 92.3,
+          "memAvgMb": 522,
+          "memMaxMb": 522
+        },
+        "jvm:config-server": {
+          "cpuAvg": 0.1,
+          "cpuMax": 1.0,
+          "memAvgMb": 121,
+          "memMaxMb": 121
+        },
+        "jvm:discovery-server": {
+          "cpuAvg": 1.0,
+          "cpuMax": 2.0,
+          "memAvgMb": 278,
+          "memMaxMb": 278
+        },
+        "jvm:edge-gateway": {
+          "cpuAvg": 156.4,
+          "cpuMax": 214.1,
+          "memAvgMb": 575,
+          "memMaxMb": 576
+        },
+        "jvm:gatling": {
+          "cpuAvg": 12.1,
+          "cpuMax": 23.6,
+          "memAvgMb": 224,
+          "memMaxMb": 225
+        },
+        "jvm:grader-worker": {
+          "cpuAvg": 0.3,
+          "cpuMax": 1.0,
+          "memAvgMb": 339,
+          "memMaxMb": 339
+        },
+        "jvm:identity-service": {
+          "cpuAvg": 20.0,
+          "cpuMax": 33.3,
+          "memAvgMb": 441,
+          "memMaxMb": 441
+        },
+        "jvm:preview-proxy": {
+          "cpuAvg": 0.2,
+          "cpuMax": 1.0,
+          "memAvgMb": 285,
+          "memMaxMb": 285
+        },
+        "jvm:sandbox-node-agent": {
+          "cpuAvg": 0.3,
+          "cpuMax": 2.9,
+          "memAvgMb": 299,
+          "memMaxMb": 299
+        },
+        "jvm:stream-gateway": {
+          "cpuAvg": 0.3,
+          "cpuMax": 9.8,
+          "memAvgMb": 326,
+          "memMaxMb": 326
+        },
+        "jvm:submission-service": {
+          "cpuAvg": 1.6,
+          "cpuMax": 12.7,
+          "memAvgMb": 472,
+          "memMaxMb": 473
+        },
+        "jvm:workspace-service": {
+          "cpuAvg": 1.9,
+          "cpuMax": 22.5,
+          "memAvgMb": 429,
+          "memMaxMb": 429
+        }
+      },
+      "report": "load-tests/gatling/target/gatling/apicapacitysimulation-20261223151823677",
+      "gatewayAfter": {
+        "health9080": 200,
+        "api8080": 401
+      }
+    },
+    {
+      "workload": "mix",
+      "offeredRate": 500,
+      "settleSeconds": 15,
+      "measureSeconds": 120,
+      "measured": {
+        "count": 60000,
+        "ko": 2,
+        "minMs": 4.0,
+        "p50Ms": 11.0,
+        "p75Ms": 16.0,
+        "p95Ms": 36.0,
+        "p99Ms": 65.0,
+        "maxMs": 184.0,
+        "meanMs": 15.0,
+        "stdDevMs": 12.0,
+        "errorRate": 3e-05,
+        "rps": 500.0
+      },
+      "requests": {
+        "catalog": {
+          "count": 30008,
+          "ko": 2,
+          "minMs": 5.0,
+          "p50Ms": 12.0,
+          "p75Ms": 17.0,
+          "p95Ms": 36.0,
+          "p99Ms": 66.0,
+          "maxMs": 184.0,
+          "meanMs": 15.0,
+          "stdDevMs": 12.0,
+          "errorRate": 7e-05,
+          "rps": 250.1
+        },
+        "sessions": {
+          "count": 15049,
+          "ko": 0,
+          "minMs": 5.0,
+          "p50Ms": 11.0,
+          "p75Ms": 16.0,
+          "p95Ms": 35.0,
+          "p99Ms": 63.0,
+          "maxMs": 125.0,
+          "meanMs": 15.0,
+          "stdDevMs": 11.0,
+          "errorRate": 0.0,
+          "rps": 125.4
+        },
+        "me": {
+          "count": 14943,
+          "ko": 0,
+          "minMs": 4.0,
+          "p50Ms": 10.0,
+          "p75Ms": 16.0,
+          "p95Ms": 35.0,
+          "p99Ms": 63.0,
+          "maxMs": 116.0,
+          "meanMs": 14.0,
+          "stdDevMs": 11.0,
+          "errorRate": 0.0,
+          "rps": 124.5
+        }
+      },
+      "server": {
+        "edge-gateway": {
+          "count": 67500,
+          "meanMs": 15.93,
+          "under100ms": 0.9919,
+          "under200ms": 0.9993,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "challenge-service": {
+          "count": 33752,
+          "meanMs": 2.72,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "identity-service": {
+          "count": 16846,
+          "meanMs": 1.39,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "assessment-service": {
+          "count": 16900,
+          "meanMs": 2.06,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        }
+      },
+      "settle": {
+        "count": 7500,
+        "ko": 0,
+        "errorRate": 0.0
+      },
+      "breakers": {
+        "challenge-service": {
+          "successful": 33752,
+          "failed": 2,
+          "ignored": 0,
+          "notPermitted": 0
+        },
+        "identity-service": {
+          "successful": 16846,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        },
+        "assessment-service": {
+          "successful": 16900,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        }
+      },
+      "inFlightLittlesLaw": 7.5,
+      "meetsSlo": true,
+      "generatorCpuAvg": 12.4,
+      "generatorCpuMax": 54.9,
+      "generatorOk": true,
+      "resources": {
+        "container:devassess-dev-kafka-1": {
+          "cpuAvg": 12.7,
+          "cpuMax": 183.6,
+          "memAvgMb": 1104,
+          "memMaxMb": 1183
+        },
+        "container:devassess-dev-mailpit-1": {
+          "cpuAvg": 0.3,
+          "cpuMax": 5.6,
+          "memAvgMb": 28,
+          "memMaxMb": 30
+        },
+        "container:devassess-dev-mongo-1": {
+          "cpuAvg": 4.9,
+          "cpuMax": 68.1,
+          "memAvgMb": 180,
+          "memMaxMb": 181
+        },
+        "container:devassess-dev-postgres-1": {
+          "cpuAvg": 21.9,
+          "cpuMax": 35.7,
+          "memAvgMb": 149,
+          "memMaxMb": 151
+        },
+        "container:devassess-dev-s3-1": {
+          "cpuAvg": 0.5,
+          "cpuMax": 4.7,
+          "memAvgMb": 66,
+          "memMaxMb": 68
+        },
+        "container:devassess-dev-valkey-1": {
+          "cpuAvg": 14.4,
+          "cpuMax": 21.0,
+          "memAvgMb": 25,
+          "memMaxMb": 30
+        },
+        "host:machine": {
+          "cpuAvg": 404.7,
+          "cpuMax": 562.8,
+          "memAvgMb": 7696,
+          "memMaxMb": 7763,
+          "swapMaxMb": 1699,
+          "cpuPressureMax": 12.28
+        },
+        "jvm:assessment-service": {
+          "cpuAvg": 32.8,
+          "cpuMax": 82.2,
+          "memAvgMb": 465,
+          "memMaxMb": 465
+        },
+        "jvm:challenge-service": {
+          "cpuAvg": 58.0,
+          "cpuMax": 104.0,
+          "memAvgMb": 523,
+          "memMaxMb": 523
+        },
+        "jvm:config-server": {
+          "cpuAvg": 0.1,
+          "cpuMax": 1.0,
+          "memAvgMb": 121,
+          "memMaxMb": 121
+        },
+        "jvm:discovery-server": {
+          "cpuAvg": 1.7,
+          "cpuMax": 77.5,
+          "memAvgMb": 278,
+          "memMaxMb": 279
+        },
+        "jvm:edge-gateway": {
+          "cpuAvg": 153.6,
+          "cpuMax": 205.5,
+          "memAvgMb": 578,
+          "memMaxMb": 579
+        },
+        "jvm:gatling": {
+          "cpuAvg": 12.4,
+          "cpuMax": 54.9,
+          "memAvgMb": 219,
+          "memMaxMb": 220
+        },
+        "jvm:grader-worker": {
+          "cpuAvg": 0.3,
+          "cpuMax": 4.9,
+          "memAvgMb": 339,
+          "memMaxMb": 339
+        },
+        "jvm:identity-service": {
+          "cpuAvg": 19.9,
+          "cpuMax": 33.4,
+          "memAvgMb": 442,
+          "memMaxMb": 442
+        },
+        "jvm:preview-proxy": {
+          "cpuAvg": 0.4,
+          "cpuMax": 13.7,
+          "memAvgMb": 285,
+          "memMaxMb": 285
+        },
+        "jvm:sandbox-node-agent": {
+          "cpuAvg": 0.3,
+          "cpuMax": 2.0,
+          "memAvgMb": 299,
+          "memMaxMb": 299
+        },
+        "jvm:stream-gateway": {
+          "cpuAvg": 0.3,
+          "cpuMax": 12.8,
+          "memAvgMb": 326,
+          "memMaxMb": 326
+        },
+        "jvm:submission-service": {
+          "cpuAvg": 2.4,
+          "cpuMax": 118.9,
+          "memAvgMb": 473,
+          "memMaxMb": 473
+        },
+        "jvm:workspace-service": {
+          "cpuAvg": 2.4,
+          "cpuMax": 74.7,
+          "memAvgMb": 429,
+          "memMaxMb": 429
+        }
+      },
+      "report": "load-tests/gatling/target/gatling/apicapacitysimulation-20261223152051281",
+      "gatewayAfter": {
+        "health9080": 200,
+        "api8080": 401
+      }
+    },
+    {
+      "workload": "mix",
+      "offeredRate": 500,
+      "settleSeconds": 15,
+      "measureSeconds": 120,
+      "measured": {
+        "count": 60000,
+        "ko": 0,
+        "minMs": 4.0,
+        "p50Ms": 11.0,
+        "p75Ms": 16.0,
+        "p95Ms": 30.0,
+        "p99Ms": 61.0,
+        "maxMs": 128.0,
+        "meanMs": 14.0,
+        "stdDevMs": 10.0,
+        "errorRate": 0.0,
+        "rps": 500.0
+      },
+      "requests": {
+        "catalog": {
+          "count": 30021,
+          "ko": 0,
+          "minMs": 5.0,
+          "p50Ms": 12.0,
+          "p75Ms": 16.0,
+          "p95Ms": 31.0,
+          "p99Ms": 61.0,
+          "maxMs": 128.0,
+          "meanMs": 15.0,
+          "stdDevMs": 10.0,
+          "errorRate": 0.0,
+          "rps": 250.2
+        },
+        "sessions": {
+          "count": 14957,
+          "ko": 0,
+          "minMs": 4.0,
+          "p50Ms": 11.0,
+          "p75Ms": 16.0,
+          "p95Ms": 30.0,
+          "p99Ms": 61.0,
+          "maxMs": 124.0,
+          "meanMs": 14.0,
+          "stdDevMs": 10.0,
+          "errorRate": 0.0,
+          "rps": 124.6
+        },
+        "me": {
+          "count": 15022,
+          "ko": 0,
+          "minMs": 4.0,
+          "p50Ms": 10.0,
+          "p75Ms": 15.0,
+          "p95Ms": 29.0,
+          "p99Ms": 60.0,
+          "maxMs": 125.0,
+          "meanMs": 13.0,
+          "stdDevMs": 10.0,
+          "errorRate": 0.0,
+          "rps": 125.2
+        }
+      },
+      "server": {
+        "edge-gateway": {
+          "count": 67500,
+          "meanMs": 15.02,
+          "under100ms": 0.9955,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "challenge-service": {
+          "count": 33823,
+          "meanMs": 2.7,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "identity-service": {
+          "count": 16889,
+          "meanMs": 1.38,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        },
+        "assessment-service": {
+          "count": 16788,
+          "meanMs": 2.05,
+          "under100ms": 1.0,
+          "under200ms": 1.0,
+          "under400ms": 1.0,
+          "under1000ms": 1.0,
+          "under2000ms": 1.0
+        }
+      },
+      "settle": {
+        "count": 7500,
+        "ko": 0,
+        "errorRate": 0.0
+      },
+      "breakers": {
+        "challenge-service": {
+          "successful": 33823,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        },
+        "identity-service": {
+          "successful": 16889,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        },
+        "assessment-service": {
+          "successful": 16788,
+          "failed": 0,
+          "ignored": 0,
+          "notPermitted": 0
+        }
+      },
+      "inFlightLittlesLaw": 7.0,
+      "meetsSlo": true,
+      "generatorCpuAvg": 12.2,
+      "generatorCpuMax": 46.2,
+      "generatorOk": true,
+      "resources": {
+        "container:devassess-dev-kafka-1": {
+          "cpuAvg": 11.5,
+          "cpuMax": 170.3,
+          "memAvgMb": 1104,
+          "memMaxMb": 1182
+        },
+        "container:devassess-dev-mailpit-1": {
+          "cpuAvg": 0.3,
+          "cpuMax": 4.9,
+          "memAvgMb": 28,
+          "memMaxMb": 30
+        },
+        "container:devassess-dev-mongo-1": {
+          "cpuAvg": 4.5,
+          "cpuMax": 71.7,
+          "memAvgMb": 181,
+          "memMaxMb": 201
+        },
+        "container:devassess-dev-postgres-1": {
+          "cpuAvg": 21.7,
+          "cpuMax": 33.2,
+          "memAvgMb": 150,
+          "memMaxMb": 157
+        },
+        "container:devassess-dev-s3-1": {
+          "cpuAvg": 0.5,
+          "cpuMax": 5.0,
+          "memAvgMb": 66,
+          "memMaxMb": 67
+        },
+        "container:devassess-dev-valkey-1": {
+          "cpuAvg": 14.4,
+          "cpuMax": 18.0,
+          "memAvgMb": 25,
+          "memMaxMb": 29
+        },
+        "host:machine": {
+          "cpuAvg": 394.0,
+          "cpuMax": 586.9,
+          "memAvgMb": 7696,
+          "memMaxMb": 7768,
+          "swapMaxMb": 1698,
+          "cpuPressureMax": 13.0
+        },
+        "jvm:assessment-service": {
+          "cpuAvg": 32.4,
+          "cpuMax": 54.0,
+          "memAvgMb": 465,
+          "memMaxMb": 465
+        },
+        "jvm:challenge-service": {
+          "cpuAvg": 57.8,
+          "cpuMax": 114.0,
+          "memAvgMb": 523,
+          "memMaxMb": 523
+        },
+        "jvm:config-server": {
+          "cpuAvg": 0.1,
+          "cpuMax": 1.0,
+          "memAvgMb": 121,
+          "memMaxMb": 121
+        },
+        "jvm:discovery-server": {
+          "cpuAvg": 1.0,
+          "cpuMax": 2.0,
+          "memAvgMb": 279,
+          "memMaxMb": 279
+        },
+        "jvm:edge-gateway": {
+          "cpuAvg": 151.4,
+          "cpuMax": 207.2,
+          "memAvgMb": 580,
+          "memMaxMb": 580
+        },
+        "jvm:gatling": {
+          "cpuAvg": 12.2,
+          "cpuMax": 46.2,
+          "memAvgMb": 226,
+          "memMaxMb": 227
+        },
+        "jvm:grader-worker": {
+          "cpuAvg": 0.4,
+          "cpuMax": 18.7,
+          "memAvgMb": 339,
+          "memMaxMb": 339
+        },
+        "jvm:identity-service": {
+          "cpuAvg": 19.8,
+          "cpuMax": 33.4,
+          "memAvgMb": 442,
+          "memMaxMb": 442
+        },
+        "jvm:preview-proxy": {
+          "cpuAvg": 0.2,
+          "cpuMax": 2.0,
+          "memAvgMb": 285,
+          "memMaxMb": 285
+        },
+        "jvm:sandbox-node-agent": {
+          "cpuAvg": 0.6,
+          "cpuMax": 23.5,
+          "memAvgMb": 299,
+          "memMaxMb": 299
+        },
+        "jvm:stream-gateway": {
+          "cpuAvg": 0.2,
+          "cpuMax": 2.0,
+          "memAvgMb": 326,
+          "memMaxMb": 326
+        },
+        "jvm:submission-service": {
+          "cpuAvg": 1.3,
+          "cpuMax": 2.9,
+          "memAvgMb": 473,
+          "memMaxMb": 473
+        },
+        "jvm:workspace-service": {
+          "cpuAvg": 1.3,
+          "cpuMax": 3.0,
+          "memAvgMb": 429,
+          "memMaxMb": 429
+        }
+      },
+      "report": "load-tests/gatling/target/gatling/apicapacitysimulation-20261223152318550",
+      "gatewayAfter": {
+        "health9080": 200,
+        "api8080": 401
+      }
+    }
+  ],
+  "median": {
+    "rps": 500.0,
+    "p50Ms": 11.0,
+    "p95Ms": 36.0,
+    "p99Ms": 65.0,
+    "maxMs": 142.0,
+    "errorRate": 0.0
+  },
+  "spread": {
+    "rps": [
+      500.0,
+      500.0
+    ],
+    "p50Ms": [
+      11.0,
+      12.0
+    ],
+    "p95Ms": [
+      30.0,
+      38.0
+    ],
+    "p99Ms": [
+      61.0,
+      75.0
+    ],
+    "maxMs": [
+      128.0,
+      184.0
+    ],
+    "errorRate": [
+      0.0,
+      3e-05
+    ]
+  },
+  "gatewayMeanMsMedian": 15.93,
+  "serviceMeanMsMedian": {
+    "challenge-service": 2.72,
+    "identity-service": 1.39,
+    "assessment-service": 2.06
+  }
+}

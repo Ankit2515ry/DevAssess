@@ -1,0 +1,347 @@
+{
+  "test": "P1.4 grading engine per stack",
+  "env": {
+    "recordedAt": "2026-12-23T12:00:18+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 24,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.0,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [],
+    "runningContainers": []
+  },
+  "command": "dev/challenge.sh grade <slug> <starter + reference files>",
+  "challenges": {
+    "todo-api-validation": {
+      "stack": "java",
+      "attempts": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "wallSeconds": 15.22,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "wallSeconds": 15.31,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "wallSeconds": 14.99,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "wallSeconds": 15.21,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "wallSeconds": 15.22,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        }
+      ],
+      "gradeWallSeconds": {
+        "n": 5,
+        "min": 14.99,
+        "p50": 15.22,
+        "p90": 15.31,
+        "p95": 15.31,
+        "p99": 15.31,
+        "max": 15.31,
+        "mean": 15.19
+      },
+      "referenceEngineSeconds": {
+        "n": 0
+      }
+    },
+    "orders-n-plus-one": {
+      "stack": "java",
+      "attempts": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "wallSeconds": 19.17,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "wallSeconds": 18.53,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "wallSeconds": 18.26,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "wallSeconds": 18.59,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "wallSeconds": 18.47,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        }
+      ],
+      "gradeWallSeconds": {
+        "n": 5,
+        "min": 18.26,
+        "p50": 18.53,
+        "p90": 19.17,
+        "p95": 19.17,
+        "p99": 19.17,
+        "max": 19.17,
+        "mean": 18.6
+      },
+      "referenceEngineSeconds": {
+        "n": 0
+      }
+    },
+    "ticket-booking-race": {
+      "stack": "java",
+      "attempts": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "wallSeconds": 14.55,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "wallSeconds": 14.29,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "wallSeconds": 14.28,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "wallSeconds": 15.3,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "wallSeconds": 14.45,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        }
+      ],
+      "gradeWallSeconds": {
+        "n": 5,
+        "min": 14.28,
+        "p50": 14.45,
+        "p90": 15.3,
+        "p95": 15.3,
+        "p99": 15.3,
+        "max": 15.3,
+        "mean": 14.57
+      },
+      "referenceEngineSeconds": {
+        "n": 0
+      }
+    },
+    "library-loans": {
+      "stack": "python",
+      "attempts": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "wallSeconds": 4.85,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "wallSeconds": 4.69,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "wallSeconds": 4.74,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "wallSeconds": 4.73,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "wallSeconds": 4.68,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        }
+      ],
+      "gradeWallSeconds": {
+        "n": 5,
+        "min": 4.68,
+        "p50": 4.73,
+        "p90": 4.85,
+        "p95": 4.85,
+        "p99": 4.85,
+        "max": 4.85,
+        "mean": 4.74
+      },
+      "referenceEngineSeconds": {
+        "n": 0
+      }
+    },
+    "rate-limiter": {
+      "stack": "node",
+      "attempts": [
+        {
+          "attempt": 1,
+          "exit": 0,
+          "wallSeconds": 9.56,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 2,
+          "exit": 0,
+          "wallSeconds": 9.57,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 3,
+          "exit": 0,
+          "wallSeconds": 9.35,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 4,
+          "exit": 0,
+          "wallSeconds": 9.48,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        },
+        {
+          "attempt": 5,
+          "exit": 0,
+          "wallSeconds": 9.39,
+          "validatedNow": false,
+          "result": "COMPLETED",
+          "score": "100.00 of 100.00"
+        }
+      ],
+      "gradeWallSeconds": {
+        "n": 5,
+        "min": 9.35,
+        "p50": 9.48,
+        "p90": 9.57,
+        "p95": 9.57,
+        "p99": 9.57,
+        "max": 9.57,
+        "mean": 9.47
+      },
+      "referenceEngineSeconds": {
+        "n": 0
+      }
+    }
+  },
+  "byStack": {
+    "java": {
+      "n": 15,
+      "min": 14.28,
+      "p50": 15.22,
+      "p90": 18.59,
+      "p95": 19.17,
+      "p99": 19.17,
+      "max": 19.17,
+      "mean": 16.12
+    },
+    "python": {
+      "n": 5,
+      "min": 4.68,
+      "p50": 4.73,
+      "p90": 4.85,
+      "p95": 4.85,
+      "p99": 4.85,
+      "max": 4.85,
+      "mean": 4.74
+    },
+    "node": {
+      "n": 5,
+      "min": 9.35,
+      "p50": 9.48,
+      "p90": 9.57,
+      "p95": 9.57,
+      "p99": 9.57,
+      "max": 9.57,
+      "mean": 9.47
+    }
+  }
+}

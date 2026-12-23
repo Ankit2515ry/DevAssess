@@ -1,0 +1,435 @@
+{
+  "test": "P3.3 visible tests",
+  "env": {
+    "recordedAt": "2026-12-23T16:13:51+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 31,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 2.01,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "byStack": {
+    "java": {
+      "runs": [
+        {
+          "seconds": 7.843,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.218,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.293,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.177,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.369,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.635,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.321,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.498,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.373,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 6.577,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        }
+      ],
+      "seconds": {
+        "n": 10,
+        "min": 6.18,
+        "p50": 6.37,
+        "p90": 6.63,
+        "p95": 7.84,
+        "p99": 7.84,
+        "max": 7.84,
+        "mean": 6.53
+      },
+      "firstRunSeconds": 7.843,
+      "laterRunsSeconds": {
+        "n": 9,
+        "min": 6.18,
+        "p50": 6.37,
+        "p90": 6.63,
+        "p95": 6.63,
+        "p99": 6.63,
+        "max": 6.63,
+        "mean": 6.38
+      }
+    },
+    "python": {
+      "runs": [
+        {
+          "seconds": 0.915,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.819,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.844,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.81,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.834,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.831,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.839,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.873,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.903,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        },
+        {
+          "seconds": 0.832,
+          "outcome": "FINISHED",
+          "passed": 2,
+          "failed": 1
+        }
+      ],
+      "seconds": {
+        "n": 10,
+        "min": 0.81,
+        "p50": 0.83,
+        "p90": 0.9,
+        "p95": 0.92,
+        "p99": 0.92,
+        "max": 0.92,
+        "mean": 0.85
+      },
+      "firstRunSeconds": 0.915,
+      "laterRunsSeconds": {
+        "n": 9,
+        "min": 0.81,
+        "p50": 0.83,
+        "p90": 0.9,
+        "p95": 0.9,
+        "p99": 0.9,
+        "max": 0.9,
+        "mean": 0.84
+      }
+    },
+    "node": {
+      "runs": [
+        {
+          "seconds": 0.317,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.304,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.299,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.302,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.32,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.302,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.296,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.295,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.299,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        },
+        {
+          "seconds": 0.329,
+          "outcome": "FINISHED",
+          "passed": 1,
+          "failed": 1
+        }
+      ],
+      "seconds": {
+        "n": 10,
+        "min": 0.29,
+        "p50": 0.3,
+        "p90": 0.32,
+        "p95": 0.33,
+        "p99": 0.33,
+        "max": 0.33,
+        "mean": 0.31
+      },
+      "firstRunSeconds": 0.317,
+      "laterRunsSeconds": {
+        "n": 9,
+        "min": 0.29,
+        "p50": 0.3,
+        "p90": 0.33,
+        "p95": 0.33,
+        "p99": 0.33,
+        "max": 0.33,
+        "mean": 0.31
+      }
+    }
+  },
+  "resources": {
+    "container:devassess-dev-kafka-1": {
+      "cpuAvg": 11.6,
+      "cpuMax": 220.8,
+      "memAvgMb": 1097,
+      "memMaxMb": 1184
+    },
+    "container:devassess-dev-mailpit-1": {
+      "cpuAvg": 0.3,
+      "cpuMax": 4.8,
+      "memAvgMb": 30,
+      "memMaxMb": 37
+    },
+    "container:devassess-dev-mongo-1": {
+      "cpuAvg": 4.8,
+      "cpuMax": 72.8,
+      "memAvgMb": 257,
+      "memMaxMb": 406
+    },
+    "container:devassess-dev-postgres-1": {
+      "cpuAvg": 3.4,
+      "cpuMax": 10.0,
+      "memAvgMb": 191,
+      "memMaxMb": 193
+    },
+    "container:devassess-dev-s3-1": {
+      "cpuAvg": 0.8,
+      "cpuMax": 12.6,
+      "memAvgMb": 210,
+      "memMaxMb": 222
+    },
+    "container:devassess-dev-valkey-1": {
+      "cpuAvg": 1.0,
+      "cpuMax": 6.3,
+      "memAvgMb": 30,
+      "memMaxMb": 34
+    },
+    "container:rj-01a2a3ab-e3d7-7cbe-8a7b-cda53cba8e14": {
+      "cpuAvg": 143.3,
+      "cpuMax": 230.7,
+      "memAvgMb": 163,
+      "memMaxMb": 391
+    },
+    "container:rj-01a2a3ad-4441-7c5e-975e-af5beab90b0a": {
+      "cpuAvg": 27.6,
+      "cpuMax": 79.6,
+      "memAvgMb": 14,
+      "memMaxMb": 58
+    },
+    "container:rj-01a2a3ad-c35c-7c25-ad23-4ca244f3ddaa": {
+      "cpuAvg": 14.8,
+      "cpuMax": 38.7,
+      "memAvgMb": 14,
+      "memMaxMb": 18
+    },
+    "host:machine": {
+      "cpuAvg": 166.8,
+      "cpuMax": 486.2,
+      "memAvgMb": 7345,
+      "memMaxMb": 7636,
+      "swapMaxMb": 2059,
+      "cpuPressureMax": 6.47
+    },
+    "jvm:assessment-service": {
+      "cpuAvg": 1.6,
+      "cpuMax": 9.0,
+      "memAvgMb": 445,
+      "memMaxMb": 445
+    },
+    "jvm:challenge-service": {
+      "cpuAvg": 0.3,
+      "cpuMax": 6.0,
+      "memAvgMb": 477,
+      "memMaxMb": 478
+    },
+    "jvm:config-server": {
+      "cpuAvg": 0.1,
+      "cpuMax": 1.0,
+      "memAvgMb": 121,
+      "memMaxMb": 121
+    },
+    "jvm:discovery-server": {
+      "cpuAvg": 1.0,
+      "cpuMax": 3.0,
+      "memAvgMb": 274,
+      "memMaxMb": 274
+    },
+    "jvm:edge-gateway": {
+      "cpuAvg": 0.9,
+      "cpuMax": 11.9,
+      "memAvgMb": 570,
+      "memMaxMb": 570
+    },
+    "jvm:grader-worker": {
+      "cpuAvg": 0.2,
+      "cpuMax": 1.0,
+      "memAvgMb": 273,
+      "memMaxMb": 274
+    },
+    "jvm:identity-service": {
+      "cpuAvg": 1.0,
+      "cpuMax": 3.0,
+      "memAvgMb": 433,
+      "memMaxMb": 433
+    },
+    "jvm:preview-proxy": {
+      "cpuAvg": 0.2,
+      "cpuMax": 2.0,
+      "memAvgMb": 249,
+      "memMaxMb": 257
+    },
+    "jvm:sandbox-node-agent": {
+      "cpuAvg": 1.4,
+      "cpuMax": 49.8,
+      "memAvgMb": 304,
+      "memMaxMb": 306
+    },
+    "jvm:stream-gateway": {
+      "cpuAvg": 0.8,
+      "cpuMax": 14.9,
+      "memAvgMb": 299,
+      "memMaxMb": 300
+    },
+    "jvm:submission-service": {
+      "cpuAvg": 1.3,
+      "cpuMax": 5.0,
+      "memAvgMb": 404,
+      "memMaxMb": 406
+    },
+    "jvm:workspace-service": {
+      "cpuAvg": 1.8,
+      "cpuMax": 17.9,
+      "memAvgMb": 404,
+      "memMaxMb": 405
+    }
+  }
+}

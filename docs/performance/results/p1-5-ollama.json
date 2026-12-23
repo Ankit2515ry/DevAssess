@@ -1,0 +1,608 @@
+{
+  "test": "P1.5 model alone",
+  "env": {
+    "recordedAt": "2026-12-23T12:02:13+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 24,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.0,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [],
+    "runningContainers": []
+  },
+  "ollamaVersion": "0.40.25",
+  "model": "qwen3:4b-instruct",
+  "options": {
+    "temperature": 0.3,
+    "num_ctx": 8192,
+    "num_predict": 800
+  },
+  "settings": "OLLAMA_NUM_PARALLEL=1, OLLAMA_FLASH_ATTENTION=1, OLLAMA_KV_CACHE_TYPE=q8_0",
+  "gpuMemoryBeforeLoadMb": 13.0,
+  "gpuMemoryPeakMb": 2385,
+  "gpuUtilAvg": 33.8,
+  "loadedModels": [
+    {
+      "name": "qwen3:4b-instruct",
+      "sizeMb": 2803,
+      "vramMb": 2278,
+      "gpuShare": 0.812,
+      "contextLength": 8192
+    }
+  ],
+  "cold": {
+    "clientFirstTextMs": 8603.5,
+    "clientTotalMs": 10865.1,
+    "loadMs": 7755.2,
+    "promptTokens": 269,
+    "promptMs": 836.3,
+    "outputTokens": 48,
+    "outputMs": 2262.1,
+    "outputTokensPerSecond": 21.2,
+    "promptTokensPerSecond": 321.7,
+    "chars": 240
+  },
+  "warm": {
+    "concept": {
+      "clientFirstTextMs": {
+        "n": 10,
+        "min": 56.1,
+        "p50": 81.3,
+        "p90": 86.8,
+        "p95": 300.8,
+        "p99": 300.8,
+        "max": 300.8,
+        "mean": 100.0
+      },
+      "clientTotalMs": {
+        "n": 10,
+        "min": 1346.5,
+        "p50": 2244.2,
+        "p90": 2333.8,
+        "p95": 2469.9,
+        "p99": 2469.9,
+        "max": 2469.9,
+        "mean": 2109.7
+      },
+      "outputTokensPerSecond": {
+        "n": 10,
+        "min": 20.5,
+        "p50": 21.2,
+        "p90": 21.7,
+        "p95": 21.7,
+        "p99": 21.7,
+        "max": 21.7,
+        "mean": 21.2
+      },
+      "promptTokensPerSecond": {
+        "n": 10,
+        "min": 918.1,
+        "p50": 5624.6,
+        "p90": 6001.5,
+        "p95": 6020.1,
+        "p99": 6020.1,
+        "max": 6020.1,
+        "mean": 5170.4
+      },
+      "promptTokens": {
+        "n": 10,
+        "min": 269,
+        "p50": 269,
+        "p90": 269,
+        "p95": 269,
+        "p99": 269,
+        "max": 269,
+        "mean": 269.0
+      },
+      "outputTokens": {
+        "n": 10,
+        "min": 27,
+        "p50": 45,
+        "p90": 47,
+        "p95": 51,
+        "p99": 51,
+        "max": 51,
+        "mean": 42.0
+      },
+      "runs": [
+        {
+          "clientFirstTextMs": 56.1,
+          "clientTotalMs": 2279.5,
+          "loadMs": 1.5,
+          "promptTokens": 269,
+          "promptMs": 48.5,
+          "outputTokens": 47,
+          "outputMs": 2221.9,
+          "outputTokensPerSecond": 21.2,
+          "promptTokensPerSecond": 5541.8,
+          "chars": 227
+        },
+        {
+          "clientFirstTextMs": 300.8,
+          "clientTotalMs": 1956.6,
+          "loadMs": 1.1,
+          "promptTokens": 269,
+          "promptMs": 293.0,
+          "outputTokens": 36,
+          "outputMs": 1655.4,
+          "outputTokensPerSecond": 21.7,
+          "promptTokensPerSecond": 918.1,
+          "chars": 195
+        },
+        {
+          "clientFirstTextMs": 81.3,
+          "clientTotalMs": 2469.9,
+          "loadMs": 1.0,
+          "promptTokens": 269,
+          "promptMs": 44.7,
+          "outputTokens": 51,
+          "outputMs": 2388.7,
+          "outputTokensPerSecond": 21.4,
+          "promptTokensPerSecond": 6020.1,
+          "chars": 257
+        },
+        {
+          "clientFirstTextMs": 85.7,
+          "clientTotalMs": 2289.7,
+          "loadMs": 1.1,
+          "promptTokens": 269,
+          "promptMs": 47.4,
+          "outputTokens": 47,
+          "outputMs": 2204.2,
+          "outputTokensPerSecond": 21.3,
+          "promptTokensPerSecond": 5680.3,
+          "chars": 227
+        },
+        {
+          "clientFirstTextMs": 84.2,
+          "clientTotalMs": 2276.3,
+          "loadMs": 0.9,
+          "promptTokens": 269,
+          "promptMs": 46.4,
+          "outputTokens": 45,
+          "outputMs": 2192.2,
+          "outputTokensPerSecond": 20.5,
+          "promptTokensPerSecond": 5799.8,
+          "chars": 212
+        },
+        {
+          "clientFirstTextMs": 71.4,
+          "clientTotalMs": 2141.1,
+          "loadMs": 0.9,
+          "promptTokens": 269,
+          "promptMs": 45.6,
+          "outputTokens": 43,
+          "outputMs": 2069.9,
+          "outputTokensPerSecond": 20.8,
+          "promptTokensPerSecond": 5895.8,
+          "chars": 220
+        },
+        {
+          "clientFirstTextMs": 71.0,
+          "clientTotalMs": 1346.5,
+          "loadMs": 0.9,
+          "promptTokens": 269,
+          "promptMs": 44.8,
+          "outputTokens": 27,
+          "outputMs": 1275.5,
+          "outputTokensPerSecond": 21.2,
+          "promptTokensPerSecond": 6001.5,
+          "chars": 137
+        },
+        {
+          "clientFirstTextMs": 86.8,
+          "clientTotalMs": 2333.8,
+          "loadMs": 1.0,
+          "promptTokens": 269,
+          "promptMs": 49.7,
+          "outputTokens": 46,
+          "outputMs": 2247.0,
+          "outputTokensPerSecond": 20.5,
+          "promptTokensPerSecond": 5416.0,
+          "chars": 223
+        },
+        {
+          "clientFirstTextMs": 83.2,
+          "clientTotalMs": 2244.2,
+          "loadMs": 0.8,
+          "promptTokens": 269,
+          "promptMs": 56.0,
+          "outputTokens": 47,
+          "outputMs": 2161.3,
+          "outputTokensPerSecond": 21.7,
+          "promptTokensPerSecond": 4806.0,
+          "chars": 227
+        },
+        {
+          "clientFirstTextMs": 79.0,
+          "clientTotalMs": 1759.1,
+          "loadMs": 1.0,
+          "promptTokens": 269,
+          "promptMs": 47.8,
+          "outputTokens": 36,
+          "outputMs": 1680.3,
+          "outputTokensPerSecond": 21.4,
+          "promptTokensPerSecond": 5624.6,
+          "chars": 165
+        }
+      ]
+    },
+    "hint-with-files": {
+      "clientFirstTextMs": {
+        "n": 10,
+        "min": 92.0,
+        "p50": 97.9,
+        "p90": 124.8,
+        "p95": 449.0,
+        "p99": 449.0,
+        "max": 449.0,
+        "mean": 140.4
+      },
+      "clientTotalMs": {
+        "n": 10,
+        "min": 3236.2,
+        "p50": 3930.0,
+        "p90": 4312.3,
+        "p95": 4716.5,
+        "p99": 4716.5,
+        "max": 4716.5,
+        "mean": 3933.7
+      },
+      "outputTokensPerSecond": {
+        "n": 10,
+        "min": 19.4,
+        "p50": 19.9,
+        "p90": 21.0,
+        "p95": 21.4,
+        "p99": 21.4,
+        "max": 21.4,
+        "mean": 20.1
+      },
+      "promptTokensPerSecond": {
+        "n": 10,
+        "min": 1623.3,
+        "p50": 13177.7,
+        "p90": 13873.5,
+        "p95": 14221.8,
+        "p99": 14221.8,
+        "max": 14221.8,
+        "mean": 12079.1
+      },
+      "promptTokens": {
+        "n": 10,
+        "min": 702,
+        "p50": 702,
+        "p90": 702,
+        "p95": 702,
+        "p99": 702,
+        "max": 702,
+        "mean": 702.0
+      },
+      "outputTokens": {
+        "n": 10,
+        "min": 63,
+        "p50": 76,
+        "p90": 85,
+        "p95": 91,
+        "p99": 91,
+        "max": 91,
+        "mean": 76.0
+      },
+      "runs": [
+        {
+          "clientFirstTextMs": 449.0,
+          "clientTotalMs": 3389.3,
+          "loadMs": 2.7,
+          "promptTokens": 702,
+          "promptMs": 432.5,
+          "outputTokens": 63,
+          "outputMs": 2940.0,
+          "outputTokensPerSecond": 21.4,
+          "promptTokensPerSecond": 1623.3,
+          "chars": 255
+        },
+        {
+          "clientFirstTextMs": 122.8,
+          "clientTotalMs": 4201.7,
+          "loadMs": 1.1,
+          "promptTokens": 702,
+          "promptMs": 50.6,
+          "outputTokens": 81,
+          "outputMs": 4079.0,
+          "outputTokensPerSecond": 19.9,
+          "promptTokensPerSecond": 13873.5,
+          "chars": 341
+        },
+        {
+          "clientFirstTextMs": 107.2,
+          "clientTotalMs": 3724.8,
+          "loadMs": 0.9,
+          "promptTokens": 702,
+          "promptMs": 52.9,
+          "outputTokens": 76,
+          "outputMs": 3617.6,
+          "outputTokensPerSecond": 21.0,
+          "promptTokensPerSecond": 13272.3,
+          "chars": 318
+        },
+        {
+          "clientFirstTextMs": 121.2,
+          "clientTotalMs": 3942.7,
+          "loadMs": 1.0,
+          "promptTokens": 702,
+          "promptMs": 59.5,
+          "outputTokens": 74,
+          "outputMs": 3821.5,
+          "outputTokensPerSecond": 19.4,
+          "promptTokensPerSecond": 11801.3,
+          "chars": 318
+        },
+        {
+          "clientFirstTextMs": 95.4,
+          "clientTotalMs": 4312.3,
+          "loadMs": 1.0,
+          "promptTokens": 702,
+          "promptMs": 53.0,
+          "outputTokens": 85,
+          "outputMs": 4216.8,
+          "outputTokensPerSecond": 20.2,
+          "promptTokensPerSecond": 13233.0,
+          "chars": 362
+        },
+        {
+          "clientFirstTextMs": 97.9,
+          "clientTotalMs": 4015.7,
+          "loadMs": 1.1,
+          "promptTokens": 702,
+          "promptMs": 54.8,
+          "outputTokens": 76,
+          "outputMs": 3917.6,
+          "outputTokensPerSecond": 19.4,
+          "promptTokensPerSecond": 12805.8,
+          "chars": 321
+        },
+        {
+          "clientFirstTextMs": 97.5,
+          "clientTotalMs": 3868.2,
+          "loadMs": 0.8,
+          "promptTokens": 702,
+          "promptMs": 53.6,
+          "outputTokens": 75,
+          "outputMs": 3770.7,
+          "outputTokensPerSecond": 19.9,
+          "promptTokensPerSecond": 13088.2,
+          "chars": 318
+        },
+        {
+          "clientFirstTextMs": 124.8,
+          "clientTotalMs": 3236.2,
+          "loadMs": 1.0,
+          "promptTokens": 702,
+          "promptMs": 53.3,
+          "outputTokens": 63,
+          "outputMs": 3111.6,
+          "outputTokensPerSecond": 20.2,
+          "promptTokensPerSecond": 13177.7,
+          "chars": 255
+        },
+        {
+          "clientFirstTextMs": 92.0,
+          "clientTotalMs": 4716.5,
+          "loadMs": 1.0,
+          "promptTokens": 702,
+          "promptMs": 49.4,
+          "outputTokens": 91,
+          "outputMs": 4624.1,
+          "outputTokensPerSecond": 19.7,
+          "promptTokensPerSecond": 14221.8,
+          "chars": 384
+        },
+        {
+          "clientFirstTextMs": 95.8,
+          "clientTotalMs": 3930.0,
+          "loadMs": 0.9,
+          "promptTokens": 702,
+          "promptMs": 51.3,
+          "outputTokens": 78,
+          "outputMs": 3834.3,
+          "outputTokensPerSecond": 20.3,
+          "promptTokensPerSecond": 13694.4,
+          "chars": 328
+        }
+      ]
+    },
+    "refusal": {
+      "clientFirstTextMs": {
+        "n": 10,
+        "min": 113.0,
+        "p50": 128.0,
+        "p90": 330.0,
+        "p95": 459.8,
+        "p99": 459.8,
+        "max": 459.8,
+        "mean": 182.1
+      },
+      "clientTotalMs": {
+        "n": 10,
+        "min": 1799.3,
+        "p50": 2018.3,
+        "p90": 2333.1,
+        "p95": 2446.0,
+        "p99": 2446.0,
+        "max": 2446.0,
+        "mean": 2108.8
+      },
+      "outputTokensPerSecond": {
+        "n": 10,
+        "min": 20.8,
+        "p50": 21.1,
+        "p90": 21.5,
+        "p95": 21.9,
+        "p99": 21.9,
+        "max": 21.9,
+        "mean": 21.2
+      },
+      "promptTokensPerSecond": {
+        "n": 10,
+        "min": 757.3,
+        "p50": 5255.2,
+        "p90": 5510.1,
+        "p95": 5585.0,
+        "p99": 5585.0,
+        "max": 5585.0,
+        "mean": 4432.9
+      },
+      "promptTokens": {
+        "n": 10,
+        "min": 271,
+        "p50": 271,
+        "p90": 271,
+        "p95": 271,
+        "p99": 271,
+        "max": 271,
+        "mean": 271.0
+      },
+      "outputTokens": {
+        "n": 10,
+        "min": 36,
+        "p50": 40,
+        "p90": 42,
+        "p95": 46,
+        "p99": 46,
+        "max": 46,
+        "mean": 41.0
+      },
+      "runs": [
+        {
+          "clientFirstTextMs": 459.8,
+          "clientTotalMs": 2446.0,
+          "loadMs": 1.0,
+          "promptTokens": 271,
+          "promptMs": 357.8,
+          "outputTokens": 42,
+          "outputMs": 1985.9,
+          "outputTokensPerSecond": 21.1,
+          "promptTokensPerSecond": 757.3,
+          "chars": 164
+        },
+        {
+          "clientFirstTextMs": 330.0,
+          "clientTotalMs": 2204.7,
+          "loadMs": 1.0,
+          "promptTokens": 271,
+          "promptMs": 243.9,
+          "outputTokens": 40,
+          "outputMs": 1874.5,
+          "outputTokensPerSecond": 21.3,
+          "promptTokensPerSecond": 1111.3,
+          "chars": 162
+        },
+        {
+          "clientFirstTextMs": 117.2,
+          "clientTotalMs": 1799.3,
+          "loadMs": 0.9,
+          "promptTokens": 271,
+          "promptMs": 49.4,
+          "outputTokens": 36,
+          "outputMs": 1682.0,
+          "outputTokensPerSecond": 21.4,
+          "promptTokensPerSecond": 5484.3,
+          "chars": 140
+        },
+        {
+          "clientFirstTextMs": 132.7,
+          "clientTotalMs": 2333.1,
+          "loadMs": 1.1,
+          "promptTokens": 271,
+          "promptMs": 57.1,
+          "outputTokens": 46,
+          "outputMs": 2200.6,
+          "outputTokensPerSecond": 20.9,
+          "promptTokensPerSecond": 4749.9,
+          "chars": 185
+        },
+        {
+          "clientFirstTextMs": 130.3,
+          "clientTotalMs": 2003.9,
+          "loadMs": 1.0,
+          "promptTokens": 271,
+          "promptMs": 48.5,
+          "outputTokens": 41,
+          "outputMs": 1873.5,
+          "outputTokensPerSecond": 21.9,
+          "promptTokensPerSecond": 5585.0,
+          "chars": 155
+        },
+        {
+          "clientFirstTextMs": 168.4,
+          "clientTotalMs": 2183.4,
+          "loadMs": 0.9,
+          "promptTokens": 271,
+          "promptMs": 50.9,
+          "outputTokens": 42,
+          "outputMs": 2015.0,
+          "outputTokensPerSecond": 20.8,
+          "promptTokensPerSecond": 5324.3,
+          "chars": 164
+        },
+        {
+          "clientFirstTextMs": 126.3,
+          "clientTotalMs": 2148.2,
+          "loadMs": 0.8,
+          "promptTokens": 271,
+          "promptMs": 53.6,
+          "outputTokens": 42,
+          "outputMs": 2021.9,
+          "outputTokensPerSecond": 20.8,
+          "promptTokensPerSecond": 5056.3,
+          "chars": 164
+        },
+        {
+          "clientFirstTextMs": 128.0,
+          "clientTotalMs": 1971.3,
+          "loadMs": 0.9,
+          "promptTokens": 271,
+          "promptMs": 51.6,
+          "outputTokens": 39,
+          "outputMs": 1843.5,
+          "outputTokensPerSecond": 21.2,
+          "promptTokensPerSecond": 5255.2,
+          "chars": 153
+        },
+        {
+          "clientFirstTextMs": 115.3,
+          "clientTotalMs": 1980.1,
+          "loadMs": 0.8,
+          "promptTokens": 271,
+          "promptMs": 49.3,
+          "outputTokens": 40,
+          "outputMs": 1864.6,
+          "outputTokensPerSecond": 21.5,
+          "promptTokensPerSecond": 5494.8,
+          "chars": 162
+        },
+        {
+          "clientFirstTextMs": 113.0,
+          "clientTotalMs": 2018.3,
+          "loadMs": 0.9,
+          "promptTokens": 271,
+          "promptMs": 49.2,
+          "outputTokens": 40,
+          "outputMs": 1905.3,
+          "outputTokensPerSecond": 21.0,
+          "promptTokensPerSecond": 5510.1,
+          "chars": 162
+        }
+      ]
+    }
+  }
+}

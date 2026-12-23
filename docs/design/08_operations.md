@@ -509,7 +509,7 @@ The control plane is light. 500 sessions create roughly 50–150 requests per se
 
 With virtual threads, the **connection pool is the back-pressure**: thousands of virtual threads can wait for 10 connections without harm. Do not raise pool sizes to "fix" waiting; find the slow query. Since JDK 24 (JEP 491), `synchronized` blocks no longer pin virtual threads to carrier threads, a classic trap with older JDKs.
 
-### 8.5 Load tests (Gatling 4.23, Java DSL)
+### 8.5 Load tests (Gatling 3.17 with gatling-maven-plugin 4.23, Java DSL)
 
 Three scenarios, run in staging before every contest-sized change:
 

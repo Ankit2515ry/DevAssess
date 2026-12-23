@@ -1,9 +1,9 @@
 # Handoff: current status
 
-Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6D + doc updates). Update this file at the end of each work session.
+Written 2026-12-23. Branch `main`, commit `159aee2` (uncommitted: Batch 6E, local performance evaluation, done and tested by hand). Update this file at the end of each work session.
 
 ## In one sentence
-**All local work in Phases 0, 1, 2, 4, 5, and local parts of Phases 3 & 6 (Batches 6A–6D) are complete and verified by hand.** Only AWS/server deployment remains (ADR-031).
+**All local work in Phases 0, 1, 2, 4, 5, and local parts of Phases 3 & 6 (Batches 6A–6D) are complete and verified by hand.** Batch 6E (local performance evaluation, `docs/performance/`) is done too. Only AWS/server deployment remains, plus the gateway fixes 6E found (ADR-031, `PROGRESS.md` Later).
 
 ## Built and working
 "By hand" means that the developer tested it and confirmed it.
@@ -22,11 +22,12 @@ Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6D
 | Gateway circuit breakers, rate limits, refresh-token reuse revocation, audit logs, `security.txt` (6A) | by hand (`723a5e7`) |
 | Local observability, Prometheus/SLO buckets, domain metrics, Grafana dashboard, alerts, runbooks, `dlt-replay.sh` (6B) | by hand |
 | Privacy page, data export, account deletion event & consumers, retention cleanup (6C) | by hand (export/401); delete via IT |
-| Escape suite, backup drill, security scan, CycloneDX SBOM profile, load smoke test, CI stage (6D) | by hand |
+| Escape suite, backup drill, security scan, CycloneDX SBOM profile, load smoke test, CI stage (6D) | by hand (`1c28305`) |
+| Performance evaluation: `load-tests/` scripts, report with measured numbers in `docs/performance/` (6E) | by hand |
 
-**Last automated results (2026-12-21):**
-- `./mvnw verify`: `BUILD SUCCESS`, 360 tests, 0 failures, 0 errors, 0 skipped (14m 53s across all 30 modules).
-- Frontend (unchanged since 2026-12-20): 97 tests, type check and production build passed on 2026-12-20.
+**Last automated results (2026-12-23, batch 6E step P1.1):**
+- `./mvnw verify`: `BUILD SUCCESS`, 365 tests (164 unit, 201 integration), 0 failures, 0 errors, 0 skipped (14.2 min across all 30 modules).
+- Frontend: 98 tests and the production build passed.
 - `dev/services.sh start`, `dev/services.sh start tutor`, `dev/services.sh status`, `dev/services.sh stop`: all 13 services (12 core + `ai-assistant-service` on 8087) became `healthy` and stopped cleanly. `AI_ASSISTANT_CLIENT_SECRET` was added to `dev/.env`.
 
 ## Batch 5C summary (done 2026-12-21)
@@ -54,8 +55,13 @@ Written 2026-12-21. Branch `main`, commit `723a5e7` (uncommitted edits: Batch 6D
 ## Batch 6D summary (done 2026-12-21)
 - Confirmed by hand: `scripts/escape-suite.sh` **11/11 passed** (failure case against `:9999` caught 5/5 failures), `dev/backup-drill.sh` **5/5 core DBs passed** in 37s, `dev/security-scan.sh` **0 vulnerabilities** and clean secret regex check, `load-tests/smoke-load.py` **179.7 req/s** (`p50=22.9ms`, `p95=298.1ms`), and `-Psbom` (`cyclonedx-maven-plugin:2.9.3`) generated `target/classes/META-INF/sbom/application.cdx.json` (192 components).
 
+## Batch 6E summary (done 2026-12-23)
+- Measured on this laptop (`docs/performance/README.md`): 500 req/s through the gateway for 3 × 2 min at p95 36 ms, ceiling about 600 req/s; a cold sandbox usable in under 1 s; keystroke echo 2.5 ms; a submission graded in 13 s; tutor first text 0.6 s at 19 tokens/s.
+- Found: one Valkey client thread limits edge-gateway; above its ceiling the gateway runs out of heap and stops answering; a default Resilience4j bulkhead (25 calls per route) inside every gateway circuit breaker opens routes for 10 s. Details and fix ideas under Later in `PROGRESS.md`.
+- Confirmed by hand: 29/29 unit tests of `load-tests/`, bulkhead limit 25.0 in the gateway's metrics, the capacity script's refusal with the normal limit, 200 terminal round trips (echo p50 2.25 ms).
+
 ## Next steps, in order
-1. Commit Batch 6D (and any uncommitted docs).
+1. Commit Batch 6E. Then decide on the gateway fixes it found: an ADR for the bulkhead first (design 02 §7.3).
 2. Optional before cloud: run a full 30-module `./mvnw verify` and/or test remaining manual gaps noted above (Python/Node stacks in browser, review page chat with `ADMIN`, operations page/host-loss).
 3. Optional **local-only** pre-production security items tracked in [PROGRESS.md](PROGRESS.md) (no AWS needed; see [06_security.md §7–§8](design/06_security.md)):
    - CSP report-only / final header config (Monaco `blob:` workers + inline styles), HSTS & `frame-ancestors 'none'` header config.
@@ -74,7 +80,7 @@ Run in the Ubuntu terminal from `~/code/DevAssess`. On 2026-12-21, no service an
 |---|---|---|
 | 1 | `docker compose -f dev/compose.yml up -d --wait` | six containers, all healthy or running |
 | 2 | `./mvnw verify` | `BUILD SUCCESS`, no failed tests |
-| 3 | `cd frontend && npm ci && npm test && npm run build && cd ..` | 97 tests pass, the build succeeds |
+| 3 | `cd frontend && npm ci && npm test && npm run build && cd ..` | 98 tests pass, the build succeeds |
 | 4 | `dev/services.sh start` | "is ready on port ..." for 12 services; can take over a minute |
 | 5 | `dev/services.sh status` | every line says `healthy` |
 | 6 | second terminal: `cd ~/code/DevAssess/frontend && npm run dev` | Vite shows http://localhost:5173 |

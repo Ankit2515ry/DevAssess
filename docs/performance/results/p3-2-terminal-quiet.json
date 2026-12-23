@@ -1,0 +1,190 @@
+{
+  "test": "P3.2 terminal round trip",
+  "label": "quiet",
+  "env": {
+    "recordedAt": "2026-12-23T16:08:19+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 31,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 2.0,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "sloMs": 100,
+  "pingMs": {
+    "n": 1000,
+    "min": 0.56,
+    "p50": 1.04,
+    "p90": 1.44,
+    "p95": 1.54,
+    "p99": 1.75,
+    "max": 8.44,
+    "mean": 1.09
+  },
+  "echoMs": {
+    "n": 1000,
+    "min": 1.63,
+    "p50": 2.49,
+    "p90": 3.0,
+    "p95": 3.15,
+    "p99": 3.52,
+    "max": 13.19,
+    "mean": 2.5
+  },
+  "pingUnderSlo": 1.0,
+  "echoUnderSlo": 1.0,
+  "resources": {
+    "container:devassess-dev-kafka-1": {
+      "cpuAvg": 10.8,
+      "cpuMax": 190.4,
+      "memAvgMb": 1071,
+      "memMaxMb": 1152
+    },
+    "container:devassess-dev-mailpit-1": {
+      "cpuAvg": 0.3,
+      "cpuMax": 4.8,
+      "memAvgMb": 31,
+      "memMaxMb": 35
+    },
+    "container:devassess-dev-mongo-1": {
+      "cpuAvg": 4.5,
+      "cpuMax": 60.5,
+      "memAvgMb": 270,
+      "memMaxMb": 420
+    },
+    "container:devassess-dev-postgres-1": {
+      "cpuAvg": 3.5,
+      "cpuMax": 10.8,
+      "memAvgMb": 192,
+      "memMaxMb": 197
+    },
+    "container:devassess-dev-s3-1": {
+      "cpuAvg": 0.5,
+      "cpuMax": 5.4,
+      "memAvgMb": 211,
+      "memMaxMb": 216
+    },
+    "container:devassess-dev-valkey-1": {
+      "cpuAvg": 1.0,
+      "cpuMax": 5.2,
+      "memAvgMb": 32,
+      "memMaxMb": 36
+    },
+    "container:rj-01a2a3a4-7983-7b02-9782-467a54bd07c7": {
+      "cpuAvg": 0.2,
+      "cpuMax": 0.4,
+      "memAvgMb": 14,
+      "memMaxMb": 16
+    },
+    "host:machine": {
+      "cpuAvg": 58.1,
+      "cpuMax": 305.4,
+      "memAvgMb": 7150,
+      "memMaxMb": 7341,
+      "swapMaxMb": 2052,
+      "cpuPressureMax": 0.32
+    },
+    "jvm:assessment-service": {
+      "cpuAvg": 1.7,
+      "cpuMax": 9.0,
+      "memAvgMb": 445,
+      "memMaxMb": 445
+    },
+    "jvm:challenge-service": {
+      "cpuAvg": 0.3,
+      "cpuMax": 5.0,
+      "memAvgMb": 477,
+      "memMaxMb": 477
+    },
+    "jvm:config-server": {
+      "cpuAvg": 0.1,
+      "cpuMax": 1.0,
+      "memAvgMb": 121,
+      "memMaxMb": 121
+    },
+    "jvm:discovery-server": {
+      "cpuAvg": 1.2,
+      "cpuMax": 68.7,
+      "memAvgMb": 274,
+      "memMaxMb": 274
+    },
+    "jvm:edge-gateway": {
+      "cpuAvg": 0.8,
+      "cpuMax": 23.9,
+      "memAvgMb": 570,
+      "memMaxMb": 570
+    },
+    "jvm:grader-worker": {
+      "cpuAvg": 0.3,
+      "cpuMax": 13.9,
+      "memAvgMb": 274,
+      "memMaxMb": 274
+    },
+    "jvm:identity-service": {
+      "cpuAvg": 1.2,
+      "cpuMax": 9.9,
+      "memAvgMb": 433,
+      "memMaxMb": 433
+    },
+    "jvm:preview-proxy": {
+      "cpuAvg": 0.2,
+      "cpuMax": 5.0,
+      "memAvgMb": 262,
+      "memMaxMb": 270
+    },
+    "jvm:sandbox-node-agent": {
+      "cpuAvg": 1.0,
+      "cpuMax": 10.9,
+      "memAvgMb": 300,
+      "memMaxMb": 301
+    },
+    "jvm:stream-gateway": {
+      "cpuAvg": 1.8,
+      "cpuMax": 18.9,
+      "memAvgMb": 294,
+      "memMaxMb": 298
+    },
+    "jvm:submission-service": {
+      "cpuAvg": 1.9,
+      "cpuMax": 102.8,
+      "memAvgMb": 406,
+      "memMaxMb": 407
+    },
+    "jvm:workspace-service": {
+      "cpuAvg": 1.6,
+      "cpuMax": 15.9,
+      "memAvgMb": 404,
+      "memMaxMb": 404
+    }
+  }
+}

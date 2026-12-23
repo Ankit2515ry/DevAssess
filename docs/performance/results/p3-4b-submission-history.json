@@ -1,0 +1,74 @@
+{
+  "test": "P3.4b submission history (manual tests)",
+  "env": {
+    "recordedAt": "2026-12-23T15:54:09+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 30,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 2.03,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "before": "2026-12-23T15:54:09+00:00",
+  "submissions": 10,
+  "statuses": {
+    "GRADED": 10
+  },
+  "attempt1Outcomes": {
+    "COMPLETED": 8,
+    "BUILD_FAILED": 2
+  },
+  "endToEndSeconds": {
+    "n": 0
+  },
+  "waitBeforeGraderSeconds": {
+    "n": 10,
+    "min": 0.23,
+    "p50": 0.58,
+    "p90": 1.99,
+    "p95": 75.6,
+    "p99": 75.6,
+    "max": 75.6,
+    "mean": 8.37
+  },
+  "gradingSeconds": {
+    "n": 10,
+    "min": 2.65,
+    "p50": 13.31,
+    "p90": 15.84,
+    "p95": 31.01,
+    "p99": 31.01,
+    "max": 31.01,
+    "mean": 13.43
+  }
+}

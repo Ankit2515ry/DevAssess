@@ -1,0 +1,114 @@
+{
+  "test": "P2.4 circuit breaker",
+  "env": {
+    "recordedAt": "2026-12-23T15:53:31+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 30,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 2.03,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "path": "/api/v1/challenges",
+  "offeredRate": 15,
+  "seconds": 210,
+  "marks": {
+    "stopIssued": 30.0,
+    "stopped": 34.07,
+    "startIssued": 90.0,
+    "healthy": 102.89
+  },
+  "breakerStates": [
+    {
+      "t": -0.49,
+      "state": "closed"
+    },
+    {
+      "t": 30.55,
+      "state": "open"
+    },
+    {
+      "t": 111.79,
+      "state": "closed"
+    }
+  ],
+  "statuses": {
+    "200": 1928,
+    "503": 1222
+  },
+  "beforeStopMs": {
+    "n": 450,
+    "min": 8.2,
+    "p50": 10.2,
+    "p90": 12.1,
+    "p95": 12.7,
+    "p99": 14.9,
+    "max": 18.6,
+    "mean": 10.6
+  },
+  "firstErrorAfterStopSeconds": 0.13,
+  "breakerOpenedAfterStopSeconds": 0.55,
+  "failedCallsBeforeOpen": 7,
+  "failedCallsBeforeOpenMs": {
+    "n": 7,
+    "min": 8.6,
+    "p50": 12.1,
+    "p90": 47.5,
+    "p95": 47.5,
+    "p99": 47.5,
+    "max": 47.5,
+    "mean": 16.7
+  },
+  "fallbackWhileOpenMs": {
+    "n": 891,
+    "min": 5.4,
+    "p50": 7.6,
+    "p90": 8.8,
+    "p95": 10.3,
+    "p99": 13.9,
+    "max": 19.9,
+    "mean": 7.8
+  },
+  "startToHealthySeconds": 12.89,
+  "healthyToFirstOkSeconds": 8.51,
+  "slowestMs": {
+    "n": 3150,
+    "min": 5.3,
+    "p50": 11.6,
+    "p90": 16.5,
+    "p95": 18.2,
+    "p99": 22.4,
+    "max": 314.8,
+    "mean": 11.8
+  }
+}

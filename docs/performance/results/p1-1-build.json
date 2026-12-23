@@ -1,0 +1,306 @@
+{
+  "test": "P1.1 build and tests",
+  "env": {
+    "recordedAt": "2026-12-23T12:31:00+00:00",
+    "gitCommit": "159aee2",
+    "gitUncommittedFiles": 26,
+    "cpuModel": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "logicalCpus": 8,
+    "memTotalGiB": 9.7,
+    "swapTotalGiB": 4.0,
+    "swapUsedGiB": 1.41,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 24.04.5 LTS",
+    "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "docker": "29.10.2",
+    "python": "3.12.3",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB, 591.86",
+    "serviceJvmFlags": "-Xmx256m (dev/services.sh)",
+    "runningServices": [
+      "assessment-service",
+      "challenge-service",
+      "config-server",
+      "discovery-server",
+      "edge-gateway",
+      "grader-worker",
+      "identity-service",
+      "preview-proxy",
+      "sandbox-node-agent",
+      "stream-gateway",
+      "submission-service",
+      "workspace-service"
+    ],
+    "runningContainers": [
+      "devassess-dev-kafka-1",
+      "devassess-dev-mailpit-1",
+      "devassess-dev-mongo-1",
+      "devassess-dev-postgres-1",
+      "devassess-dev-s3-1",
+      "devassess-dev-valkey-1"
+    ]
+  },
+  "maven": {
+    "command": "./mvnw verify",
+    "exit": 0,
+    "wallMinutes": 14.24,
+    "tests": {
+      "unit (surefire)": {
+        "tests": 164,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 21.8,
+        "suites": 18
+      },
+      "integration (failsafe)": {
+        "tests": 201,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 768.2,
+        "suites": 23
+      }
+    },
+    "modules": [
+      {
+        "module": "DevAssess :: Platform :: BOM",
+        "result": "SUCCESS",
+        "time": "0.005 s"
+      },
+      {
+        "module": "DevAssess",
+        "result": "SUCCESS",
+        "time": "0.521 s"
+      },
+      {
+        "module": "DevAssess :: Platform",
+        "result": "SUCCESS",
+        "time": "0.017 s"
+      },
+      {
+        "module": "DevAssess :: Platform :: Test support",
+        "result": "SUCCESS",
+        "time": "7.527 s"
+      },
+      {
+        "module": "DevAssess :: Platform :: Web starter",
+        "result": "SUCCESS",
+        "time": "7.821 s"
+      },
+      {
+        "module": "DevAssess :: Platform :: Event schemas",
+        "result": "SUCCESS",
+        "time": "1.765 s"
+      },
+      {
+        "module": "DevAssess :: Platform :: Kafka starter",
+        "result": "SUCCESS",
+        "time": "0.337 s"
+      },
+      {
+        "module": "DevAssess :: Platform :: Outbox starter",
+        "result": "SUCCESS",
+        "time": "45.411 s"
+      },
+      {
+        "module": "DevAssess :: Grading",
+        "result": "SUCCESS",
+        "time": "0.006 s"
+      },
+      {
+        "module": "DevAssess :: Grading :: Challenge model",
+        "result": "SUCCESS",
+        "time": "1.187 s"
+      },
+      {
+        "module": "DevAssess :: Grading :: Engine",
+        "result": "SUCCESS",
+        "time": "02:12 min"
+      },
+      {
+        "module": "DevAssess :: Grading :: Command line",
+        "result": "SUCCESS",
+        "time": "2.306 s"
+      },
+      {
+        "module": "DevAssess :: Services",
+        "result": "SUCCESS",
+        "time": "0.006 s"
+      },
+      {
+        "module": "DevAssess :: Services :: discovery-server",
+        "result": "SUCCESS",
+        "time": "6.627 s"
+      },
+      {
+        "module": "DevAssess :: Services :: config-server",
+        "result": "SUCCESS",
+        "time": "4.809 s"
+      },
+      {
+        "module": "DevAssess :: Services :: identity-service",
+        "result": "SUCCESS",
+        "time": "35.752 s"
+      },
+      {
+        "module": "DevAssess :: Services :: challenge-service",
+        "result": "SUCCESS",
+        "time": "23.810 s"
+      },
+      {
+        "module": "DevAssess :: Services :: assessment-service",
+        "result": "SUCCESS",
+        "time": "42.473 s"
+      },
+      {
+        "module": "DevAssess :: Services :: workspace-service",
+        "result": "SUCCESS",
+        "time": "01:27 min"
+      },
+      {
+        "module": "DevAssess :: Services :: submission-service",
+        "result": "SUCCESS",
+        "time": "01:08 min"
+      },
+      {
+        "module": "DevAssess :: Services :: leaderboard-service",
+        "result": "SUCCESS",
+        "time": "01:06 min"
+      },
+      {
+        "module": "DevAssess :: Services :: notification-service",
+        "result": "SUCCESS",
+        "time": "32.794 s"
+      },
+      {
+        "module": "DevAssess :: Services :: activity-service",
+        "result": "SUCCESS",
+        "time": "17.627 s"
+      },
+      {
+        "module": "DevAssess :: Services :: ai-assistant-service",
+        "result": "SUCCESS",
+        "time": "22.450 s"
+      },
+      {
+        "module": "DevAssess :: Services :: edge-gateway",
+        "result": "SUCCESS",
+        "time": "23.511 s"
+      },
+      {
+        "module": "DevAssess :: Services :: stream-gateway",
+        "result": "SUCCESS",
+        "time": "31.450 s"
+      },
+      {
+        "module": "DevAssess :: Services :: preview-proxy",
+        "result": "SUCCESS",
+        "time": "10.650 s"
+      },
+      {
+        "module": "DevAssess :: Daemons",
+        "result": "SUCCESS",
+        "time": "0.007 s"
+      },
+      {
+        "module": "DevAssess :: Daemons :: sandbox-node-agent",
+        "result": "SUCCESS",
+        "time": "01:00 min"
+      },
+      {
+        "module": "DevAssess :: Daemons :: grader-worker",
+        "result": "SUCCESS",
+        "time": "01:57 min"
+      }
+    ],
+    "moduleCount": 30,
+    "testsTotal": 365,
+    "testsFailedOrErrored": 0
+  },
+  "frontend": {
+    "testExit": 0,
+    "testSeconds": 22.4,
+    "buildExit": 0,
+    "buildSeconds": 4.7,
+    "numTotalTests": 98,
+    "numPassedTests": 98,
+    "numFailedTests": 0,
+    "numPendingTests": 0,
+    "numTotalTestSuites": 14,
+    "bundle": {
+      "files": 115,
+      "jsCssKb": 15026.7,
+      "jsCssGzipKb": 3601.6,
+      "firstLoad": {
+        "files": [
+          {
+            "file": "index-BCiABGtQ.js",
+            "kb": 435.4,
+            "gzipKb": 133.9
+          },
+          {
+            "file": "index-C5GY3NKS.css",
+            "kb": 16.1,
+            "gzipKb": 3.7
+          }
+        ],
+        "kb": 451.5,
+        "gzipKb": 137.6
+      },
+      "largest": [
+        {
+          "file": "ts.worker-C39tFd8X.js",
+          "kb": 6793.7,
+          "gzipKb": 1458.8
+        },
+        {
+          "file": "monaco-BBJ2wGmx.js",
+          "kb": 4042.6,
+          "gzipKb": 1019.6
+        },
+        {
+          "file": "css.worker-EDKYm3Ks.js",
+          "kb": 1088.8,
+          "gzipKb": 246.2
+        },
+        {
+          "file": "html.worker-B9jltwAP.js",
+          "kb": 761.9,
+          "gzipKb": 197.3
+        },
+        {
+          "file": "json.worker-CSJbk2vQ.js",
+          "kb": 458.9,
+          "gzipKb": 131.1
+        }
+      ]
+    }
+  },
+  "linesOfCode": {
+    "javaMain": {
+      "files": 300,
+      "lines": 20957
+    },
+    "javaTest": {
+      "files": 44,
+      "lines": 8854
+    },
+    "frontendMain": {
+      "files": 61,
+      "lines": 6693
+    },
+    "frontendTest": {
+      "files": 14,
+      "lines": 1968
+    },
+    "sqlMigrations": {
+      "files": 29,
+      "lines": 817
+    },
+    "challengeContent": {
+      "files": 63,
+      "lines": 2013
+    },
+    "note": "physical lines, including blank lines and comments"
+  }
+}

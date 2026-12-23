@@ -10,7 +10,7 @@
 - [x] **Step 1 · Landing & Login Page** — Opening `http://localhost:5173`, clicking **Sign in with GitHub**, what happens behind the scenes (HTTP, OAuth2, BFF cookie, CSRF, Valkey, PostgreSQL), and how to find your `USER_ID` to become `ADMIN`
 - [x] **Step 2 · Home Page (Challenge Catalog)** — What loads right after login, filters, cursor pagination ("Load more"), header menu, notification bell, and `challenge-service`
 - [x] **Step 3 · Challenge Detail Page** — Opening a challenge, reading the ticket, choosing Practice vs Timed mode, and clicking **Start**
-- [ ] **Step 4 · Starting the Workspace (Creating the Docker Sandbox)** — How `assessment-service`, Outbox, Kafka, `workspace-service`, and `sandbox-node-agent` spin up a container
+- [x] **Step 4 · Starting the Workspace (Creating the Docker Sandbox)** — How `assessment-service`, Outbox, Kafka, `workspace-service`, and `sandbox-node-agent` spin up a container
 - [ ] **Step 5 · Coding Inside the Browser IDE** — File editor (Monaco + `ETag`), real terminal (`stream-gateway`, WebSocket, `tmux`, one-time ticket), visible tests, live preview (`preview-proxy` subdomain tunnel), autosave, suspend/resume, two-tab lock
 - [ ] **Step 6 · Asking the AI Tutor** — `ai-assistant-service`, Spring AI, local Ollama (`qwen3:4b-instruct`), `Policy`, `CodeLimiter`, read-only `WorkspaceTools`
 - [ ] **Step 7 · Clicking Submit & Seeing Your Score** — `submission-service` saga, S3 snapshot, Kafka share groups, `grader-worker`, clean-room anti-cheat grading, canaries, black-box HTTP tests, SSE live results
@@ -520,3 +520,112 @@ Almost every internal connection in Kubernetes uses mTLS anchored by a **cluster
 ### 5. One-Sentence Mental Model
 - **TLS:** Encrypts the channel and proves the **server's** identity—ideal for the public web where humans authenticate separately inside the tunnel.
 - **mTLS:** Encrypts the channel and proves **both** identities during the handshake—ideal for machine-to-machine traffic with no human in the loop.
+
+---
+
+## Step 4 · Starting the Workspace (Creating the Docker Sandbox)
+
+### What you see as a user
+Right after you click **Start practice** (or **I agree, start now** for timed mode), the browser jumps to **`/sessions/{sessionId}`**.
+For a few seconds (or ~1.9 s if a warm sandbox is waiting!), you see a loading/starting status while your workspace is being prepared. Then the browser IDE opens!
+
+*Why doesn't `POST /api/v1/sessions` wait until the Docker container finishes starting?*
+Creating a Docker container and copying starter files can take several seconds. Holding the HTTP request open that long risks timeouts and drops connections. Instead, DevAssess **returns immediately** with status `PROVISIONING` and builds the container reliably in the background—then the session flips to **`ACTIVE`**.
+
+---
+
+### What actually happens behind the scenes (step by step)
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant AS as assessment-service (:8082)
+  participant OB as outbox table + OutboxRelay
+  participant K as Kafka
+  participant WS as workspace-service (:8083)
+  participant NA as sandbox-node-agent (:7070)
+  participant D as Docker Engine
+
+  B->>AS: POST /api/v1/sessions (Idempotency-Key)
+  AS->>AS: 1. Call challenge-service for LaunchSpec (outside DB TX!)
+  AS->>AS: 2. One DB TX: INSERT session (PROVISIONING) + INSERT outbox (SessionCreatedV1)
+  AS-->>B: 201 Created (PROVISIONING) — UI moves to /sessions/:id
+  OB->>K: 3. OutboxRelay polls every 200 ms -> publishes to assessment.session-events.v1
+  K->>WS: 4. SessionEventsListener checks processed_events & writes sandbox row (CREATING)
+  WS->>WS: 5. Provisioner background thread claims work (150 s lease) & reserves node RAM
+  WS->>NA: 6. HTTP create + hydrate (AGENT_SECRET)
+  NA->>D: 7. Create container (network: none) + unpack starter files from S3
+  WS->>K: 8. Outbox emits SandboxReadyV1 -> workspace.sandbox-events.v1
+  K->>AS: 9. Guarded UPDATE: PROVISIONING -> ACTIVE (starts timer if timed!)
+  B->>WS: 10. UI polls GET /workspace & /sessions/:id -> opens IDE!
+```
+
+#### Stage 1 · `assessment-service` checks rules & saves session + event TOGETHER
+Inside [SessionService.java](file:///home/ankit/code/DevAssess/services/assessment-service/src/main/java/dev/devassess/assessment/app/SessionService.java#L65-L108):
+1. **Idempotency check:** Looks up `(userId, idempotencyKey)` in PostgreSQL. If the same click was already saved, returns that original session immediately (if the key was reused with a *different* challenge/mode, throws `422 IDEMPOTENCY_KEY_REUSED`).
+2. **Mode & consent check:** Rejects `TIMED`/`CONTEST` if `rulesAccepted` is `false`.
+3. **Gets `LaunchSpec` from `challenge-service`:** Calls `/internal/v1/challenges/...` using its own service token (scope `challenge.read`). Notice line 80 explicitly runs this **outside** the database transaction (`// not in the transaction: slow`) so a slow HTTP call never locks up a PostgreSQL connection!
+4. **One atomic database transaction (Transactional Outbox pattern):**
+   - Inserts the new `sessions` row with status **`PROVISIONING`**.
+   - Inserts a **`SessionCreatedV1`** row into the **`outbox`** table in the **exact same database transaction**.
+   - **Why NOT call Kafka directly?** If you updated PostgreSQL *then* sent to Kafka and Kafka was down (or the app crashed in between), the session would be stuck in `PROVISIONING` forever with no event! Writing to `outbox` inside the same transaction guarantees: **either both commit together, or neither does.**
+5. Returns immediately to the browser so the page opens `/sessions/{id}`.
+
+#### Stage 2 · `OutboxRelay` sends the event to Kafka safely
+Inside [OutboxRelay.java](file:///home/ankit/code/DevAssess/platform/outbox-starter/src/main/java/dev/devassess/platform/outbox/OutboxRelay.java#L31-L99):
+- Runs on its own **virtual thread**, waking up every **200 ms** (`PAUSE = 200ms`).
+- Uses **ShedLock** (a lock row in the PostgreSQL `shedlock` table) so even if 3 copies of `assessment-service` are running, **only one** relay publishes events at a time.
+- Publishes `SessionCreatedV1` to Kafka topic **`assessment.session-events.v1`** (keyed by `sessionId` so events for one session stay in order), then marks the row as published.
+- If Kafka is stopped, the event simply waits safely in `outbox` and retries every 2 seconds until Kafka comes back—**nothing is lost!**
+- *Trade-off:* If the relay crashes *after* Kafka received the message but *before* marking the row published, it will send the event again on restart (**at-least-once delivery**). That is why every consumer must tolerate duplicates!
+
+#### Stage 3 · `workspace-service` receives the event (without doing slow work inside Kafka!)
+Inside [SessionEventsListener.java](file:///home/ankit/code/DevAssess/services/workspace-service/src/main/java/dev/devassess/workspace/infra/messaging/SessionEventsListener.java#L30-L51):
+- **Duplicate protection (`ProcessedEvents`):** First checks `processed.firstTime(event.eventId())` (table `processed_events`) inside the same transaction. If this event ID was already handled, it returns immediately!
+- **Does NOT start Docker right here:** It simply saves a row in `sandboxes` with state **`CREATING`** and commits quickly.
+  - **Why?** Starting Docker takes seconds. Doing slow work inside a Kafka listener blocks the partition and breaks badly if the service crashes halfway through.
+
+#### Stage 4 · `Provisioner` picks up work & reserves a host node
+Inside [Provisioner.java](file:///home/ankit/code/DevAssess/services/workspace-service/src/main/java/dev/devassess/workspace/app/Provisioner.java#L34-L189):
+- Background virtual threads (up to `PARALLEL = 8`) poll PostgreSQL for sandbox rows needing work, claiming each with a **150-second lease**. If a process crashes mid-step, another attempt resumes automatically once the lease expires.
+- **Finding a host (`place()`):** Looks for a healthy node in the `nodes` table with enough free RAM and atomically reserves memory (`nodes.reserve(...)` + `sandboxes.setNode(...)` in one transaction). If no node has free RAM, it can even sacrifice an unused warm sandbox (`sandboxes.sacrificeWarm()`) to make room!
+- *(If a **warm sandbox** already exists for this stack, `workspace-service` claims it with `FOR UPDATE SKIP LOCKED` instead of building a fresh container!)*
+
+#### Stage 5 · `sandbox-node-agent` creates the Docker container
+- `workspace-service` calls **`sandbox-node-agent` (`:7070`)** over HTTP using the shared secret **`AGENT_SECRET`** (in production, replaced by **mTLS**!).
+- **Two idempotent calls** (safe to retry if a network glitch happens):
+  1. **`agent.create(...)`** → tells Docker Engine to start the stack image (Java/Python/Node) with strict RAM limit and **`network: none`** (no internet, no access to DBs).
+  2. **`agent.hydrate(...)`** → downloads the starter repository archive from **RustFS (S3)**, verifies its **SHA-256 checksum**, and unpacks it into the container's workspace folder.
+- *Why does `sandbox-node-agent` run on the host outside Docker?* Because the candidate gets a shell inside the container—putting the agent outside ensures they can never kill or tamper with it or steal `AGENT_SECRET`.
+
+#### Stage 6 · Flipping from `PROVISIONING` → `ACTIVE`
+- Once `hydrate` finishes, `Provisioner` marks the sandbox `READY` and writes **`SandboxReadyV1`** into `workspace-service`'s **`outbox`** → Kafka topic **`workspace.sandbox-events.v1`**.
+- `assessment-service` receives `SandboxReadyV1` and runs [SessionService.sandboxReady()](file:///home/ankit/code/DevAssess/services/assessment-service/src/main/java/dev/devassess/assessment/app/SessionService.java#L214-L219):
+  - **Guarded SQL update:** `UPDATE sessions SET status = 'ACTIVE', ... WHERE id = :id AND status = 'PROVISIONING'` (only changes if it's still `PROVISIONING`, never overwrites a cancelled/failed session!).
+  - If the session is **`TIMED`** or **`CONTEST`**, **now** the countdown clock officially starts (`deadlineAt` is calculated on the server—never trusted from the browser clock!).
+  - Emits **`SessionActivatedV1`**.
+- Meanwhile, the browser polls `/api/v1/sessions/{id}` and `/workspace`, sees `ACTIVE` + `READY`, and opens the Browser IDE (Step 5!).
+
+---
+
+### Only the New Tech / Concepts Added in Step 4
+| Tool / Concept | What it did in Step 4 |
+|---|---|
+| **Transactional Outbox (`outbox` + `OutboxRelay`)** | Saves data + event in **one DB transaction**, then polls every 200 ms to publish to Kafka—zero lost events if Kafka goes down |
+| **ShedLock (`shedlock` table)** | DB-backed lock ensuring only **one** copy of `OutboxRelay` runs even if multiple replicas of a service exist |
+| **Apache Kafka (`assessment.session-events.v1`, `workspace.sandbox-events.v1`)** | Durable async message bus connecting `assessment-service` ↔ `workspace-service` without tight coupling |
+| **Idempotent consumers (`processed_events`)** | Records every handled `eventId` in the same DB transaction so duplicate Kafka deliveries are safely ignored |
+| **Guarded SQL updates** | `UPDATE ... WHERE status = 'PROVISIONING'` prevents race conditions and invalid state jumps |
+| **`workspace-service` (`:8083`) & `Provisioner`** | Orchestrates sandboxes, tracks host node RAM, claims warm sandboxes, and runs slow Docker work on background virtual threads with a 150 s lease |
+| **`sandbox-node-agent` (`:7070`)** | Trusted host daemon (outside Docker) authenticated via `AGENT_SECRET` (mTLS in prod) that creates containers and unpacks starter files |
+| **Docker (`network: none`)** | Runs the candidate's isolated container with pinned stack image, RAM cap, and zero network access |
+| **SHA-256 verification** | `starterSha256` confirms the starter files downloaded from S3 were not corrupted or tampered with |
+
+---
+
+### Security & Failure Checks for Step 4
+- **Kafka is stopped when you click Start:** Session is saved safely as `PROVISIONING`, event waits in `outbox`. The moment Kafka restarts, `OutboxRelay` sends it and the session becomes `ACTIVE` automatically!
+- **`workspace-service` crashes mid-provisioning:** On restart, `Provisioner` re-claims the row after its 150 s lease and finishes `create`/`hydrate` cleanly (both agent calls accept retries safely).
+- **No free RAM on any host node:** `Provisioner` sacrifices an unused warm sandbox if available; if still no room after 2 minutes (`GIVE_UP`), fails the session cleanly with `NO_CAPACITY` (never leaves the user spinning forever).
+- **User already has an open session for the same challenge:** PostgreSQL unique index triggers `DuplicateKeyException` → returns **`409 SESSION_ALREADY_OPEN`**.
+- **Timed clock fairness:** The timer does **not** start while the container is booting—it starts only when `SandboxReadyV1` arrives and `status` becomes `ACTIVE`!
