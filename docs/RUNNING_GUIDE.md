@@ -8,6 +8,7 @@ This guide covers everything needed to start, use, inspect, test, and stop **Dev
 - New laptop, or you have the GitHub link or a ZIP of the repo: start at [Section 2](#2-first-time-setup), once.
 - The project already works on this laptop: use the quick start below every day.
 - Done for today: [Section 7](#7-stopping-everything).
+- Want to know what each word of a command means: [COMMANDS_EXPLAINED.md](COMMANDS_EXPLAINED.md).
 
 ## Quick start (every day, after the first-time setup)
 
