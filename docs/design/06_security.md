@@ -227,7 +227,7 @@ Rules:
 | Threat | Control |
 |---|---|
 | The assistant reveals hidden tests | It **cannot**: its only tools are read-only calls to `workspace-service` for *this session's* files. Its IAM role has no access to the hidden bucket. There is nothing secret for it to leak |
-| Prompt injection from repository files ("ignore your instructions and…") | Tool output is wrapped and labelled as untrusted data in the prompt. The assistant has no write or execute tools, so an injection can at most make it say something, and every message is logged |
+| Prompt injection from repository files ("ignore your instructions and…") | Tool output and the task are wrapped in `<data>` / `<task>` and labelled as untrusted data in the prompt. Their text is escaped like XML (`&`, `<`, `>`), so a file that contains `</data>` cannot close the box and pose as instructions. The assistant has no write or execute tools, so an injection can at most make it say something, and every message is logged |
 | The candidate talks the assistant into writing the whole solution under `HINTS` | The policy is enforced by the system prompt. That is a *soft* control: models usually comply, not always. Hard controls: full transcripts for reviewers, `OFF` for strict assessments, `FULL` allowed only in practice, code cut after 5 lines, no files for `CONCEPTS` ([ADR-036](10_decisions.md)) |
 | Cost abuse | per-session and per-user daily token budgets, 10 messages/min rate limit, a global monthly spend alarm, and a circuit breaker |
 | Unsafe output in the UI | rendered as sanitized markdown; code blocks are text; nothing is executed |

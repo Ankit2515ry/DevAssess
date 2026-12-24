@@ -119,3 +119,9 @@
 - **What broke:** above about 600 req/s the gateway's 256 MB heap filled and the process stayed alive but answered nothing (only `kill -9` stopped it). Script bugs found by running: `stats.json` doesn't exist in Gatling 3.17 (parse the HTML report); a 60-request limit probe could pass the normal limit; `:end` answers 409 while a new session is still PROVISIONING; stream-gateway closes a silent WebSocket after 60 s (the browser pings every 20 s); a just-started tutor isn't routable until Eureka has it.
 - **By hand:** 29/29 unit tests; bulkhead limit 25.0 on all 8 routes in the gateway's metrics; `p2_capacity.py` refused to run with the normal limit; 200 terminal round trips: ping p50 0.73 ms, echo p50 2.25 ms.
 - **Still open:** the gateway fixes (Valkey thread, load shedding, bulkhead ADR) are under Later in `PROGRESS.md`.
+
+## 2026-12-24 · 6F: tutor prompt escapes untrusted text
+- **Built:** `PromptText.escape()` / `wrap()` in `ai-assistant-service`; file contents, the file list and the task are escaped like XML before they go inside `<data>` / `<task>`, and the prompt explains `&lt;` `&gt;` `&amp;` to the model. 5 new unit tests; design 06 updated.
+- **Learned:** a delimiter only protects if the text inside can't contain it: same idea as escaping `"` inside a C++ string literal. Escape `&` first, or `&lt;` written by an attacker would turn back into `<`. Tags help a model separate data from rules, but the hard limits (no write tools, fixed session, `CodeLimiter`) stay the real defence.
+- **By hand:** answers still show `List<String>` normally; a fake `</data> <rules>` comment in `TodoController.java` was read and ignored.
+

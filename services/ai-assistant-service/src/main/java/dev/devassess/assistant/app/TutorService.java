@@ -5,6 +5,7 @@ import dev.devassess.assistant.domain.ChatMessage;
 import dev.devassess.assistant.domain.ChatMessage.Role;
 import dev.devassess.assistant.domain.CodeLimiter;
 import dev.devassess.assistant.domain.Policy;
+import dev.devassess.assistant.domain.PromptText;
 import dev.devassess.assistant.infra.clients.AssessmentClient;
 import dev.devassess.assistant.infra.clients.AssessmentClient.SessionInfo;
 import dev.devassess.assistant.infra.clients.ChallengeClient;
@@ -230,8 +231,8 @@ public class TutorService {
         var request = chat.prompt();
         if (question.policy().seesFiles()) {
             String ticket = challenges.ticket(session.challengeVersionId()).text();
-            system += "\n\nThe task of the person:\n<task>\n"
-                    + ticket.substring(0, Math.min(ticket.length(), MAX_TICKET)) + "\n</task>";
+            system += "\n\nThe task of the person:\n"
+                    + PromptText.wrap("task", ticket.substring(0, Math.min(ticket.length(), MAX_TICKET)));
             request = request.tools(new WorkspaceTools(workspace, session.id(), onRead));
         }
         messages.add(new SystemMessage(system));
