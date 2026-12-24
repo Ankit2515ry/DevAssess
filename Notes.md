@@ -16,7 +16,7 @@
 - [x] **Step 7 · Clicking Submit & Seeing Your Score** — `submission-service` saga, S3 snapshot, Kafka share groups, `grader-worker`, clean-room anti-cheat grading, canaries, black-box HTTP tests, SSE live results
 - [x] **Step 8 · Contests, Leaderboard & Notifications** — Joining a contest, submitting, live rankings (Valkey sorted sets vs PostgreSQL truth), freeze, final standings, bell SSE + Mailpit email
 - [x] **Step 9 · Admin Pages** — Operations (`/admin`), creating a contest, session replay + signals + diffs + tutor transcript (`activity-service`, MongoDB buckets), re-grading with new grader revisions, append-only `audit_log`
-- [ ] **Step 10 · Privacy (Export & Delete Account)** — Downloading your data and deleting an account across multiple services
+- [x] **Step 10 · Privacy (Export & Delete Account)** — Downloading your data and deleting an account across multiple services
 - [ ] **Step 11 · Behind the Scenes & Interview Mastery** — Maven/BOM/`platform/` shared libraries, circuit breakers & rate limits, observability (Prometheus/SLO/Grafana/Loki/Tempo), security drills (`escape-suite.sh`, `backup-drill.sh`, `-Psbom`), "what broke and how we fixed it", and interview Q&A bank
 - [ ] **Pre-Production Security Checklist (Phase 3 & Phase 6)** — Everything required before going live on the real internet (see bottom of this file)
 
@@ -1018,6 +1018,57 @@ Never touches the candidate's live sandbox!
 - **`activity-service` stopped during a contest:** Sessions & grading still work normally; the browser buffers events briefly, then records a visible `GAP` signal.
 - **Re-grading twice with the same grader revision:** Score stays unchanged (e.g. `25 → 25`) and attempt history preserves every run.
 - **Trying `DELETE FROM audit_log` in SQL:** Blocked immediately by the PostgreSQL trigger!
+
+---
+
+## Step 10 · Privacy (Export & Delete Account)
+
+### What you see as a user (`/privacy`)
+From the **Privacy** link in the header ([PrivacyPage.tsx](file:///home/ankit/code/DevAssess/frontend/src/auth/PrivacyPage.tsx#L8-L89)):
+- Plain-English summary of what DevAssess stores and how long it is kept (retention).
+- **Download my data** → downloads `devassess-data.json` containing your profile, linked GitHub identity, roles, and your own audit log entries.
+- **Delete my account** → asks for a second confirmation click, then permanently deletes/anonymizes your account and signs you out immediately.
+
+---
+
+### What actually happens behind the scenes
+
+#### 1. Self-Service Data Export (`GET /api/v1/me/export`)
+Inside [MeController.java](file:///home/ankit/code/DevAssess/services/identity-service/src/main/java/dev/devassess/identity/api/MeController.java#L55-L66):
+- Reads your user account (`users`, `user_identities`, `user_roles`) and up to **500** of your own `audit_log` entries.
+- Writes a **`DATA_EXPORTED`** entry into `audit_log` so even exports are audited.
+- Returns JSON with `Content-Disposition: attachment; filename="devassess-data.json"`, which React turns into a browser file download using a temporary `Blob` URL (and calls `URL.revokeObjectURL` right after so memory isn't leaked!).
+
+#### 2. Distributed Account Deletion (`DELETE /api/v1/me`)
+Because each microservice owns its own database, **one service cannot simply `DELETE` another service's rows**. Instead, deletion uses the **event-driven fan-out** pattern:
+1. **`identity-service`** ([MeController.java](file:///home/ankit/code/DevAssess/services/identity-service/src/main/java/dev/devassess/identity/api/MeController.java#L68-L80)) runs **one atomic DB transaction**:
+   - Runs a guarded anonymization (`markDeletingAndAnonymize`): sets display name to **`deleted user`**, clears email/avatar, deletes GitHub link (`user_identities`), deletes active tokens & refresh-token history (immediately invalidating sign-in).
+   - Writes **`ACCOUNT_DELETED`** to `audit_log` (audit records stay intact because they are append-only!).
+   - Writes **`UserDeletionRequestedV1(userId, requestedAt)`** to **`outbox`** → Kafka topic **`identity.user-events.v1`**.
+2. **Downstream services react asynchronously & idempotently (`processed_events`):**
+   - **`leaderboard-service`:** Anonymizes `players.display_name` to **`deleted user`** instead of deleting the row—so other people's contest ranks and tie counts stay completely accurate!
+   - **`notification-service`:** Deletes the user's notifications/preferences/contacts (`audience.deleteUser(userId)`).
+   - **`ai-assistant-service`:** Deletes all `ai_messages`, `ai_conversations`, and `ai_usage` for that user.
+   - *(Note: MongoDB activity recordings expire automatically via their **TTL index**, and `NotificationRetentionCleanup` automatically deletes read notifications older than **90 days**; expired sign-in sessions are cleaned hourly!)*
+3. **Frontend cleanup:** React clears all TanStack Query caches, sets `USER_KEY = null`, and redirects to `/` (Sign-in page).
+
+---
+
+### Only the New Concepts Added in Step 10
+| Concept | What it did in Step 10 |
+|---|---|
+| **Anonymize vs Hard Delete** | Keeps `audit_log` and contest standings consistent (`deleted user`) while removing personal identifiers, identities, tokens, notifications, and tutor chats |
+| **Event-driven distributed deletion (`UserDeletionRequestedV1`)** | Lets `identity-service` trigger cleanup across 3 separate databases without cross-DB access or synchronous coupling |
+| **Automated retention cleanup** | Read notifications deleted after **90 days** (`NotificationRetentionCleanup`), MongoDB recordings deleted via **TTL**, expired login sessions cleaned hourly |
+| **Browser `Blob` download (`Content-Disposition: attachment`)** | Triggers a clean JSON file download without exposing tokens or creating a separate file URL on the server |
+
+---
+
+### Security & Failure Checks for Step 10
+- Unauthenticated `GET /api/v1/me/export` → **`401 Unauthorized`** (Problem Details JSON with `traceId`).
+- `DELETE /api/v1/me` without `X-XSRF-TOKEN` → **`403 Forbidden`** (CSRF blocked).
+- One optional service (e.g. `ai-assistant-service`) is stopped when a user deletes their account → `UserDeletionRequestedV1` waits safely in Kafka and cleans up automatically the moment it restarts!
+- Re-running deletion or receiving the event twice → guarded update returns `401` on repeat HTTP calls; downstream listeners deduplicate via `processed_events`.
 
 ---
 
