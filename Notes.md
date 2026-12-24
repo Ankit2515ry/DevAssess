@@ -17,7 +17,7 @@
 - [x] **Step 8 · Contests, Leaderboard & Notifications** — Joining a contest, submitting, live rankings (Valkey sorted sets vs PostgreSQL truth), freeze, final standings, bell SSE + Mailpit email
 - [x] **Step 9 · Admin Pages** — Operations (`/admin`), creating a contest, session replay + signals + diffs + tutor transcript (`activity-service`, MongoDB buckets), re-grading with new grader revisions, append-only `audit_log`
 - [x] **Step 10 · Privacy (Export & Delete Account)** — Downloading your data and deleting an account across multiple services
-- [ ] **Step 11 · Behind the Scenes & Interview Mastery** — Maven/BOM/`platform/` shared libraries, circuit breakers & rate limits, observability (Prometheus/SLO/Grafana/Loki/Tempo), security drills (`escape-suite.sh`, `backup-drill.sh`, `-Psbom`), "what broke and how we fixed it", and interview Q&A bank
+- [x] **Step 11 · Behind the Scenes & Interview Mastery** — Maven/BOM/platform shared libraries, circuit breakers & rate limits, observability (Prometheus/SLO/Grafana/Loki/Tempo), security drills (`escape-suite.sh`, `backup-drill.sh`, `-Psbom`), "what broke and how we fixed it", and interview Q&A bank
 - [ ] **Pre-Production Security Checklist (Phase 3 & Phase 6)** — Everything required before going live on the real internet (see bottom of this file)
 
 ---
@@ -703,6 +703,31 @@ Inside [Autosaves.java](file:///home/ankit/code/DevAssess/daemons/sandbox-node-a
 
 ---
 
+### Only the New Tech / Concepts Added in Step 5
+| Tool / Concept | What it did in Step 5 |
+|---|---|
+| **Monaco Editor (`0.58`)** | VS Code's editor engine inside the browser (lazy-loaded on `/sessions/:id`) |
+| **xterm.js (`6.0`) + `tmux`** | Browser terminal connected to a persistent shell inside the container |
+| **`ETag` / `If-Match` (`412`)** | Optimistic locking so editor saves never silently overwrite terminal edits |
+| **`SecureDirectoryStream` (no symlink follow)** | Stops symlink escape / race attacks while reading/writing untrusted workspace folders |
+| **`stream-gateway` (`:8090`, WebFlux)** | Non-blocking WebSocket proxy authenticating via one-time tickets in Valkey |
+| **Valkey tab lock (`stream:owner:*`)** | Ensures only one browser tab controls a session (older tab closes with `4409`) |
+| **`preview-proxy` (`:8091`) + `Tunnel`** | Subdomain-isolated live previews & API tester while container keeps `network: none` |
+| **Content-addressed autosave (S3 blobs + manifest)** | Saves only changed files once by SHA-256 every 30 s, using millisecond timestamps as `seq` |
+| **New sandbox ID on resume/recovery** | Guarantees two containers can never serve the same session after a host comes back |
+
+---
+
+### Security & Failure Checks for Step 5
+- Editing a file in the terminal and then saving the stale version in Monaco → **`412 Precondition Failed`** (asks you to resolve, no silent data loss).
+- Requesting `../../etc/passwd` → **`400 Bad Request`**; replacing a workspace file with a symlink → **`409 Conflict`** (refused).
+- Reusing an already-used WebSocket ticket or connecting from another website → closed with **`4401`** / refused.
+- Opening the same session in a second browser tab → first tab closes with **`4409`** and lets you take control back.
+- Previewing when no app is listening on that port → tunnel returns exit code `7` (`NOTHING_LISTENS`) and preview shows a friendly message.
+- Host machine dies mid-timed session → clock pauses, new sandbox boots on another healthy node from the latest S3 autosave, and lost seconds are credited back!
+
+---
+
 ## Step 6 · Asking the AI Tutor
 
 ### What you see as a user
@@ -1072,25 +1097,95 @@ Because each microservice owns its own database, **one service cannot simply `DE
 
 ---
 
-### Only the New Tech / Concepts Added in Step 5
-| Tool / Concept | What it did in Step 5 |
-|---|---|
-| **Monaco Editor (`0.58`)** | VS Code's editor engine inside the browser (lazy-loaded on `/sessions/:id`) |
-| **xterm.js (`6.0`) + `tmux`** | Browser terminal connected to a persistent shell inside the container |
-| **`ETag` / `If-Match` (`412`)** | Optimistic locking so editor saves never silently overwrite terminal edits |
-| **`SecureDirectoryStream` (no symlink follow)** | Stops symlink escape / race attacks while reading/writing untrusted workspace folders |
-| **`stream-gateway` (`:8090`, WebFlux)** | Non-blocking WebSocket proxy authenticating via one-time tickets in Valkey |
-| **Valkey tab lock (`stream:owner:*`)** | Ensures only one browser tab controls a session (older tab closes with `4409`) |
-| **`preview-proxy` (`:8091`) + `Tunnel`** | Subdomain-isolated live previews & API tester while container keeps `network: none` |
-| **Content-addressed autosave (S3 blobs + manifest)** | Saves only changed files once by SHA-256 every 30 s, using millisecond timestamps as `seq` |
-| **New sandbox ID on resume/recovery** | Guarantees two containers can never serve the same session after a host comes back |
+## Step 11 · Behind the Scenes & Interview Mastery
+
+### 1. Maven Multi-Module Build, BOM & `platform/` Shared Libraries
+From [pom.xml](file:///home/ankit/code/DevAssess/pom.xml#L22-L27) and [platform/pom.xml](file:///home/ankit/code/DevAssess/platform/pom.xml#L18-L25), the repository has **4 top-level Maven groups**: `platform/`, `grading/`, `services/`, and `daemons/` (30 modules total).
+
+- **Root `pom.xml`:** Sets Java **25** (enforced by `maven-enforcer-plugin` so the wrong JDK fails immediately!), imports Spring Boot `4.2.1` + Spring Cloud `2026.0.1` + our own **`platform-bom`**, configures `maven-failsafe-plugin` so `./mvnw verify` runs both unit tests (`*Test`) and Docker-backed integration tests (`*IT`), and defines the optional **`-Psbom`** profile (`cyclonedx-maven-plugin:2.9.3`).
+- **`platform/` rule: share infrastructure only, NEVER business logic!**
+  - **`platform-bom`:** Lists library versions that Spring Boot doesn't manage itself (imported with `<scope>import</scope>`, adds no JARs directly).
+  - **`web-starter`:** Auto-configures `ApiSecurity` (JWT user vs service + scopes, `AGENT_SECRET`), RFC 9457 Problem Details (`ApiException`, `ProblemDetailsHandler`), JSON logging, `Cursor`, and `/actuator/prometheus` SLO latency buckets.
+  - **`event-schemas`:** Holds `Topics.java`, `UuidV7`, all `NameV1` event records, JSON Schemas in `resources/schemas`, and `EventContractTest` verifying Java records match their JSON Schemas!
+  - **`kafka-starter`:** Shared Kafka event reader/serializer defaults.
+  - **`outbox-starter`:** Provides `Outbox`, `OutboxRelay` (200 ms poll + ShedLock), `ProcessedEvents`, and `OutboxMetrics`.
+  - **`test-support`:** Shared Testcontainers base class for spinning up real PostgreSQL in `*IT` tests.
 
 ---
 
-### Security & Failure Checks for Step 5
-- Editing a file in the terminal and then saving the stale version in Monaco → **`412 Precondition Failed`** (asks you to resolve, no silent data loss).
-- Requesting `../../etc/passwd` → **`400 Bad Request`**; replacing a workspace file with a symlink → **`409 Conflict`** (refused).
-- Reusing an already-used WebSocket ticket or connecting from another website → closed with **`4401`** / refused.
-- Opening the same session in a second browser tab → first tab closes with **`4409`** and lets you take control back.
-- Previewing when no app is listening on that port → tunnel returns exit code `7` (`NOTHING_LISTENS`) and preview shows a friendly message.
-- Host machine dies mid-timed session → clock pauses, new sandbox boots on another healthy node from the latest S3 autosave, and lost seconds are credited back!
+### 2. Gateway Hardening: Rate Limits & Circuit Breakers
+Verified from [GatewayResilienceConfig.java](file:///home/ankit/code/DevAssess/services/edge-gateway/src/main/java/dev/devassess/gateway/GatewayResilienceConfig.java#L41-L154) and [FallbackController.java](file:///home/ankit/code/DevAssess/services/edge-gateway/src/main/java/dev/devassess/gateway/FallbackController.java#L17-L33):
+
+- **Valkey-backed `RedisRateLimiter`** (keyed by signed-in user ID, falling back to client IP):
+  - **General API:** `20 req/s`, burst `40`.
+  - **Creating submissions:** **`6 / min`** (cost `10`, burst `60`).
+  - **Asking the AI tutor:** **`10 / min`** (cost `6`, burst `60`).
+  - **Activity recording batches:** **`1 per 2 s`** (cost `2`, burst `4`).
+  - **Sign-in IP limiter:** **`30 / min`** per IP (runs at highest precedence before route filters; fails open if Valkey is temporarily down).
+- **Per-route Resilience4j Circuit Breakers:**
+  - Opens when **≥ 50%** of calls fail in a sliding window of **10** (min **5** calls), waits **10 s**, allows **2** probe calls in half-open state.
+  - **Different timeouts per route type:** default `12 s`, submissions `95 s`, SSE streaming routes (`ai-ask`, `submission-events`, `notification-stream`) **`1 hour`** (so streams aren't cut off early!).
+  - **Smart fallback (`FallbackController`):** Preserves **`401`** (expired user sign-in is a client issue, NOT a broken backend!) and **`504`** (gateway timeout), turning open/failing circuits into clean **`503`** Problem Details with `traceId`.
+
+---
+
+### 3. Observability, Alerts & Runbooks (`dev/compose.observability.yml`)
+- **Prometheus (`v3.17.0`):** Scrapes `/actuator/prometheus` (on management ports for edge/identity/stream/preview/agent).
+  - HTTP latency SLO buckets: **`100ms, 200ms, 400ms, 1s, 2s`**.
+  - Custom domain metrics: `rj_outbox_pending`, `rj_outbox_oldest_age_seconds`, `rj_sessions_active`, `rj_warm_pool_available`, `rj_node_reserved_ratio`, `rj_grading_queued`, `rj_saga_stuck`, `rj_grading_integrity_failures_total`, `rj_submission_e2e_seconds`, `rj_ai_requests_total`.
+- **Alertmanager (`v0.35.1`):** SLO burn-rate + domain alerts (`alerts.yml`, e.g., `ServiceDown`).
+- **Loki (`3.7.11`) + Tempo (`3.1.2`) + Grafana (`13.3.3`):** Centralized logs, distributed request traces, and the provisioned **DevAssess Overview** dashboard (`mem_limit: 384m`).
+- **8 operational runbooks** in `docs/runbooks/` + **`tools/dlt-replay.sh`** for replaying dead-lettered Kafka messages.
+
+---
+
+### 4. Security Drills, Supply Chain & Backups
+- **`scripts/escape-suite.sh`** ([lines 17–80](file:///home/ankit/code/DevAssess/scripts/escape-suite.sh#L17-L80)): Automated container-isolation checks (`169.254.169.254` metadata blocked, external DNS blocked, host agent port `7070` unreachable, zero secrets in container `env`, `pids-limit=64` stops fork bursts, read-only root filesystem) + gateway exposure checks (`11/11` passed!).
+- **`dev/backup-drill.sh`:** Dumps and restores all 5 core PostgreSQL DBs to verify backups actually work (`37 s`).
+- **`dev/security-scan.sh` + `.gitleaks.toml`:** Frontend dependency vulnerability scan + secret regex check.
+- **`./mvnw -Psbom -DskipTests package`:** Generates a CycloneDX Software Bill of Materials (`target/classes/META-INF/sbom/application.cdx.json`, 192 components on `identity-service`) straight inside each JAR.
+- **`load-tests/smoke-load.py`:** Lightweight smoke load test (~179.7 req/s, `p50=22.9 ms`, `p95=298.1 ms` locally).
+- **Local Jenkins (`Jenkinsfile`):** Runs backend build/tests, frontend `typecheck`/tests/build, and the `Security` stage on committed code. *(Docker-in-Docker tests `SandboxAgentIT`, `StreamIT`, `GradingEngineIT`, `GraderWorkerIT` run on the laptop via `./mvnw verify`.)*
+
+---
+
+### 5. Real Debugging Stories ("What Broke & How We Fixed It")
+Pulled directly from [docs/log.md](file:///home/ankit/code/DevAssess/docs/log.md)—great answers for *"Tell me about a tough bug you solved"*:
+1. **React StrictMode double-opened terminals:** In dev mode, React mounts components twice, opening 2 WebSocket terminals and printing stray characters. Fixed terminal lifecycle cleanup after catching it in a real browser run.
+2. **Concurrent workspace snapshots collided:** Two snapshots of the same workspace at the exact same moment interfered with each other. Fixed with a **per-workspace lock** (`ReentrantLock`).
+3. **Kafka `OutboxRelay` overwrote saved `traceparent` headers:** Enabling `spring.kafka.template.observation-enabled` broke distributed trace continuity because `OutboxRelay` runs on a background virtual thread with no active span and overwrote the original saved header! Kept that flag off.
+4. **Notification-service hung 30+ s on shutdown:** Open SSE streams never closed, blocking graceful shutdown. Fixed by listening for `ContextClosedEvent` and completing every `SseEmitter` immediately.
+5. **Rebuilding JARs while services ran broke them:** Maven overwrote the running `.jar` files underneath the JVM. Fixed in `dev/services.sh` by copying each JAR to `dev/.run/<service>.jar` before launching!
+6. **PostgreSQL refused `text[]` vs `varchar[]`:** Hibernate bound tag filter params as `varchar`, breaking PostgreSQL's `@>` array operator. Fixed with an explicit `cast(? as text)`.
+7. **Node test runner named almost every class `"test"`:** Caused colliding test IDs across files. Fixed by including the file name in test IDs.
+8. **Missing `platform.audit.v1` topic bean:** With `allow.auto.create.topics=false`, `OutboxRelay` in `assessment-service` and `workspace-service` couldn't publish audit events until both declared the topic bean.
+9. **Clock drift flipped replay event order:** Computing client-server clock offset on every activity batch let network latency reorder events. Fixed by computing the offset **once** from the initial session response.
+
+---
+
+### 6. Top 10 Interview Q&As (Crisp, Ready to Say Out Loud)
+1. **What is DevAssess in 30 seconds?**
+   > "A repository-based coding assessment platform where candidates solve real multi-file Spring, Django, or Express tickets inside a browser IDE with terminals, live previews, and a scoped AI tutor. Code runs in isolated Docker sandboxes and is graded by hidden tests in clean-room containers, with timed sessions, contests, leaderboards, session replay, re-grading, and an append-only audit log."
+2. **Why microservices instead of a monolith?**
+   > "The hard boundary is security and scaling between the **control plane** (trusted APIs, DB credentials, JWT keys) and the **data plane** (untrusted candidate code). I also split services by domain (16 deployables built in phases), while honestly noting `notification` and `leaderboard` could be merged, whereas `identity`, `preview-proxy`, `sandbox-node-agent`, and `grader-worker` are strict security boundaries."
+3. **Why BFF cookie session instead of JWT in `localStorage`?**
+   > "Tokens in `localStorage` are stolen instantly by XSS. With `edge-gateway` as a BFF, access (10m) and refresh (8h) tokens stay in Valkey; the browser only receives an `HttpOnly`, `Secure`, `SameSite=Lax` cookie (`RJSESSION`). CSRF is blocked by the double-submit `XSRF-TOKEN` / `X-XSRF-TOKEN` check, and concurrent token renewals share one rotation via `SharedTokenRenewal`."
+4. **How do you guarantee no lost events without 2PC?**
+   > "**Transactional Outbox**: every state change and its event row are committed in one local PostgreSQL transaction. `OutboxRelay` (single leader via ShedLock) polls every 200 ms and publishes to Kafka (at-least-once). Consumers deduplicate via `processed_events` in the same DB transaction."
+5. **Why `sandbox-node-agent` on the host instead of a sidecar inside the container?**
+   > "Candidates have a shell inside their sandbox—they could kill, replace, or steal credentials from any sidecar. Putting the agent on the host keeps platform secrets outside the sandbox, walks files one folder at a time without following symlinks (`SecureDirectoryStream`), and lets autosave keep running even if the container breaks."
+6. **How do you prevent candidates from cheating during grading?**
+   > "Never grade in the candidate's sandbox. `grader-worker` uses a clean-room allowlist overlay (ignoring modified `pom.xml`/`pytest.ini`/tests), runs build and tests in fresh disposable `network: none` containers, mounts workspaces read-only, ignores exit codes (`System.exit(0)`), checks expected test lists + worse-wins duplicates + canaries, and supports **black-box HTTP grading** in two separate containers."
+7. **Why Kafka Share Groups (KIP-932) for grading?**
+   > "Classic consumer groups cap parallelism at the partition count and let one slow job block the partition. Share groups act like a true work queue with per-job acknowledge/`RELEASE`/redelivery on crash—giving SQS-like semantics without adding a second broker. `grader-worker` confirms the job only after Kafka stores the result."
+8. **How does live preview work if sandboxes have `network: none`?**
+   > "For each preview request, `sandbox-node-agent` runs `docker exec` with a tiny `bash` `/dev/tcp/127.0.0.1/<port>` helper piping HTTP over stdin/stdout—zero bridge network needed. `preview-proxy` serves it on `<token>.preview.localhost` so Same-Origin Policy keeps candidate JS completely isolated from DevAssess cookies."
+9. **How do you keep contest leaderboards accurate during failures, freezes, and re-grades?**
+   > "PostgreSQL holds **all** submissions as the source of truth; Valkey Sorted Sets are only a fast `O(log n)` copy (`lb:<id>` public frozen by submission time, `lb:<id>:live` real-time). Rebuilds swap atomically (`:next` → `RENAME`), outages fall back to PostgreSQL, and re-grades recalculate standings and notify only affected users."
+10. **How do you keep the AI tutor safe even with a small 4B model?**
+    > "Prompts are soft rules; Java code is hard rules. `OFF` returns `403`, `CONCEPTS` withholds both the ticket and file tools, `ASSESSMENT` auto-downgrades `HINTS → CONCEPTS`, `WorkspaceTools` hardcodes the session UUID with read-only JWT scopes, `CodeLimiter` cuts fenced code at 5 lines/block & 10 total while streaming, and every chat is saved and audited when reviewed. I'm also honest about prompt-injection risks like unescaped `</data>` delimiters or multi-turn extraction—defense in depth and transcripts are the real control."
+
+---
+
+> **You finished all 11 steps of DevAssess from zero to interview-ready!** 🎉
+> Re-read [Notes.md](file:///home/ankit/code/DevAssess/Notes.md) top-to-bottom anytime before an interview—every step builds naturally on the previous one, with real code links throughout.
