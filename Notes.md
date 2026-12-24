@@ -1189,3 +1189,107 @@ Pulled directly from [docs/log.md](file:///home/ankit/code/DevAssess/docs/log.md
 
 > **You finished all 11 steps of DevAssess from zero to interview-ready!** 🎉
 > Re-read [Notes.md](file:///home/ankit/code/DevAssess/Notes.md) top-to-bottom anytime before an interview—every step builds naturally on the previous one, with real code links throughout.
+
+
+---
+
+## Appendix · Complete API & Flow Cheat Sheet (Every Endpoint in One Place)
+
+> Every public `/api/v1/**` request enters through **`edge-gateway :8080`** (requires `RJSESSION` cookie; non-GET needs `X-XSRF-TOKEN`; gateway strips cookies and attaches user JWT).
+> Somebody else's object always returns **`404`**, never `403`. Errors are **RFC 9457 Problem Details** with `code` + `traceId`.
+> `/internal/v1/**` is **never routed** by `edge-gateway` and requires a service JWT (`client_credentials`) + specific scope (or `AGENT_SECRET` for node agent).
+
+### 1. Account, Auth & Privacy (`edge-gateway` + `identity-service :9000`)
+| Method & Path | Flow / Purpose |
+|---|---|
+| `GET /oauth2/authorization/rj` → GitHub → `/login/oauth2/code/rj` | OAuth2 PKCE login → tokens saved in Valkey (`rj:sessions`) → browser gets `RJSESSION` + `XSRF-TOKEN` |
+| `POST /logout` | Revokes refresh token at `identity-service` (`/oauth2/revoke`) → deletes Valkey session |
+| `GET /api/v1/me` | Returns signed-in user profile + `roles` (or `401` if signed out) |
+| `GET /api/v1/me/export` | Downloads `devassess-data.json` (profile, GitHub link, roles, up to 500 audit rows) + logs `DATA_EXPORTED` |
+| `DELETE /api/v1/me` | Anonymizes profile (`deleted user`), deletes identity/tokens, logs `ACCOUNT_DELETED`, emits `UserDeletionRequestedV1` → `leaderboard`, `notification`, `ai-assistant` clean up |
+
+### 2. Catalog (`challenge-service :8081`)
+| Method & Path | Flow / Purpose |
+|---|---|
+| `GET /api/v1/challenges?stack=&difficulty=&tag=&cursor=&limit=` | Cursor-paginated (UUIDv7, `limit + 1`) list of published challenges from PostgreSQL (`JPA`) |
+| `GET /api/v1/challenges/{slug}` | Current published version metadata, `aiPolicy`, stacks (`editable`/`deny` patterns) |
+| `GET /api/v1/challenges/{slug}/versions/{version}/ticket` | Reads Markdown task ticket from **RustFS (S3)** (256 KB max) |
+
+### 3. Sessions (`assessment-service :8082`)
+| Method & Path | Flow / Purpose |
+|---|---|
+| `POST /api/v1/sessions` (`Idempotency-Key`) | Checks `rulesAccepted` (timed/contest), calls `challenge-service` for `LaunchSpec` outside TX, saves `PROVISIONING` + `SessionCreatedV1` in `outbox` → `workspace-service` creates sandbox → `SandboxReadyV1` flips session to `ACTIVE` (starts timer) |
+| `GET /api/v1/sessions/{id}` | One session (status, deadline, `timeCreditSeconds`, `clockStopped`, `serverTime`) |
+| `GET /api/v1/me/sessions` | My recent sessions list |
+| `POST /api/v1/sessions/{id}:end` | Ends practice session → emits `SessionCompletedV1` → sandbox destroyed |
+
+### 4. Workspace & Live IDE (`workspace-service :8083` → `sandbox-node-agent :7070`)
+| Method & Path | Flow / Purpose |
+|---|---|
+| `GET /api/v1/sessions/{id}/workspace` | Current sandbox state (`CREATING`, `HYDRATING`, `READY`, `SUSPENDED`, `LOST`, `savedAt`, `moving`) |
+| `POST /api/v1/sessions/{id}/workspace:resume` | Creates a **new `sandboxId`** from latest S3 autosave |
+| `POST /api/v1/sessions/{id}/workspace:reset` | Creates a **new `sandboxId`** with clean starter files |
+| `GET /api/v1/sessions/{id}/tree` | Safe file tree (skips `target`, `node_modules`, `.git`, etc.; never follows symlinks) |
+| `GET /api/v1/sessions/{id}/changes` | Files added/modified/deleted compared to starter |
+| `GET /api/v1/sessions/{id}/starter/{*path}` | Original starter version of one file |
+| `GET, PUT, DELETE /api/v1/sessions/{id}/files/{*path}` | Read/save/delete file with **`ETag` / `If-Match`** (`412` on conflict) |
+| `POST /api/v1/sessions/{id}/files:move` | Rename/move file inside workspace |
+| `POST /api/v1/sessions/{id}/visible-tests:run` | Runs visible tests inside sandbox; output streams over WebSocket |
+| `POST /api/v1/sessions/{id}/stream-tickets` | Issues one-time ticket in Valkey for `stream-gateway` WebSocket |
+| `POST /api/v1/sessions/{id}/previews` | Registers preview token in Valkey → returns `http://<token>.preview.localhost` URL |
+
+### 5. Non-Gateway Real-Time Channels
+| Address | Flow / Purpose |
+|---|---|
+| `ws://localhost:8090/v1/stream` (`stream-gateway`) | First message = one-time ticket from Valkey → proxies interactive `tmux` terminal, file-change notices, visible test output; Valkey `stream:owner:*` keeps 1 tab active (`4409` on takeover) |
+| `http://<token>.preview.localhost` (`preview-proxy :8091`) | Looks up token in Valkey → `sandbox-node-agent` `Tunnel` (`docker exec` `/dev/tcp`) → candidate app (keeps `network: none` + separate origin isolates cookies) |
+
+### 6. Submissions & Grading (`submission-service :8084` → `grader-worker :8092`)
+| Method & Path | Flow / Purpose |
+|---|---|
+| `POST /api/v1/sessions/{id}/submissions` (`Idempotency-Key`) | Sync permit (`assessment`) → sync snapshot to S3 (`workspace`) → TX: `QUEUED` + `GradingJobRequestedV1` (`202 Accepted`) → Kafka share group → clean-room grader → `grading.results.v1` → score saved + `SubmissionGradedV1` |
+| `GET /api/v1/sessions/{id}/submissions` | List all submissions of a session |
+| `GET /api/v1/submissions/{id}` | Submission status, score, category breakdown, test results, ignored files |
+| `GET /api/v1/submissions/{id}/events` *(SSE)* | Live grading progress (`QUEUED` → `build` → `tests` → `GRADED`) |
+
+### 7. Contests, Leaderboard & Notifications
+| Service | Method & Path | Flow / Purpose |
+|---|---|---|
+| `assessment :8082` | `GET /api/v1/contests`, `/{slug}` | List & contest details (problems hidden until start) |
+| `assessment :8082` | `POST /api/v1/contests/{slug}/registrations` | Register before start time |
+| `leaderboard :8085` | `GET /api/v1/contests/{slug}/leaderboard?page=` | Cached Valkey ranking (frozen by submission time; **`ETag` → `304`** when unchanged; falls back to PostgreSQL) |
+| `leaderboard :8085` | `GET /api/v1/contests/{slug}/leaderboard/me` | My rank & score |
+| `notification :8088` | `GET /api/v1/me/notifications`, `POST .../{id}:read`, `POST ...:readAll` | List & mark read |
+| `notification :8088` | `GET /api/v1/me/notifications/stream` *(SSE)* | Live unread count (`X-Accel-Buffering: no`, Valkey Pub/Sub `afterCommit()`, 15 s keep-alive) |
+| `notification :8088` | `GET, PUT /api/v1/me/notification-preferences` | Email on/off & disabled notification types |
+
+### 8. AI Tutor & Activity Recording
+| Service | Method & Path | Flow / Purpose |
+|---|---|---|
+| `ai-assistant :8087` | `GET /api/v1/sessions/{id}/assistant/messages` | Policy, remaining questions, saved chat transcript |
+| `ai-assistant :8087` | `POST /api/v1/sessions/{id}/assistant/messages` *(SSE)* | Rate-limited `10/min`; checks owner/policy/PostgreSQL quota → Ollama (`qwen3:4b-instruct`) + read-only `WorkspaceTools` (`HINTS`/`FULL`) + `CodeLimiter` → streams SSE & saves |
+| `activity :8086` | `POST /api/v1/sessions/{id}/activity:batch` | Rate-limited `1 per 2 s`; saves editor batches to MongoDB `activity_buckets` (1 doc/session/min, TTL expiry) |
+
+### 9. Admin & Review Endpoints (Role `ADMIN` Required)
+| Service | Method & Path | Purpose |
+|---|---|---|
+| `assessment :8082` | `POST /api/v1/admin/contests`, `/{slug}:cancel` | Create (locks challenge version) / cancel contest (audited) |
+| `workspace :8083` | `GET /api/v1/admin/nodes`, `/sandboxes`, `/warm-pools` | Operations dashboard data |
+| `workspace :8083` | `POST /api/v1/admin/sandboxes/{id}:kill`, `PUT /api/v1/admin/warm-pools/{stack}` | Kill sandbox (audited) / tune warm pool target |
+| `submission :8084` | `GET /api/v1/admin/grading-queue`, `/graded-versions` | Queue health & grader revisions |
+| `submission :8084` | `POST /api/v1/admin/submissions/{id}:regrade`, `POST /api/v1/admin/regrades`, `GET /regrades`, `/{id}` | Re-grade one or all outdated (`MAX_RUNNING = 2`, audited) |
+| `submission :8084` | `GET /api/v1/review/results`, `/sessions/{id}/submissions`, `/submissions/{id}`, `/{id}/changes` | Review scores, submissions & code diffs vs starter |
+| `activity :8086` | `GET /api/v1/review/sessions`, `/{id}`, `/{id}/timeline`, `/{id}/integrity` | Replay recordings (**fail-closed `RECORDING_VIEWED` audit first!**) & on-read signals |
+| `ai-assistant :8087` | `GET /api/v1/review/sessions/{id}/assistant/messages` | View saved tutor chat (emits `CHAT_VIEWED` audit) |
+| `identity :9000` | `GET /api/v1/admin/audit` | Read append-only `audit_log` |
+
+### 10. Internal Service-to-Service APIs (Never Routed by Gateway)
+| Method & Path | Caller & Auth | Purpose |
+|---|---|---|
+| `GET /internal/v1/sessions/{id}` | `ai-assistant` (`assessment.read`) | Verify session owner, status, mode, `aiPolicy` |
+| `POST /internal/v1/sessions/{id}/submission-permits` (+ `/{permitId}:release`) | `submission` (`assessment.permits`) | Reserve/release `MANUAL`/`FINAL` submit permit |
+| `GET /internal/v1/challenges/**`, `/internal/v1/challenge-versions/{id}/(stacks, ticket)` | `assessment`, `submission`, `ai-assistant` (`challenge.read`) | Launch spec, grading spec, ticket text |
+| `PUT /internal/v1/stack-profiles/{id}`, `POST /internal/v1/challenges/{slug}/versions`, `POST ...:publish`, `GET ...` | `challenge-cli` (`challenge.publish`) | Publish challenges & new grader revisions |
+| `POST /internal/v1/sandboxes/by-session/{id}/snapshots` | `submission` (`workspace.snapshots`) | Snapshot workspace files to S3 |
+| `GET /internal/v1/sandboxes/by-session/{id}/tree`, `/file` | `ai-assistant` (`workspace.read`) | Read-only file access for tutor tools |
+| `POST /internal/v1/nodes/{id}/heartbeats` (+ agent `/v1/sandboxes/**`) | `workspace` / `stream` / `preview` ↔ node agent (`AGENT_SECRET`) | Container lifecycle, files, snapshots, heartbeats (mTLS on AWS) |
