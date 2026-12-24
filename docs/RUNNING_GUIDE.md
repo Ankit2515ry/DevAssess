@@ -4,6 +4,40 @@ This guide covers everything needed to start, use, inspect, test, and stop **Dev
 
 > Run every command below from the **project root** (`~/code/DevAssess`) inside your **Ubuntu** terminal unless a step says otherwise. Always use `./mvnw` (not `mvn`, which on WSL may point to a Windows copy).
 
+**Which part do I need?**
+- New laptop, or you have the GitHub link or a ZIP of the repo: start at [Section 2](#2-first-time-setup), once.
+- The project already works on this laptop: use the quick start below every day.
+- Done for today: [Section 7](#7-stopping-everything).
+
+## Quick start (every day, after the first-time setup)
+
+**Ubuntu Terminal 1** (infrastructure + backend):
+```bash
+cd ~/code/DevAssess
+docker compose -f dev/compose.yml up -d --wait   # databases, Kafka, S3, mail (about 30 s)
+dev/services.sh start                            # 12 core services (1–2 min)
+dev/services.sh status                           # all should say "healthy"
+```
+Only if you need them: `dev/ollama.sh start` and `dev/services.sh start tutor` (AI tutor), `dev/services.sh start contests`, `dev/services.sh start review`.
+
+**Ubuntu Terminal 2** (web page):
+```bash
+cd ~/code/DevAssess/frontend
+npm run dev
+```
+Open <http://localhost:5173> and sign in with GitHub.
+
+## Quick stop
+
+`Ctrl+C` in Terminal 2, then in Terminal 1:
+```bash
+cd ~/code/DevAssess
+dev/services.sh stop                     # all backend services, the optional ones too
+dev/ollama.sh stop                       # only if you started the tutor
+docker compose -f dev/compose.yml down   # containers; your data is kept (never add -v)
+```
+Details, partial stops and freeing memory: [Section 7](#7-stopping-everything).
+
 ---
 
 ## 1. Prerequisites
@@ -26,6 +60,38 @@ docker compose version
 ---
 
 ## 2. First-time setup
+
+Do this once per laptop. Section 1's tools must be installed first. WSL2, Ubuntu and Docker Engine: see `docs/HOW_TO_START.md` A1 (design 07 §13.1).
+
+### 2.0 Get the code
+
+Put the project **inside Ubuntu** (`~/code/DevAssess`), never in a Windows folder like `/mnt/c/...`: builds there are many times slower, and file permissions and line endings break.
+
+**From the GitHub link** (best: you keep the Git history and can pull updates):
+```bash
+mkdir -p ~/code && cd ~/code
+git clone https://github.com/Ankit2515ry/DevAssess.git
+cd DevAssess
+```
+Later, to get new commits: `git pull`.
+
+If the repository is private, GitHub asks you to sign in: give your GitHub user name and, as the password, a *personal access token* (GitHub → Settings → Developer settings → Personal access tokens), not your normal password. Never put the token in a file of the project.
+
+**From a ZIP file** (for example *Code → Download ZIP* on GitHub). First copy the ZIP into Ubuntu; Windows' Downloads folder is `/mnt/c/Users/<you>/Downloads`:
+```bash
+sudo apt install unzip                      # once
+mkdir -p ~/code && cd ~/code
+cp /mnt/c/Users/<you>/Downloads/DevAssess-main.zip .
+unzip DevAssess-main.zip
+mv DevAssess-main DevAssess                 # GitHub adds "-main" to the folder name
+cd DevAssess
+chmod +x mvnw dev/*.sh scripts/*.sh tools/*.sh   # a ZIP can lose the "may run" flag of scripts
+```
+A ZIP has no Git history (`git status` says "not a git repository"). That's fine for running the project; to commit or pull, clone from GitHub instead.
+
+> If a script fails with `/bin/bash^M: bad interpreter`, the files got Windows line endings (the ZIP was unpacked or edited on Windows). Unpack the ZIP inside Ubuntu as shown, or clone with Git.
+
+**What the repository does not contain** (that's why the next steps exist): your `dev/.env` and `dev/.secrets/` (secrets), the database data, the built JARs (`target/`), `frontend/node_modules/`, the sandbox Docker images, and the tutor's model. A new laptop also starts with no users and no challenges.
 
 ### 2.1 Create `dev/.env` (secrets stay out of Git)
 ```bash
@@ -174,7 +240,11 @@ Open **<http://localhost:8180>**, sign in as `admin`, open **devassess**, and cl
 |---|---|
 | Check all service statuses | `dev/services.sh status` |
 | Restart one service | `dev/services.sh stop challenge-service && dev/services.sh start challenge-service` |
-| Read a service log | `tail -f dev/.run/edge-gateway.log` |
+| Read a service log | `tail -f dev/.run/edge-gateway.log` (`Ctrl+C` stops reading, not the service) |
+| Find errors in a service log | `grep -i error dev/.run/challenge-service.log \| tail -n 20` |
+| Use your code change in one service | `./mvnw -pl services/challenge-service -am -DskipTests package`, then restart that service (row above) |
+| Use a change in a daemon | same with `-pl daemons/grader-worker` (or `daemons/sandbox-node-agent`) |
+| See which ports are in use | `ss -ltnp` |
 | Check Docker containers | `docker compose -f dev/compose.yml ps` |
 | Call the API as yourself | `dev/api.sh login`, then `dev/api.sh GET /api/v1/me` |
 | Fill a running contest with 30 fake users | `dev/contest-rehearsal.sh <contest-slug>` |
@@ -193,19 +263,51 @@ Open **<http://localhost:8180>**, sign in as `admin`, open **devassess**, and cl
 
 ---
 
-## 7. Stopping everything cleanly
+## 7. Stopping everything
 
+### 7.1 Before you stop
+- You don't need to finish an open session: your files are autosaved every 30 s, and you can continue a practice session after the next start (a timed session's clock keeps running while everything is stopped). Its sandbox container (`rj-…`) may keep running after you stop; the platform cleans it up at the next start.
+- Use **End session** only for a practice session you're done with: it deletes the workspace and all changes (your results stay). **Submit and finish** also ends a session.
+
+### 7.2 Stop everything (end of the day)
 1. In **Ubuntu Terminal 2**, press `Ctrl+C` to stop Vite.
 2. In **Ubuntu Terminal 1**:
    ```bash
-   dev/services.sh stop
-   dev/ollama.sh stop
-   docker compose -f dev/compose.observability.yml down
-   docker compose -f dev/compose.yml down
+   cd ~/code/DevAssess
+   dev/services.sh stop                                   # optional services first, then the 12 core ones
+   dev/ollama.sh stop                                     # if the tutor ran
+   docker compose -f dev/compose.observability.yml down   # if monitoring ran
+   docker compose -f dev/compose.yml down                 # infrastructure containers
    ```
-   > **Keep your data:** `docker compose down` keeps PostgreSQL, MongoDB, and RustFS data intact. **Do NOT add `-v`** unless you want to permanently wipe all local databases and uploaded files.
-   >
-   > *(Note: Kafka uses `tmpfs`, so stopping `dev/compose.yml` clears Kafka topics. Restarting services recreates them automatically.)*
+3. Check that nothing is left:
+   ```bash
+   dev/services.sh status        # every line says "stopped"
+   docker ps                     # no DevAssess containers (devassess-dev-..., rj-...)
+   ```
+
+> **Keep your data:** `docker compose down` keeps PostgreSQL, MongoDB, and RustFS data intact. **Do NOT add `-v`**, and don't run `docker system prune --volumes`, unless you want to permanently wipe all local databases and uploaded files.
+>
+> *(Note: Kafka uses `tmpfs`, so stopping `dev/compose.yml` clears Kafka topics. Restarting services recreates them automatically.)*
+
+### 7.3 Stop only a part
+| Stop | Command |
+|---|---|
+| The AI tutor (saves about 2.5 GB of GPU memory) | `dev/services.sh stop tutor` then `dev/ollama.sh stop` |
+| Contests / review | `dev/services.sh stop contests` / `dev/services.sh stop review` |
+| One service | `dev/services.sh stop challenge-service` |
+| Only the web page | `Ctrl+C` in Terminal 2 |
+| Pause the containers but keep them | `docker compose -f dev/compose.yml stop` (start again with `up -d --wait`) |
+
+### 7.4 Free your laptop's memory completely
+Stopping the services gives back most of the RAM. WSL2 itself still keeps some. To give everything back to Windows, run this in **Windows PowerShell** (not Ubuntu):
+```powershell
+wsl --shutdown
+```
+This closes all Ubuntu terminals. Next time, open Ubuntu again and use the quick start; Docker Engine starts with Ubuntu, and if `docker ps` says it can't connect, run `sudo service docker start`.
+
+### 7.5 If something won't stop
+- `dev/services.sh stop` says "still running after 40 seconds": run `dev/services.sh status`, then `kill <pid>` with the number from `pgrep -f <service-name>.jar`. Use `kill -9 <pid>` only if that fails too.
+- Vite doesn't react to `Ctrl+C`: close Terminal 2, or `pkill -f vite`.
 
 ---
 

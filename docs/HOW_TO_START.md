@@ -5,6 +5,8 @@ This guide covers two things:
 1. How to set up a new project folder containing the design.
 2. How to build the project one small step at a time with Claude, testing each step yourself before moving on.
 
+> **Only want to run the project?** (a new laptop, the GitHub link or a ZIP of the repo, daily start and stop): see [RUNNING_GUIDE.md](RUNNING_GUIDE.md). This guide is about building it.
+
 The prompts in Part C are written to be pasted into Claude Code as they are. Replace anything in `<angle brackets>`.
 
 ---
