@@ -14,8 +14,8 @@
 - [x] **Step 5 · Coding Inside the Browser IDE** — File editor (Monaco + `ETag`), real terminal (`stream-gateway`, WebSocket, `tmux`, one-time ticket), visible tests, live preview (`preview-proxy` subdomain tunnel), autosave, suspend/resume, two-tab lock
 - [x] **Step 6 · Asking the AI Tutor** — `ai-assistant-service`, Spring AI, local Ollama (`qwen3:4b-instruct`), `Policy`, `CodeLimiter`, read-only `WorkspaceTools`
 - [x] **Step 7 · Clicking Submit & Seeing Your Score** — `submission-service` saga, S3 snapshot, Kafka share groups, `grader-worker`, clean-room anti-cheat grading, canaries, black-box HTTP tests, SSE live results
-- [ ] **Step 8 · Contests, Leaderboard & Notifications** — Joining a contest, submitting, live rankings (Valkey sorted sets vs PostgreSQL truth), freeze, final standings, bell SSE + Mailpit email
-- [ ] **Step 9 · Admin Pages** — Operations (`/admin`), creating a contest, session replay + signals + diffs + tutor transcript (`activity-service`, MongoDB buckets), re-grading with new grader revisions, append-only `audit_log`
+- [x] **Step 8 · Contests, Leaderboard & Notifications** — Joining a contest, submitting, live rankings (Valkey sorted sets vs PostgreSQL truth), freeze, final standings, bell SSE + Mailpit email
+- [x] **Step 9 · Admin Pages** — Operations (`/admin`), creating a contest, session replay + signals + diffs + tutor transcript (`activity-service`, MongoDB buckets), re-grading with new grader revisions, append-only `audit_log`
 - [ ] **Step 10 · Privacy (Export & Delete Account)** — Downloading your data and deleting an account across multiple services
 - [ ] **Step 11 · Behind the Scenes & Interview Mastery** — Maven/BOM/`platform/` shared libraries, circuit breakers & rate limits, observability (Prometheus/SLO/Grafana/Loki/Tempo), security drills (`escape-suite.sh`, `backup-drill.sh`, `-Psbom`), "what broke and how we fixed it", and interview Q&A bank
 - [ ] **Pre-Production Security Checklist (Phase 3 & Phase 6)** — Everything required before going live on the real internet (see bottom of this file)
@@ -882,6 +882,142 @@ Never touches the candidate's live sandbox!
 - **`grader-worker` killed (`kill -9`) mid-job:** Kafka never receives ack → redelivers to another worker (`delivery 2`) → graded exactly once!
 - **Kafka stopped while clicking Submit:** Files are already safely in S3 and `GradingJobRequestedV1` waits in `outbox` until Kafka returns.
 - **4th simultaneous submit while 3 are unfinished:** Returns `429 TOO_MANY_SUBMISSIONS`.
+
+---
+
+## Step 8 · Contests, Leaderboard & Notifications
+
+### What you see as a user
+- **Contests page (`/contests` & `/contests/:slug`):** Browse upcoming/live/finished contests, **Register** before start, open problems once started, submit as many times as you like (`MANUAL`) or click **Submit and finish** (`FINAL`), and view the **Leaderboard** + **"My rank"**.
+- **Notification bell** (top right header, on every page): Live unread count badge, dropdown list with **Mark as read** / **Mark all read**, and email preference toggles.
+- **Local emails:** Open **`http://localhost:8025`** (Mailpit) to see every email DevAssess sent (reminders, results, cancellations, rank changes).
+
+*(Both `leaderboard-service :8085` and `notification-service :8088` are optional—start them with `dev/services.sh start contests`. Without them, contests still open, just without rankings and the bell!)*
+
+---
+
+### What actually happens behind the scenes
+
+#### 1. Contest Lifecycle & Rules ([ADR-034](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L573-L591))
+- An admin creates a contest in `assessment-service` (locks the **exact challenge version** at creation time!).
+- `assessment-service` publishes events to Kafka topic **`assessment.contest-events.v1`** (`ContestScheduledV1`, `ContestStartedV1`, `ContestFrozenV1`, `ContestEndedV1`, `ContestClosedV1`, `ContestCancelledV1`, `RegistrationCreatedV1`).
+- **`leaderboard-service` and `notification-service` keep their own small copies** of contest titles, start/end times, and participant names in their own PostgreSQL databases—**zero cross-database JOINs**! *(To keep names fresh for services that start later, `identity-service` emits `UserUpdatedV1` at every sign-in.)*
+- **Rules enforced server-side:**
+  - Registration is open until contest start; **problems stay hidden** (even in the API!) until start.
+  - Deadline for a contest session is the challenge time limit OR the contest end time, **whichever comes earlier**.
+  - Unlike single-submit timed mode, contest sessions accept multiple `MANUAL` submissions—every graded submission counts toward the best score.
+
+#### 2. Live Rankings: Valkey Sorted Sets + PostgreSQL Truth ([RankingCache.java](file:///home/ankit/code/DevAssess/services/leaderboard-service/src/main/java/dev/devassess/leaderboard/infra/redis/RankingCache.java#L24-L131) & [RankingService.java](file:///home/ankit/code/DevAssess/services/leaderboard-service/src/main/java/dev/devassess/leaderboard/app/RankingService.java#L24-L116))
+- **Why store ALL submissions in PostgreSQL instead of only `best_score`?**
+  Updating a single `best_score` row in place breaks if Kafka events arrive out of order or if a submission is re-graded later. Storing **every** submission and computing rankings from PostgreSQL guarantees the result is **always mathematically right**, no matter what order events arrived in!
+- **Why add Valkey Sorted Sets on top?**
+  Reading rankings directly from PostgreSQL works, but calculating ranks on every page load is expensive during a busy contest. A **Valkey Sorted Set** keeps members sorted by score in RAM (`O(log n)` insert & rank lookup!).
+- **Two sorted sets per contest:**
+  - `lb:<contestId>` — **Public ranking** (stops updating after the **freeze time**! Crucially, the freeze goes by **submission time**, so a job submitted before freeze that finishes grading during freeze *still counts publicly*).
+  - `lb:<contestId>:live` — **Live ranking** including submissions made after freeze.
+- **Ties & Page Caching:** Equal scores share the same rank (number of higher scores + 1). Rendered leaderboard pages (`lb:<contestId>:page:<n>`) are cached for **5 seconds** so hundreds of browsers polling together trigger just 1 computation.
+- **Atomic rebuild (no half-empty leaderboard!):** Every **60 seconds** (under **ShedLock** `rebuild-rankings`), `replace()` builds the fresh ranking into `lb:<contestId>:next`, then swaps it instantly with **`redis.rename(next, key)`**. Readers never see a partially rebuilt set!
+- **Valkey outage fallback:** Every Valkey call is wrapped in `attempt()`—if Valkey dies or restarts, the leaderboard seamlessly falls back to PostgreSQL (slower, **never wrong!**).
+- **Finalizing & re-grade recalculation:** When `ContestClosed` arrives, `leaderboard-service` waits for any still-grading submissions (max 30 min), locks the contest row, saves `final_standings` permanently in PostgreSQL, and emits **`ContestFinalizedV1`**. If a hidden test is later fixed and re-graded, `recalculateFinalRankings()` updates `final_standings` and sends **`CONTEST_RESULT_CHANGED`** notifications only to people whose rank or score actually changed!
+
+#### 3. Notification Bell (SSE + Valkey Pub/Sub) & Mailpit ([NotificationService.java](file:///home/ankit/code/DevAssess/services/notification-service/src/main/java/dev/devassess/notification/app/NotificationService.java#L22-L102) & [NotificationStreams.java](file:///home/ankit/code/DevAssess/services/notification-service/src/main/java/dev/devassess/notification/infra/redis/NotificationStreams.java#L31-L132))
+- **How the live bell works:**
+  1. When you sign in, the browser opens an **SSE** connection to `GET /api/v1/me/notifications/stream` (30-min timeout).
+  2. When a Kafka event arrives (e.g. `SubmissionGradedV1`, `ContestFinalizedV1`, or a 15-min pre-contest reminder), `NotificationService` saves a row in PostgreSQL and publishes a tiny `"changed"` ping to **Valkey Pub/Sub** (`notify:user:<userId>`).
+  3. **Smart transaction timing (`afterCommit()`):** That Valkey ping fires **only after PostgreSQL commits**, so the browser never queries uncommitted data!
+  4. Each `notification-service` instance holding an open SSE stream for that user reads the fresh unread count from PostgreSQL and pushes it immediately to the bell.
+  5. **Keep-alive every 15 seconds:** Sends an SSE comment so proxies don't close idle connections, and also re-checks the DB in case a Valkey pub/sub message was dropped.
+  6. **Clean shutdown fix (`ContextClosedEvent`):** Long-lived SSE streams would normally hang shutdown for 30+ seconds waiting for clients to disconnect. `closeAll()` completes every emitter immediately on stop so the browser cleanly reconnects on restart!
+- **Email safety (`EMAIL_MAX_AGE = 1 hour`):** If `notification-service` was stopped for hours and catches up on old Kafka events, users still see those notifications in the bell, **but** no stale emails are sent! Locally, SMTP sends to **Mailpit** (`:1025`, viewer at `http://localhost:8025`).
+
+---
+
+### Only the New Tech / Concepts Added in Step 8
+| Tool / Concept | What it did in Step 8 |
+|---|---|
+| **`leaderboard-service` (`:8085`, optional)** | Keeps contest submissions/standings in PostgreSQL, serves cached rankings, finalizes & recalculates contests |
+| **Valkey Sorted Sets (`ZADD`, `reverseRank`, `RENAME`)** | Fast `O(log n)` live rankings + atomic key swap (`:next` → live) + graceful fallback to PostgreSQL |
+| **5-second page cache** | Prevents thundering herd when many browsers refresh the leaderboard together |
+| **`notification-service` (`:8088`, optional)** | In-app notification inbox, preferences, 15-min contest reminders, SSE bell, email sender |
+| **Valkey Pub/Sub (`notify:user:*`) + `afterCommit()`** | Fans out "unread count changed" across multiple `notification-service` instances *after* DB commit |
+| **Mailpit (`:1025` SMTP / `:8025` web)** | Local fake email server catching every outgoing email for free |
+
+---
+
+### Security & Failure Checks for Step 8
+- **Valkey stopped during a contest:** Leaderboard stays accurate (reads PostgreSQL directly); bell SSE still catches changes on its 15 s DB check.
+- **Both optional services stopped:** Contests page still loads and candidates can still submit; rankings and bell simply stay unavailable.
+- **Starting a contest in the past:** Refused by `assessment-service`.
+- **Viewing contest problems before start time:** Blocked server-side even if called directly via API.
+- **Duplicate Kafka result events:** PostgreSQL holds the full submission list and locks per contest (`standings.lock(contestId)`), so duplicate/out-of-order events never corrupt scores.
+
+---
+
+## Step 9 · Admin Pages (Ops, Replay, Re-Grading & Audit Log)
+
+### What an `ADMIN` sees
+*(Requires the `ADMIN` role—run `dev/make-admin.sh USER_ID` and sign out/in again. Every backend endpoint enforces `@PreAuthorize("hasRole('ADMIN')")`.)*
+- **`/admin` (Operations):** Live host **nodes** (RAM/health), active **sandboxes** (with **Kill** button), **warm pool** target sizes per stack, and **grading queue** status.
+- **`/admin/contests/new`:** Create/schedule a contest (locks exact challenge version).
+- **`/admin/reviews` & `/admin/reviews/:sessionId`:** Replay recorded timed/contest sessions minute by minute, inspect **diffs** (vs starter), **signals**, **submissions**, and the **AI tutor transcript**.
+- **`/admin/regrades`:** Re-grade one submission or **"Grade all again"** for submissions graded on outdated hidden tests.
+- **`/admin/audit`:** Searchable, newest-first view of the permanent **`audit_log`**.
+
+---
+
+### What actually happens behind the scenes
+
+#### 1. Recording & Replay (`activity-service :8086`, optional — `dev/services.sh start review`, [ADR-035](file:///home/ankit/code/DevAssess/docs/design/10_decisions.md#L593-L609))
+- **Two sources of truth (so a cheating browser can't hide things!):**
+  - **Editor events (`SNAPSHOT`, `EDIT`, `HIDDEN`/`VISIBLE`):** Sent by the browser in batches to `POST .../activity:batch`. When a file opens, the page records its full text (`SNAPSHOT`), then incremental edits (`EDIT`). If the page detects drift, it emits a fresh `SNAPSHOT`.
+  - **Terminal commands & test runs:** Emitted straight from **`stream-gateway`** onto Kafka topic `activity.events.v1`—never trusted from the browser!
+  - **AI tutor chats:** Emitted as `AI_EXCHANGE` events by `ai-assistant-service`.
+- **Clock safety:** Browser calculates its clock offset **once** from the server response that started the session (calculating per batch could distort event order depending on network latency!).
+- **MongoDB Bucket Pattern ([ActivityStore.java](file:///home/ankit/code/DevAssess/services/activity-service/src/main/java/dev/devassess/activity/infra/mongo/ActivityStore.java#L25-L78)):**
+  - Instead of saving 10,000 tiny rows per session, **`activity_buckets`** stores **one MongoDB document per session per minute** (splitting into a new `part` before MongoDB's 16 MB limit: `MAX_EVENTS = 500`, `MAX_BYTES = 3 MB`).
+  - Replaying a 1-hour session reads just **~60 documents** instead of thousands!
+  - Stores a `batches` array of processed `batchId`s so duplicate Kafka deliveries are never stored twice.
+  - A MongoDB **TTL index** (`expireAt`) automatically deletes expired recordings (180 days for contests, 1 year for timed sessions).
+
+#### 2. Integrity Signals ([Signals.java](file:///home/ankit/code/DevAssess/services/activity-service/src/main/java/dev/devassess/activity/domain/Signals.java#L15-L79))
+- **Calculated on read (not stored in DB!)** by replaying the event list in memory—so improving a detection rule instantly works on old recordings too!
+- Flags unusual moments as **hints for a human reviewer** (never auto-punishment):
+  - **`AWAY`:** Tab hidden for ≥ **60 seconds**.
+  - **`CHANGED_OUTSIDE`:** Sudden file jump > **500 chars**—smart enough to ignore text that matches something you previously removed/moved inside the project (remembers last 50 removed chunks, so `git stash pop` or moving code doesn't trigger false alarms!).
+  - **`GAP`:** Missing recording window (e.g., `activity-service` was offline).
+  - **Code similarity:** Computed in `submission-service` between different participants on the same contest problem (shown from **≥ 70%** match).
+
+#### 3. Re-Grading With a New Grader Revision ([RegradeService.java](file:///home/ankit/code/DevAssess/services/submission-service/src/main/java/dev/devassess/submission/app/RegradeService.java#L31-L100))
+- Triggered when a bug is found in hidden tests and the author publishes a fixed revision (e.g., revision 1 → 2).
+- **Throttled (`MAX_RUNNING = 2`):** Runs at most 2 re-grades at a time so bulk re-grading never pushes live candidates' submissions to the back of the queue!
+- **Safe & reversible:** Keeps the old result active until the new attempt finishes, keeps full attempt history, emits **`SubmissionRegradedV1`** (not `SubmissionGradedV1`, so nobody gets duplicate "result ready" emails), and triggers `leaderboard-service` to recalculate contest standings!
+
+#### 4. Fail-Closed Append-Only Audit Log ([V4__audit_log.sql](file:///home/ankit/code/DevAssess/services/identity-service/src/main/resources/db/migration/V4__audit_log.sql#L1-L21) & [ReviewController.java](file:///home/ankit/code/DevAssess/services/activity-service/src/main/java/dev/devassess/activity/api/ReviewController.java#L66-L77))
+- Every service publishes sensitive actions (`RECORDING_VIEWED`, `CHAT_VIEWED`, `SUBMISSION_REGRADE_REQUESTED`, `CONTEST_CREATED`, `SANDBOX_KILLED`, `SIGN_IN`, `REFRESH_TOKEN_REUSED`, `DATA_EXPORTED`, `ACCOUNT_DELETED`) to Kafka topic **`platform.audit.v1`**.
+- **`identity-service`** inserts them into **`audit_log`** (primary key = event UUID so duplicates are stored once).
+- **PostgreSQL trigger (`audit_log_is_final`):** Blocks **every** `UPDATE`, `DELETE`, and `TRUNCATE` with an exception (`'The audit log cannot be changed'`).
+- **Fail-closed viewing:** Before [ReviewController.timeline()](file:///home/ankit/code/DevAssess/services/activity-service/src/main/java/dev/devassess/activity/api/ReviewController.java#L68-L77) returns a single event, Kafka **must confirm** the `RECORDING_VIEWED` audit entry. If auditing fails, **nothing is shown**!
+- *(Honest production gap: a database owner could still drop the Postgres trigger—so Phase 3/6 adds **S3 Object Lock** on AWS.)*
+
+---
+
+### Only the New Tech / Concepts Added in Step 9
+| Tool / Concept | What it did in Step 9 |
+|---|---|
+| **`activity-service` (`:8086`, optional)** | Ingests editor/terminal/tutor recordings, serves replay timelines, computes signals |
+| **MongoDB `8.2` + Bucket Pattern + TTL index** | Packs 1 minute of events per document (~60 docs/hour), deduplicates batches, auto-expires old data |
+| **On-read `Signals` + similarity fingerprints** | Detects large pastes/outside changes/absences/≥70% contest matches without storing stale flags |
+| **Throttled `RegradeService` (`MAX_RUNNING = 2`)** | Re-runs submissions against newer hidden tests without starving live candidates |
+| **`audit_log` + PostgreSQL trigger + fail-closed audit** | Permanent record refusing edits/deletes; blocks viewing a recording unless the audit write succeeded |
+
+---
+
+### Security & Failure Checks for Step 9
+- **Non-admin visits `/admin` or calls `/api/v1/review/**`:** UI hides link; backend returns **`403 Forbidden`**.
+- **Kafka down when admin opens a replay timeline:** Audit write fails → **nothing is returned** (fail closed!).
+- **`activity-service` stopped during a contest:** Sessions & grading still work normally; the browser buffers events briefly, then records a visible `GAP` signal.
+- **Re-grading twice with the same grader revision:** Score stays unchanged (e.g. `25 → 25`) and attempt history preserves every run.
+- **Trying `DELETE FROM audit_log` in SQL:** Blocked immediately by the PostgreSQL trigger!
 
 ---
 
